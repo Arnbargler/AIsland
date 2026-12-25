@@ -52,3 +52,46 @@ Reproduce the raw A/B on Colossus if wanted (each is 300 simulated seconds, not 
 ```sh
 for a in 0 1; do npm run bench -- --counts=1000 --layout=streets --shops=6 --cars=16 --buses=4 --activities=$a --raw=1 --seconds=300 --warmup=0 --repeats=1 --output=activities-$a.json; done
 ```
+
+
+## Colossus LAN result — 2026-12-25
+
+User reports Sims walked around and talked to clerks and possibly other shoppers; visits looked reasonably natural. User's live G check: **Clearance/identity check passed** (digest prefix `45ecda199f32`; precise check tick not supplied). The associated B export was from build `eea8a77`, worker mode, Node 22.22.1, revision 2, seed 42, 1 km, **1,000 Sims, 500 cars, 100 buses, 50 shops**, 60 Hz physics/30 Hz publication, daytime, roofs hidden, antialiasing/interpolation enabled, display-sync. This is a much larger traffic/venue workload than the six-shop local comparison, not a like-for-like A/B.
+
+Final server tick 31,237 (520.62 simulated seconds, ~8m41s); 60 rolling client windows, all marked visible, with 59 distinct server windows (one repeated tick; 3,571 reported physics step samples). Browser windows span 59 seconds; the final top-level server sample is a separate newer report. Timing below uses deduplicated server windows only, and all 60 client windows. The export cannot establish uninterrupted performance across the full preceding run.
+
+| Metric | Observed |
+|---|---:|
+| Mean kernel step (sample-weighted) | 3.152 ms |
+| Average of window p95 / p99 | 3.294 / 3.424 ms |
+| Worst reported step | 4.237 ms |
+| Mean step duty | 18.93% |
+| Effective kernel / average browser receive rate | 60.04 / 30.01 Hz |
+| Average browser display-sync FPS (range) | 60.02 (59.85–60.19) |
+| Late ticks / catch-up / owner skips | 0 / 0 / 0 |
+| Client sequence gaps / transport skips | 0 / 0 |
+| Mean received bytes/s | 841,525 (~822 KiB/s) |
+| Mean estimated pose age | 5.56 ms |
+| Final server RSS | ~151 MiB |
+| Geometry in recorded camera views | 550,076 triangles, 58–59 draw calls, 2 textures |
+
+Cumulative final counters:
+
+| Metric | Observed |
+|---|---:|
+| Shop visits started / departures reached | 508 / 436 |
+| Actual doorway entries / exits / inside | 574 / 442 / 132 |
+| Activity decisions / completed | 2,811 / 2,303 |
+| Browse starts / wander arrivals | 1,869 / 202 |
+| Clerk / shopper conversation starts | 278 / 96 |
+| Activity / movement plan failures | 0 / 0 |
+| Final participants: traveling / stationary | 26 / 96 |
+| Final clerks at work / browsing / chatting Sims | 50 / 34 / 22 |
+| Claims / pending activity deadlines | 115 / 45 |
+| Movement arrivals / longest blocked movement | 24,089 / 8.13 s |
+| Vehicle completed turns / collision vetoes | 2,398 / 0 |
+| Longest vehicle wait | 327.35 s |
+
+All 50 clerks were working in every distinct server window; stationary participants ranged 88–109 (mean 96.03), all physically solid but skipping steering. Conversations between shoppers are confirmed by the counters. The first recorded cumulative sample at tick 27,667 vs final tick 31,237 shows +331 decisions, +223 browse starts, +26 wander arrivals, +51 conversation starts (42 clerk, 9 shopper), +48 visit departures; activity was ongoing rather than just an initial recruitment effect. 600 vehicles produced genuine queues (final 96 moving, 503 waiting; movement/wait classifications can leave a transient unclassified vehicle). The previous user accepted saturated-traffic queues; do not introduce masking or watchdog resets. This is an observed mixed-load sample, not a guarantee of capacity/fairness or precise activity overhead.
+
+**Phase 3C visual/functional result accepted for the current limited activity slice.** No further mandatory soak or code change requested. N inspector functionality was tested automatically; the user did not specifically report verifying every N control. Next discuss a first modular residential building with a bed/home interaction and later schedule/needs; no new system authorized yet. Raw LAN export not committed (contains local host and detailed runtime metadata); this aggregate preserves useful evidence.
