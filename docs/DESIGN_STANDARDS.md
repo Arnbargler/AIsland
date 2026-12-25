@@ -40,3 +40,7 @@ No detailed art until moving-entity milestone passes. Then use simple placeholde
 ## Implemented Phase 2B profile
 
 See [Phase 2B](PHASE2_MOBILITY.md) for measured/validated geometry: 7 m straight road, junction-only 0.8 m apron, clear 2.2 m walkway, compact car/shuttle rear-axle swept turns, standard 12/16/24 m frontage ×18 m deep lots and 2 m entrance approaches. These are provisional tested envelopes, not final building or bus designs.
+
+## First tested shop
+
+[Phase 3A](PHASE3_SHOP.md) uses an 8 × 12 m shell, 3.3 m walls, at-grade 1.70 m clear doorway and 2.36 m clear height on standard lots. Initial walking corridor has 1.6 m width leaving margin for the 0.35 m agent radius; actual solid wall parts and the compiled center-safe graph are validated together. These are prototype dimensions, not a universal door or building standard.

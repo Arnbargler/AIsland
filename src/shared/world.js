@@ -15,10 +15,10 @@ export function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function generateWorld({seed = 42, size = 1000, revision = 1, layout = 'primitive'} = {}) {
+export function generateWorld({seed = 42, size = 1000, revision = 1, layout = 'primitive', shops = 0} = {}) {
   const random = rng(seed ^ 0x45abcd13);
   const h = size / 2;
-  if(layout==='streets')return {schemaVersion:2,id:'street-island',revision,seed,bounds:{minX:-h,maxX:h,minZ:-h,maxZ:h},terrain:{type:'flat',y:0},obstacles:[],streets:generateStreets(size,random)};
+  if(layout==='streets')return {schemaVersion:2,id:'street-island',revision,seed,bounds:{minX:-h,maxX:h,minZ:-h,maxZ:h},terrain:{type:'flat',y:0},obstacles:[],streets:generateStreets(size,random,shops)};
   const obstacles = [
     [-.17, -.13, .10, .045], [.12, .16, .045, .13],
     [.19, -.20, .10, .05], [-.20, .20, .08, .05],
@@ -104,7 +104,7 @@ export function compileWorld(definition) {
   for (const a of w.obstacles) Object.freeze(a);
   Object.freeze(w.obstacles);
   const streetGeometry=w.schemaVersion===2?compileStreets(w.streets,w.bounds):null;
-  if(streetGeometry){for(const k of ['nodes','edges','lots']){w.streets[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);w.streets[k].forEach(Object.freeze);Object.freeze(w.streets[k]);}Object.freeze(w.streets);}
+  if(streetGeometry){for(const k of ['nodes','edges','lots',...(w.streets.buildings?['buildings']:[])]){w.streets[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);w.streets[k].forEach(Object.freeze);Object.freeze(w.streets[k]);}Object.freeze(w.streets);}
   Object.freeze(w);
   // Small static visibility graph for this rectangular fixture only, not the future road navigator.
   const corners=[];

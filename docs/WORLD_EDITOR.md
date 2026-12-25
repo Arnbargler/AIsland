@@ -40,4 +40,8 @@ Schema v1 remains the Phase 1 fixture. Schema v2 adds a single flat orthogonal r
 
 ## Phase 2B implemented subset
 
-Street profile `main-street-v2` now derives junction apron and taper surfaces, validated directed vehicle connectors, conservative turn conflict tables, clear pedestrian corridor graph and connected standard lot approaches from the same authored nodes/edges/lots. No extra editable copies or per-tick mesh data. See [Phase 2B](PHASE2_MOBILITY.md); [Phase 2C](PHASE2_TRAFFIC.md) uses these compiled connectors and crossing areas directly for a live mixed test fleet. Asset placements and editor UI remain deferred.
+Street profile `main-street-v2` now derives junction apron and taper surfaces, validated directed vehicle connectors, conservative turn conflict tables, clear pedestrian corridor graph and connected standard lot approaches from the same authored nodes/edges/lots. No extra editable copies or per-tick mesh data. See [Phase 2B](PHASE2_MOBILITY.md); [Phase 2C](PHASE2_TRAFFIC.md) uses these compiled connectors and crossing areas directly for a live mixed test fleet. General asset placements and editor UI remain deferred.
+
+## Phase 3A implemented subset
+
+Schema v2 optionally authors `streets.buildings` as an array of `{id,lot,recipe}` records. The shared compiler validates one compatible catalogue placement per lot, derives the orthogonal front transform, wall rectangles, render parts and radius-safe doorway/interior links from the recipe and frontage. No editable redundant transform or separate wall model; the future editor places the same recipe on a lot. Legacy zero-shop definitions remain valid. See [Phase 3A](PHASE3_SHOP.md).

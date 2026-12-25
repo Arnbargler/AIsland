@@ -1,4 +1,4 @@
-import {inRect} from '../shared/mobility.js';
+import {inRect,WALK_RADIUS} from '../shared/mobility.js';
 const ARRIVAL=.08;
 const other=(l,n)=>l.a===n?l.b:l.a;
 
@@ -7,7 +7,7 @@ const other=(l,n)=>l.a===n?l.b:l.a;
 // convex centre-safe corridor, and transitions only occur in shared pockets.
 export class StreetWalking {
   constructor(kernel,network){
-    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);
+    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.entries=0;this.exits=0;this.initialVisits=0;this.hasBuildings=network.links.some(l=>l.kind==='doorway');
   }
   spawn(random){
     const n=this.net,at=random()*n.spawnLength;
@@ -19,6 +19,33 @@ export class StreetWalking {
   clear(i,x,z,nx,nz){
     const l=this.net.links[this.k.walkLink[i]];
     return !!l&&inRect(l.safe,x,z)&&inRect(l.safe,nx,nz);
+  }
+  seedShopVisits(buildings){
+    // Explicit test destinations, assigned once to existing nearby walkers.
+    // No spawn repositioning or special movement. Normal local trips resume.
+    const k=this.k,used=new Set();
+    for(const b of buildings){
+      const order=Array.from({length:k.count},(_,i)=>i).filter(i=>!used.has(i)).sort((i,j)=>{
+        const d=i=>(k.x[i]-b.origin.x)**2+(k.z[i]-b.origin.z)**2;
+        return d(i)-d(j)||k.id[i]-k.id[j];
+      });
+      for(const i of order.slice(0,3)){
+        if(this.plan(i,b.navigation.back.x,b.navigation.back.z)){used.add(i);this.initialVisits++;}
+      }
+    }
+  }
+  recordThreshold(i,x,z,nx,nz){
+    const t=this.net.links[this.k.walkLink[i]]?.threshold;if(!t)return;
+    const d=(x,z)=>(x-t.x)*t.front.x+(z-t.z)*t.front.z;
+    const a=d(x,z)<0,b=d(nx,nz)<0;if(!a&&b)this.entries++;if(a&&!b)this.exits++;
+  }
+  buildingStats(){
+    let inside=0;const k=this.k;
+    for(let i=0;i<k.count;i++){
+      const l=this.net.links[k.walkLink[i]],t=l.threshold;
+      if(l.kind==='interior'||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0))inside++;
+    }
+    return {shops:k.world.streetGeometry.buildings.length,inside,entries:this.entries,exits:this.exits,initialVisits:this.initialVisits};
   }
   remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;}
   assign(i,steps){
@@ -32,7 +59,7 @@ export class StreetWalking {
     // Right-hand bias within the walk strip. The target is inside both the
     // link end pocket and any adjacent link at the node.
     const dx=(b.x-a.x)/l.length,dz=(b.z-a.z)/l.length;
-    return {link,x:b.x-dz*.4,z:b.z+dx*.4,node};
+    const offset=Math.max(0,Math.min(.4,l.width/2-WALK_RADIUS-.02));return {link,x:b.x-dz*offset,z:b.z+dx*offset,node};
   }
   choose(i){
     const k=this.k,n=this.net,steps=[];
@@ -55,7 +82,8 @@ export class StreetWalking {
       remain=Math.max(.2,remain-d);
       steps.push(this.endStep(link,at));
       const through=choices.filter(k=>n.links[k].kind!=='entrance');
-      const pool=through.length&&k.randomFor(i)<.9?through:choices;
+      const chance=this.hasBuildings&&choices.some(k=>n.links[k].shopApproach) ? .5 : .9;
+      const pool=through.length&&k.randomFor(i)<chance?through:choices;
       const next=pool[Math.floor(k.randomFor(i)*pool.length)];x=b.x;z=b.z;at=other(n.links[next],at);link=next;
     }
     // A bounded local trip can end at its last valid waypoint.

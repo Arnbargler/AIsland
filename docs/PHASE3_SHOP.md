@@ -1,0 +1,45 @@
+# Phase 3A — first modular shop and real entrance
+
+**Design selected by the user 2026-12-25: option 1, red brick / cream limestone trim / dark green shopfront, a period-inspired GROCER sign.** The concept is a visual target, not a runtime asset or a promise of identical geometry.
+
+![Four initial storefront concepts; only upper-left option 1 is approved](assets/shop-concepts.jpg)
+
+## Run the prototype
+
+```sh
+HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --shops=6
+```
+
+Default street-only and Phase 1 runs remain unchanged (zero shops). Choose 0–64 test shops in G and reset, subject to compatible lot supply; the default six-shop test uses seed 42, a 1 km map, 1,000 walkers, 16 cars and 4 buses. G provides Shop close-up, Hide shop roofs (inspection), night, walk/vehicle overlays and clearance check. B reports shops/inside, initial test visits, actual center crossings (entries/exits) and the existing server/client/traffic counters. Sign atlas regenerates offline with `npm run building-textures`; checked-in atlas is served directly, no runtime texture generation.
+
+## Implemented slice
+
+- Versioned catalogue recipe `main-street-shop-v1`, shell 8 × 12 m, 3.3 m walls and 0.13 m flat roof slab. Existing nominal small lot 12 × 18 m, at-grade 2 m front setback, local +Z faces the street. Same wall, frame, glass, sill/lintel, trim, floor, roof and sign primitives assemble the same recipe in all four orientations; use it as the seed for further reusable recipe/module extraction, not as a new shop-specific runtime class.
+- 1.70 m clear open doorway (widened from proposed 1.20 m to allow two 0.70 m diameter agents to pass), 2.36 m clear height. No active door leaf yet. Actual solid parts determine horizontal wall rectangles; compiler rejects any center-safe walking rectangle intersecting a radius-expanded wall. Separate shop approach, doorway and central interior walk strip extend the same connected pedestrian graph. This is not yet general room/floor navigation. Windows are solid opaque cheap panes. No terrain changes, road changes, new lights or per-tick wall scan.
+- Schema v2 optional `streets.buildings` array, each placement exactly `{id,lot,recipe}`. Shared compiler derives origin/front/right from the actual lot frontage, validates fit, uniqueness and referenced recipe, and produces transformed render/collision/navigation data. Authored and generated maps use identical code. Unoccupied lots retain placeholders. Six seeded placements near map center are for inspection, not a commercial zoning algorithm.
+- Four 256² original procedural material tiles (wall brick, cream stone, floor, GROCER lettering), padded 576² atlas with metre-scale manifest and shared tile-safe shader. Sign face is one quad (4.7 × 0.6 m), no modeled letters, no brick geometry. Static indexed face batches by material, roof visibility and 256 m region. Same materials/atlas across placements; opaque glazing has a cheap night emissive tint, no separate lights/shadows. Roof inspection changes only visibility.
+- Up to three existing nearby pedestrians per shop receive explicit initial interior destinations; they walk normally, not respawned or repositioned. After arrival they resume local trips, with a slightly stronger chance of exploring a shop approach when encountered. There is no purchase, staffing, occupancy capacity, forced arrival/replan, teleport, timeout or watchdog. Entries/exits count actual threshold crossings; inside is a current population count.
+
+## Development verification
+
+47/47 local automated tests passed (existing 40 plus seven new tests). The unchanged zero-shop primitive 1,800-tick and mixed street 7,200-tick digests match the previous baselines (`bd690988…` and `9a60c3d6…`). Existing regression suite plus tests of authored placement rejection/round trip, four orientations, actual bidirectional walk-in/out and window-target rejection, opposed doorway pass, occupied threshold, mixed traffic, atlas regeneration, mesh/material/triangle counts and roof/night toggles, worker serving and reset validation.
+
+Raw headless run on development host, seed 42, 7,200 ticks (120 simulated seconds, mixed default fleet):
+
+| Metric | Result |
+|---|---:|
+| Final clearance/identity | Pass |
+| Pedestrian arrivals / failed plans | 5,571 / 0 |
+| Final moving walkers | 1,000 |
+| Doorway entries / exits | 22 / 21 |
+| Initial planned visits / final indoors | 18 / 1 |
+| Maximum continuous pedestrian stop | 6.8 s |
+| Completed turns / crossing clears | 80 / 79 |
+| Vehicle grants / collision stops | 84 / 0 |
+| Maximum vehicle wait | 40.92 s |
+
+The headless test confirms physical movement and continued traffic, not a measured LAN/render capacity. The two-way fixture is a controlled passing case, not proof of doorway capacity or fairness under a crowd. Existing outdoor traffic stress acceptance remains unchanged. No actual WebGL browser was available for visual verification on the development host; the CPU-side geometry/material tests and static HTTP delivery passed. Confirm appearance, day/night texture atlas, roof toggle, visible pedestrian crossings and G clearance on Colossus; a short B export is sufficient. No long soak for this visual/entrance change.
+
+## Next gate
+
+Review the actual prototype visually and physically on Colossus. Address any genuine route/portal or appearance issue before adding dynamic doors, occupancy/queues, full interior nav, varied storefront recipes, furniture, slots, work schedules, stairs, parking or resident capacity. Keep the kit reusable; don't write special movement code for each shop.

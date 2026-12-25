@@ -20,6 +20,7 @@
     <p id="runInfo" class="muted">Waiting for server</p>
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
     <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
+    <div id="buildingPanel" hidden><div class="section-label">Test shops</div><dl id="buildingStats"></dl></div>
     <div class="section-label">Transport</div><dl id="networkStats"></dl>
     <div class="section-label">Browser</div><dl id="browserStats"></dl>
     <p class="muted">Rates and timing describe the latest measured window. Pose age is estimated using clock sync; frame timing includes browser scheduling.</p>
@@ -28,6 +29,9 @@
     <div class="panel-head"><h2>Settings</h2><button id="fit" type="button">Fit map</button></div>
     <div class="section-label">Local view</div>
     <button id="streetClose" type="button" hidden>Street close-up</button>
+    <button id="shopClose" type="button" hidden>Shop close-up</button>
+    <label class="check" id="roofRow" hidden><input id="hideRoofs" type="checkbox"> Hide shop roofs (inspection)</label>
+    <p id="buildingTextureStatus" class="muted" role="status" hidden></p>
     <label class="check"><input id="night" type="checkbox" disabled> Night preview</label>
     <label class="check"><input id="walkDebug" type="checkbox" disabled> Show pedestrian routes</label>
     <label class="check"><input id="vehicleDebug" type="checkbox" disabled> Show vehicle turn paths</label>
@@ -48,6 +52,7 @@
       <label class="field">Publication Hz <select id="pub"><option>15</option><option selected>30</option><option>60</option></select></label>
       <label class="field">Seed <input id="seed" type="number" min="0" max="4294967295" required value="42"></label>
       <label class="field">Map width (m) <input id="size" type="number" min="40" max="2000" required value="1000"></label>
+      <label class="field">Test shops <input id="shops" type="number" min="0" max="64" required value="0"></label>
       <label class="field">Test cars <input id="cars" type="number" min="0" max="1000" required value="16"></label>
       <label class="field">Test buses <input id="buses" type="number" min="0" max="1000" required value="4"></label>
       <p class="muted">Up to 1,000 cars and 1,000 buses (stress test; map space and performance may limit counts). Set both to zero for pedestrian-only testing.</p>

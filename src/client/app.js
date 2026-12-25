@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {OrbitControls} from '/vendor/OrbitControls.js';
 import {decodeSnapshot,HEADER,STRIDE} from '/protocol.js';
 import {makeStreetView} from '/street-view.js';
+import {makeBuildingView} from '/building-view.js';
 import {createRenderLoop} from '/render-loop.js';
 import {makeVehicleView} from '/vehicle-view.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
@@ -11,7 +12,7 @@ let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,
 let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
-let streetView=null,vehicleView=null;
+let streetView=null,vehicleView=null,buildingView=null;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x324750);
 const skyLight=new THREE.HemisphereLight(0xe4f3f9,0x748177,2.0);scene.add(skyLight);
 const sun=new THREE.DirectionalLight(0xfff2dc,2.1);sun.position.set(100,200,100);scene.add(sun,obstacles);
@@ -49,41 +50,50 @@ function streetClose(){
   const n=world.streets.nodes.reduce((a,b)=>Math.hypot(b.x,b.z)<Math.hypot(a.x,a.z)?b:a);
   controls.target.set(n.x,0,n.z);camera.position.set(n.x+34,26,n.z+40);controls.update();
 }
+function shopClose(){
+  const shops=streetView?.compiled.buildings;if(!shops?.length)return;
+  const b=shops.reduce((a,b)=>Math.hypot(b.origin.x,b.origin.z)<Math.hypot(a.origin.x,a.origin.z)?b:a);
+  controls.target.set(b.origin.x-b.front.x*3,1.5,b.origin.z-b.front.z*3);
+  camera.position.set(b.origin.x+b.front.x*15+b.right.x*9,8,b.origin.z+b.front.z*15+b.right.z*9);controls.update();
+}
 function lighting(){
   const night=$('night').checked;
   scene.background.set(night?0x080e1c:0x324750);
   skyLight.color.set(night?0x7896be:0xe4f3f9);skyLight.groundColor.set(night?0x343848:0x748177);
   skyLight.intensity=night?.48:2;sun.intensity=night?.13:2.1;
-  streetView?.night(night);
+  streetView?.night(night);buildingView?.night(night);
 }
 function streetDebug(){streetView?.debug($('walkDebug').checked,$('vehicleDebug').checked);}
 function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose();});o.removeFromParent();}
 function setWorld(m){
-  const first=!world||world.schemaVersion!==m.definition.schemaVersion||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
+  const first=!world||world.schemaVersion!==m.definition.schemaVersion||Boolean(world.streets?.buildings?.length)!==Boolean(m.definition.streets?.buildings?.length)||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
   world=m.definition;config=m.config;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
   resetWindow();history.length=0;
-  if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
+  if(buildingView){buildingView.dispose();buildingView=null;}if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
   if(world.schemaVersion===2){
     streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;});scene.add(streetView.group);
+    if(streetView.compiled.buildings.length){
+      $('buildingTextureStatus').textContent='Loading building atlas…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;});scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
+    }
     if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);}
     if(first){$('grid').checked=false;$('markerScale').value='1';markerScale=1;}
     $('textureStatus').textContent='Loading street atlas…';
   }else {
   ground=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({color:0x7d9389}));
   ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
-  $('streetClose').hidden=!streetView;for(const id of ['night','walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}lighting();streetDebug();
+  $('streetClose').hidden=!streetView;$('shopClose').hidden=$('roofRow').hidden=$('buildingTextureStatus').hidden=!buildingView;for(const id of ['night','walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}lighting();streetDebug();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
   grid.position.set(cx,.002,cz);grid.visible=$('grid').checked;scene.add(grid);
   for(const a of world.obstacles){
     const block=new THREE.Mesh(new THREE.BoxGeometry(a.maxX-a.minX,a.height,a.maxZ-a.minZ),new THREE.MeshLambertMaterial({color:0x405d66}));
     block.position.set((a.minX+a.maxX)/2,a.height/2,(a.minZ+a.maxZ)/2);obstacles.add(block);
   }
-  if(first){if(streetView)streetClose();else fit();}
+  if(first){if(buildingView)shopClose();else if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
-  $('cars').value=config.cars??0;$('buses').value=config.buses??0;fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
+  $('shops').value=config.shops??0;$('cars').value=config.cars??0;$('buses').value=config.buses??0;fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
-  $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps':'');
+  $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+streetView.compiled.buildings.length+' shops':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
   inspector.reset(!!vehicleView);
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
@@ -159,11 +169,11 @@ function connect(){
 function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ping',clientTime:Date.now()}));}
 setInterval(()=>{bestRtt=Infinity;ping();},5000);
 function fleetSettings(defaults=false){
-  const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=!streets;
+  const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=$('shops').disabled=!streets;
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
 $('layout').onchange=()=>fleetSettings(true);
-function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value)}:{})};}
+function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),shops:Number($('shops').value)}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -176,7 +186,7 @@ document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').v
 $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
-$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
+$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('shopClose').onclick=shopClose;$('hideRoofs').onchange=()=>buildingView?.hideRoofs($('hideRoofs').checked);$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
 function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));if(panel==='settingsPanel'&&!p.hidden)inspector.close();}
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
@@ -258,6 +268,7 @@ function updateUI(){
       ['Arrivals / failed plans',(s.arrivals??'—')+' / '+(s.failedPlans??'—')],['Blocked steps / max wait',(s.blockedSteps??'—')+' / '+fmt(s.maxStoppedSeconds)+' s'],
       ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
       ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
+    $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / indoors',b.shops+' / '+b.inside],['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits]]);}
     $('trafficPanel').hidden=!s.traffic;
     if(s.traffic){const v=s.traffic;rows('trafficStats',[
       ['Cars / buses',v.cars+' / '+v.buses],['Moving / waiting',v.moving+' / '+v.waiting],
@@ -281,7 +292,7 @@ function updateUI(){
 }
 setInterval(updateUI,1000);
 $('export').onclick=()=>{
-  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,grid:$('grid').checked,night:$('night').checked,uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,pixelRatio:renderer.getPixelRatio()},
+  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,grid:$('grid').checked,night:$('night').checked,uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,hideRoofs:$('hideRoofs').checked,pixelRatio:renderer.getPixelRatio()},
     browser:navigator.userAgent,server:serverStats,transport,client:local,windows:history};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='aisland-profile-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

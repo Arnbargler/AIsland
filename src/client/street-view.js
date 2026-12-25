@@ -3,13 +3,13 @@ import {compileStreets} from '../shared/streets.js';
 
 const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7};
 const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'curb-concrete':0xa6a299,grass:0x596f3f};
-let atlasPromise;
-function loadAtlas(){
+export function makeAtlasLoader(manifestUrl,atlasUrl){
+  let atlasPromise;return function loadAtlas(){
   if(!atlasPromise)atlasPromise=(async()=>{
-    const response=await fetch('/street/manifest.json');
-    if(!response.ok)throw new Error('Street manifest unavailable');
+    const response=await fetch(manifestUrl);
+    if(!response.ok)throw new Error('Material manifest unavailable');
     const manifest=await response.json();
-    const texture=await new THREE.TextureLoader().loadAsync('/street/street-atlas.png');
+    const texture=await new THREE.TextureLoader().loadAsync(atlasUrl);
     texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=1;
     // Calculate each tile's linear-light mean once, for distant minification.
     // The packed atlas is shared; no per-lot textures or runtime image generation.
@@ -26,8 +26,10 @@ function loadAtlas(){
     return {texture,tiles,padding:manifest.atlas.paddingPixels};
   })().catch(e=>{atlasPromise=null;throw e;});
   return atlasPromise;
+  };
 }
-function atlasMaterial(material,atlas,id){
+const loadAtlas=makeAtlasLoader('/street/manifest.json','/street/street-atlas.png');
+export function atlasMaterial(material,atlas,id){
   const t=atlas.tiles.get(id);if(!t)throw Error('Missing material '+id);
   material.color.set(0xffffff);material.map=atlas.texture;
   material.onBeforeCompile=shader=>{
@@ -86,7 +88,8 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   for(const kind of ['centre','stop','crossing'])group.add(quads(c.markings.filter(r=>r.kind===kind),.015,new THREE.MeshLambertMaterial({color:painted[kind]}),6));
   // Empty parcels: visible boundary and future building footprint, not buildings or collision.
   group.add(quads(c.lots.flatMap(l=>patches(l.bounds,.12)),.003,new THREE.MeshLambertMaterial({color:0xaaa08a}),4));
-  group.add(quads(c.lots.map(l=>l.footprint),.002,new THREE.MeshLambertMaterial({color:0x7e8074}),2));
+  const occupied=new Set(c.buildings.map(b=>b.lot));
+  group.add(quads(c.lots.filter(l=>!occupied.has(l.id)).map(l=>l.footprint),.002,new THREE.MeshLambertMaterial({color:0x7e8074}),2));
   const iron=new THREE.MeshLambertMaterial({color:0x20292a});
   const light=new THREE.MeshLambertMaterial({color:0xffe5b8,emissive:0xffbb61,emissiveIntensity:0});
   const pole=new THREE.LatheGeometry([[.18,0],[.18,.20],[.12,.24],[.095,.64],[.075,3.65],[.14,3.74],[.14,3.83]].map(v=>new THREE.Vector2(...v)),8);

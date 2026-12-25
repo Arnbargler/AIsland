@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "seed": 42,
+  "colorSpace": "sRGB",
+  "provenance": "Original procedural AIsland masonry, floor and geometric lettering; no external artwork.",
+  "atlas": {
+    "file": "building-atlas.png",
+    "width": 576,
+    "height": 576,
+    "paddingPixels": 16,
+    "origin": "top-left"
+  },
+  "materials": [
+    {
+      "id": "wall-brick",
+      "tileMeters": [
+        1.92,
+        0.64
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 16,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "6de432b39eaf75e3559a2423c161f9b08f6526e17fa687a5e6d75ba894fa2d16"
+    },
+    {
+      "id": "cream-stone",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 16,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "03327303f55b115a7a5b2644707ebca1510146e07dd77128de8b007d3b772d43"
+    },
+    {
+      "id": "shop-floor",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "0111375c00091a05f0c3529e0e73070aa541345e18d5a8f57d10ab77935687cf"
+    },
+    {
+      "id": "grocer-sign",
+      "tileMeters": [
+        4.7,
+        0.6
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "7922f244321ec88199fe0c1e9eb1c6b7fb511de9b4972abcf1c3894dc4c51acb"
+    }
+  ]
+}

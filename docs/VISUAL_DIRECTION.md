@@ -42,3 +42,7 @@ All three architectural families should use comparable render resources for comp
 This establishes **visual design only**, not an exact historical simulation or a gameplay change. Vehicle/prop designs and individual buildings will be chosen later. Do not import AIworld artwork, recreate a particular real-world block or treat the concept sheet as a finished asset. It is documentation, not a runtime texture.
 
 The project remains browser-first with Node.js and Three.js. Phase 1 has been accepted; Phase 2 establishes simple roads and lots with placeholders, and Phase 3 validates navigation and access. Build the original modular art kit in Phase 4 only after those contracts are proven. See [Roadmap](ROADMAP.md), [Asset pipeline](ASSET_PIPELINE.md) and [World/editor](WORLD_EDITOR.md).
+
+## First shop design (approved)
+
+User chose option 1 from the [four storefront concepts](PHASE3_SHOP.md): red brick masonry, cream stone trim and dark green GROCER storefront. The initial low-poly prototype implements these materials, a simple open entrance and textured sign; the concept sheet is a reference only.

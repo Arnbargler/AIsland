@@ -10,7 +10,8 @@
     "start": "node src/server/index.js",
     "test": "node --test test/*.test.js",
     "bench": "node tools/bench.js",
-    "textures": "node tools/textures.js"
+    "textures": "node tools/textures.js",
+    "building-textures": "node tools/building-textures.js"
   },
   "dependencies": {
     "three": "0.180.0",

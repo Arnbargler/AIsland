@@ -1,4 +1,5 @@
-import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES} from './mobility.js';
+import {compileBuildings,selectShopPlacements} from './buildings.js';
+import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES,WALK_RADIUS} from './mobility.js';
 // First street compiler: one flat, orthogonal profile. All rectangles use metres.
 // Authored edges are logical connections, not rendering subdivisions.
 export const STREET_PROFILE=Object.freeze({lane:3.5,curb:.22,verge:.8,walk:2.2,crossing:2.2,lampSpacing:24,apron:.8,rightTurnRadius:3.6,leftTurnRadius:5.08,approachTaper:1.5,lotApproach:2.0});
@@ -19,7 +20,7 @@ function local(e,s,t,u,v){return rect(e.a.x+e.dx*s-e.dz*t,e.a.z+e.dz*s+e.dx*t,e.
 function point(e,s,t){return {x:e.a.x+e.dx*s-e.dz*t,z:e.a.z+e.dz*s+e.dx*t};}
 const nodeRect=(n,x,z,u,v)=>rect(n.x+x,n.z+z,n.x+u,n.z+v);
 const inset=(r,m)=>rect(r.minX+m,r.minZ+m,r.maxX-m,r.maxZ-m);
-export function generateStreets(size,random){
+export function generateStreets(size,random,shops=0){
   if(size<120)error('street maps require at least 120 m');
   const margin=R+18+4,n=Math.max(2,Math.floor((size-2*margin)/115)+1);
   const axis=()=>Array.from({length:n},(_,i)=>Math.round((-size/2+margin+i*(size-2*margin)/(n-1)+(i>0&&i<n-1?(random()-.5)*12:0))*100)/100);
@@ -42,11 +43,11 @@ export function generateStreets(size,random){
       choices.forEach((p,i)=>{lots.push({id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start:at,width:p.width,depth:p.depth});at+=p.width+gap;});
     }
   }
-  return {profile:'main-street-v2',nodes,edges,lots};
+  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops);return result;
 }
 
 export function compileStreets(streets,bounds){
-  if(!shape(streets,['profile','nodes','edges','lots'])||streets.profile!=='main-street-v2')error('profile/fields');
+  if(!shape(streets,['profile','nodes','edges','lots',...(Object.hasOwn(streets??{},'buildings')?['buildings']:[])])||streets.profile!=='main-street-v2')error('profile/fields');
   if(!Array.isArray(streets.nodes)||!Array.isArray(streets.edges)||!Array.isArray(streets.lots)||
      streets.nodes.length<2||streets.nodes.length>512||streets.edges.length>1024||streets.lots.length>8192)error('counts');
   const nodes=new Map(),edges=new Map(),ids=new Set(),envelopes=[],surfaces=[],markings=[],lamps=[],lots=[],crossings=[],lanes=[],walks=[],cornerTriangles=[],approaches=[];
@@ -138,9 +139,16 @@ export function compileStreets(streets,bounds){
     const e=edges.get(l.road),half=P.lotApproach/2;
     approaches.push(local(e,l.frontageDistance-half,R*l.side,l.frontageDistance+half,(R+2)*l.side));
   }
-  const pedestrian=compileWalkNetwork(nodes,edges,lots,P),vehicle=compileVehicleNetwork(nodes,P);
+  const buildings=compileBuildings(Object.hasOwn(streets,'buildings')?streets.buildings:[],lots,ids);
+  const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings),vehicle=compileVehicleNetwork(nodes,P);
+  // Prove each convex centre-safe movement corridor has continuous radius
+  // clearance against every compiled physical wall. No tick-time wall scan.
+  for(const b of buildings)for(const wall of b.walls)for(const l of pedestrian.links){
+    const r=l.safe,margin=WALK_RADIUS;
+    if(r.minX<=wall.maxX+margin+1e-6&&r.maxX>=wall.minX-margin-1e-6&&r.minZ<=wall.maxZ+margin+1e-6&&r.maxZ>=wall.minZ-margin-1e-6)error('pedestrian corridor intersects wall '+l.id+' / '+wall.id);
+  }
   // Freeze derived immutable output; no per-tick work and no Three.js types.
-  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,approaches,pedestrian,vehicle};
+  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,approaches,buildings,pedestrian,vehicle};
   function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o);}return o;}
   return freeze(output);
 }
