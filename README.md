@@ -44,6 +44,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Visual direction](docs/VISUAL_DIRECTION.md) | Approved 1950s metropolis concept sheet, style mix and art constraints |
 | [Design standards](docs/DESIGN_STANDARDS.md) | Road, lot, building, vehicle and interaction contracts |
 | [Modular asset pipeline](docs/ASSET_PIPELINE.md) | Reusable parts, manifests, validation and rendering |
+| [Texture library](docs/TEXTURES.md) | Seeded offline generator, first four repeating street materials and preview |
 | [Navigation](docs/NAVIGATION.md) | Routes, portals, local avoidance, traffic and transit |
 | [NPC behaviour](docs/NPC_BEHAVIOUR.md) | Event-driven actions, personality, daily life and AI |
 | [Performance](docs/PERFORMANCE.md) | Target hardware, budgets, metrics and experiment rules |

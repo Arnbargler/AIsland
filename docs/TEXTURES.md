@@ -1,0 +1,46 @@
+# Original texture library — first street kit
+
+**Review draft, 2026-12-25.** The user approved programmatic offline texture generation and the first four road/lot materials. Colour, contrast and detailed appearance remain adjustable after visual review. The approved street style remains Brick & Stone sidewalks with Main Street acorn lamps. This is artwork only; no road meshes, runtime loader, streetlights, signage art, renderer shader or simulation behaviour changed.
+
+![Actual repeating material preview: asphalt, brick sidewalk, curb concrete, grass](../assets/textures/street/preview.png)
+
+Each panel shows a 2 × 2 repeat of the actual 256 × 256 albedo tile at nominal 3.2 × 3.2 m coverage. It is an unlit texture comparison, not a rendered road screenshot. The images are authored by the included generator, not derived from external art or photoreal assets.
+
+## Contents
+
+| Stable material ID | Surface | Tile dimensions | Details |
+|---|---|---|---|
+| asphalt | Charcoal-grey asphalt | 1.6 × 1.6 m | Low-contrast periodic multi-scale grain |
+| sidewalk-brick | Warm red-brown running-bond paving | 1.6 × 1.6 m | Nominal 0.20 × 0.10 m units, 6 mm joints, subtle brick variation |
+| curb-concrete | Warm grey concrete | 1.6 × 1.6 m | Restrained mottling; actual curb profile is geometry |
+| grass | Muted green lot/terrain surface | 1.6 × 1.6 m | Seamless multi-scale mottling, no individual blades |
+
+- [Source tiles, manifest, atlas and preview](../assets/textures/street/): four 256² RGB PNG files, a 576² packed RGB street atlas with 16 texels of wrapped padding on each side of every tile, and a preview sheet. Asset directory is under 1 MiB on disk, including preview; PNG compressed file sizes are not GPU memory costs.
+- [Recipe source](../tools/texture-recipes.json): size, padding, seed, stable IDs, labels, physical tile sizes, base RGB values, periodic noise frequencies/strengths, and brick/mortar/variation dimensions. Versioned, checked-in recipes are the source of truth.
+- [Material manifest](../assets/textures/street/manifest.json): generated scale, stable material IDs, PNG filenames, pixel rectangles with top-left origin, sRGB, atlas sampling contract and canonical decoded RGB SHA-256. PNG encoding bytes can differ across Node/zlib versions while decoded pixels remain identical.
+- [Generator](../tools/textures.js): original Node.js ES module using only built-in APIs. Seeded periodic value noise and periodic brick identity produce repeating tiles without collapsing edges or duplicating endpoint pixels. Staggered brick bonds require an even number of rows. PNG writer includes sRGB and uses lossless filtering and compression.
+
+## Regenerate or experiment
+
+From the repository root (Node 22+):
+
+```sh
+npm run textures
+npm run textures -- --seed=123 --out=./bench-results/texture-experiment
+npm run textures -- --recipes=./tools/texture-recipes.json --seed=42 --out=./bench-results/texture-check
+node --test test/textures.test.js
+```
+
+The default command writes the checked-in street art directory from the recipe, seed 42. Edit JSON to tune colours, contrast/weathering appearance, physical brick size and mortar dimensions. Use a separate output directory when trying another seed or alternate recipe, then review the generated preview before replacing the checked-in selection. No random texture generation in the simulation loop, no image package or extra application dependency.
+
+## Future renderer integration
+
+Treat this material set as presentation data only; collision and lot/road geometry derive from the canonical world compiler. Use metres-to-tile UV scale rather than stretching a texture over an arbitrarily sized lot. Compute brick bond and curb continuity relative to road/sidewalk coordinates, including joins and rotations; visually inspect intersections before approving the first roads.
+
+Atlas regions are top-left pixel rectangles; handle texture coordinate orientation explicitly. A tile must repeat **within its own region**, not across the entire packed atlas. The atlas has opposite-edge wrapped gutters to support filtering around tile borders. Deep global mip levels can still blend unrelated regions; use tile-safe mip sampling (e.g. per-tile mip chain or explicit valid LODs) or the supplied standalone repeat textures when needed. Do not assume the atlas automatically reduces draw calls: material grouping, spatial culling, upload volume and measured GPU/CPU cost determine the useful batching strategy. No renderer hooks implemented yet.
+
+Opaque albedo textures only for this set; no normal/displacement maps, individual brick meshes, extra grass blade geometry or texture-specific pathfinding. Ordinary future signage will use a dedicated atlas on simple signboards, not the repeating street-surface atlas. Building wall materials can use the same generator at the relevant asset milestone; real windows/doors/openings and prominent structural forms remain geometry.
+
+## Verification
+
+Five texture regression tests cover validated recipes/brick bonds and reserved IDs, deterministic and seed-varying pixels, exact atlas tile plus wrapped-gutter contents, lossless PNG scanlines, and regeneration of the committed four tiles, atlas, preview and manifest using canonical pixel comparisons. PNGs were also independently decoded/verified as RGB files in development. All 19 automated project tests passed locally after adding the texture utility. No Colossus or browser rendering measurements claimed for these standalone assets; the runtime is intentionally unchanged. User visual review is the next step before road implementation.

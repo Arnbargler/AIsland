@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "size": 256,
+  "padding": 16,
+  "seed": 42,
+  "materials": [
+    {
+      "id": "asphalt",
+      "label": "Asphalt",
+      "kind": "surface",
+      "tileMeters": [1.6, 1.6],
+      "base": [72, 73, 74],
+      "layers": [
+        {"cells": 5, "strength": 4},
+        {"cells": 23, "strength": 5},
+        {"cells": 97, "strength": 14},
+        {"cells": 256, "strength": 7}
+      ]
+    },
+    {
+      "id": "sidewalk-brick",
+      "label": "Brick sidewalk",
+      "kind": "brick",
+      "tileMeters": [1.6, 1.6],
+      "base": [153, 96, 77],
+      "mortar": [128, 119, 106],
+      "brickMeters": [0.2, 0.1],
+      "mortarMeters": 0.006,
+      "brickVariation": 18,
+      "layers": [
+        {"cells": 7, "strength": 5},
+        {"cells": 31, "strength": 5},
+        {"cells": 128, "strength": 7}
+      ]
+    },
+    {
+      "id": "curb-concrete",
+      "label": "Curb concrete",
+      "kind": "surface",
+      "tileMeters": [1.6, 1.6],
+      "base": [166, 162, 153],
+      "layers": [
+        {"cells": 4, "strength": 7},
+        {"cells": 17, "strength": 4},
+        {"cells": 96, "strength": 7},
+        {"cells": 256, "strength": 4}
+      ]
+    },
+    {
+      "id": "grass",
+      "label": "Grass",
+      "kind": "surface",
+      "tileMeters": [1.6, 1.6],
+      "base": [89, 111, 63],
+      "layers": [
+        {"cells": 5, "strength": 8},
+        {"cells": 13, "strength": 11},
+        {"cells": 43, "strength": 10},
+        {"cells": 128, "strength": 8}
+      ]
+    }
+  ]
+}

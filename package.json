@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node src/server/index.js",
     "test": "node --test test/*.test.js",
-    "bench": "node tools/bench.js"
+    "bench": "node tools/bench.js",
+    "textures": "node tools/textures.js"
   },
   "dependencies": {
     "three": "0.180.0",

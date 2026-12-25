@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "generatorVersion": 1,
+  "seed": 42,
+  "colorSpace": "sRGB",
+  "provenance": "Original procedural AIsland materials; no external textures.",
+  "atlas": {
+    "file": "street-atlas.png",
+    "width": 576,
+    "height": 576,
+    "paddingPixels": 16,
+    "origin": "top-left",
+    "repeatPolicy": "Wrap within each tile, never the entire atlas. Wrapped gutters protect nearby filtering; distant mip levels require isolated tile mips or standalone repeatable textures."
+  },
+  "materials": [
+    {
+      "id": "asphalt",
+      "label": "Asphalt",
+      "file": "asphalt.png",
+      "width": 256,
+      "height": 256,
+      "tileMeters": [
+        1.6,
+        1.6
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 16,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "c65ae3fd67e1ab36e73cf7e4b305c3ba49495849563c76e3a8d59671045ad04a"
+    },
+    {
+      "id": "sidewalk-brick",
+      "label": "Brick sidewalk",
+      "file": "sidewalk-brick.png",
+      "width": 256,
+      "height": 256,
+      "tileMeters": [
+        1.6,
+        1.6
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 16,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "2572ad1832a03a4c50ab8b0b58b038f8bd0a568ad3525170c894993b6cf00218"
+    },
+    {
+      "id": "curb-concrete",
+      "label": "Curb concrete",
+      "file": "curb-concrete.png",
+      "width": 256,
+      "height": 256,
+      "tileMeters": [
+        1.6,
+        1.6
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "837b22545e89d66f0b488d6ef9943c7a084242d4144200022a865c2e4dd33697"
+    },
+    {
+      "id": "grass",
+      "label": "Grass",
+      "file": "grass.png",
+      "width": 256,
+      "height": 256,
+      "tileMeters": [
+        1.6,
+        1.6
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "16c4824068c7cf6aacbfd00a8ecfce8edc1886e659ca2c37363add4642586984"
+    }
+  ]
+}
