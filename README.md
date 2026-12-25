@@ -8,7 +8,7 @@ AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a 
 
 The first original implementation is runnable: a deterministic authoritative Node.js simulation, minimal authored flat map, swept collision and local avoidance, binary full snapshots, and a Three.js browser viewer. It starts with **1,000 independently moving entities**; 5,000 and 10,000 are stress presets. No old code or assets were imported.
 
-Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a real long-duration crowd blockage despite valid clearance. Extended LAN/inference testing and review of this progress limitation remain before Phase 2 acceptance. See [Phase 1 results](docs/PHASE1.md).
+Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a long-duration crowd blockage despite valid clearance; random destination reflection now corrects the demonstrated artificial corner bias, with 14/14 updated tests passing locally. The earlier Colossus measurements are the pre-fix baseline. Short post-change Colossus tests and extended LAN/inference testing remain before Phase 2 acceptance. See [Phase 1 results](docs/PHASE1.md).
 
 ### Run on Colossus (trusted LAN)
 

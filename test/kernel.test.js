@@ -68,3 +68,72 @@ test('fixed rate changes do not change speed or simulated elapsed time',()=>{
   }
   assert.ok(Math.max(...positions)-Math.min(...positions)<1e-9);
 });
+
+test('random out-of-bounds destinations reflect without moving the actor or changing explicit targets',()=>{
+  const w={schemaVersion:1,id:'flat',revision:1,seed:1,bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},terrain:{type:'flat',y:0},obstacles:[]};
+  const k=new Kernel(config(1),w), limit=50-RADIUS-.1;
+  // A controlled random draw gives a 4 m trip diagonally toward each corner.
+  for(const [sx,sz,draw] of [[1,1,.125],[-1,1,.375],[-1,-1,.625],[1,-1,.875]]){
+    k.grid.remove(0);k.x[0]=sx*49;k.z[0]=sz*49;k.grid.insert(0,k.x[0],k.z[0]);
+    const draws=[draw,0];k.randomFor=()=>{assert.ok(draws.length,'expected one valid candidate');return draws.shift();};
+    assert.ok(k.chooseTarget(0));assert.equal(draws.length,0);
+    const expected=2*limit-49-Math.SQRT2*2;
+    assert.ok(Math.abs(k.tx[0]-sx*expected)<1e-9);
+    assert.ok(Math.abs(k.tz[0]-sz*expected)<1e-9);
+    assert.equal(k.x[0],sx*49);assert.equal(k.z[0],sz*49);
+    assert.equal(k.setTarget(k.id[0],sx*51,sz*51),false);
+    assert.ok(Math.abs(k.tx[0]-sx*expected)<1e-9);
+    assert.ok(Math.abs(k.tz[0]-sz*expected)<1e-9);
+    assert.ok(k.verify());
+  }
+});
+
+test('dense seed 42 boundary crowd regression completes trips without prolonged corner blockage',()=>{
+  // Exact simulation duration of the formerly failing Colossus fixture.
+  const k=new Kernel(config(1000,100));
+  for(let t=0;t<7800;t++){
+    k.step();
+    if(t%600===0){
+      assert.ok(k.verify());
+      const targets=new Set();
+      for(let i=0;i<k.count;i++){
+        assert.ok(k.active[i]);
+        const key=k.tx[i]+','+k.tz[i];
+        assert.ok(!targets.has(key),'random destinations collapsed onto the same coordinate');
+        targets.add(key);
+      }
+    }
+  }
+  assert.ok(k.verify());assert.equal(k.failedPlans,0);
+  assert.ok(k.arrivals>=7000,'movement must continue rather than silently freeze');
+  assert.ok(k.maxStopped/60<10,'prolonged boundary-crowd stop in reference seed');
+});
+
+test('deliberate crowd retains an occupied shared destination until it is actually available',()=>{
+  // Artificial fixed occupant, not a random corner. Check safety and real
+  // waiting, then explicitly remove the occupant and observe real arrivals.
+  const w={schemaVersion:1,id:'crowd',revision:1,seed:1,bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},terrain:{type:'flat',y:0},obstacles:[]};
+  const k=new Kernel(config(17),w), blocker=k.id[0];
+  for(let i=0;i<k.count;i++)k.grid.remove(i);
+  k.x[0]=k.z[0]=0;k.active[0]=0;k.grid.insert(0,0,0);
+  for(let i=1;i<k.count;i++){
+    const a=2*Math.PI*(i-1)/(k.count-1);
+    k.x[i]=4*Math.cos(a);k.z[i]=4*Math.sin(a);k.grid.insert(i,k.x[i],k.z[i]);
+    assert.ok(k.setTarget(k.id[i],0,0));
+  }
+  for(let t=0;t<600;t++){
+    k.step();assert.ok(k.verify());exhaustive(k);
+    assert.equal(k.x[0],0);assert.equal(k.z[0],0);
+    for(let i=1;i<k.count;i++){
+      assert.equal(k.tx[i],0);assert.equal(k.tz[i],0);assert.ok(k.active[i]);
+      assert.ok(Math.hypot(k.x[i]-k.prevX[i],k.z[i]-k.prevZ[i])<=k.speed[i]/60+1e-9);
+    }
+  }
+  assert.equal(k.arrivals,0);assert.ok(k.blockedSteps>0,'fixture must actually exercise crowding');
+  assert.ok(k.remove(blocker),'explicitly release occupied destination');
+  for(let t=0;t<600;t++){
+    k.step();assert.ok(k.verify());exhaustive(k);
+    for(let i=0;i<k.count;i++)assert.ok(Math.hypot(k.x[i]-k.prevX[i],k.z[i]-k.prevZ[i])<=k.speed[i]/60+1e-9);
+  }
+  assert.ok(k.arrivals>0,'real progress after the destination becomes available');
+});

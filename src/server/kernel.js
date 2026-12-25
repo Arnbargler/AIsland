@@ -4,6 +4,9 @@ import {SpatialGrid} from './grid.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
 const ANGLES=[Math.PI/4,Math.PI/2,3*Math.PI/4];
 const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+// Reflect a proposed destination, never a live position. The local trip length
+// is less than the usable width of either axis, so at most one fold is needed.
+const reflectTarget=(v,lo,hi)=>v<lo?2*lo-v:v>hi?2*hi-v:v;
 export function validateConfig(c) {
   if(!c||!num(c.count,1,MAX_POPULATION)||![30,60,120].includes(c.hz)||
      ![15,30,60].includes(c.publishHz)||c.publishHz>c.hz||
@@ -70,8 +73,9 @@ export class Kernel {
     const maxTrip=Math.min(45,(b.maxX-b.minX)/3,(b.maxZ-b.minZ)/3);
     for(let a=0;a<80;a++){
       const angle=this.randomFor(i)*Math.PI*2, distance=4+this.randomFor(i)*maxTrip;
-      const x=Math.max(b.minX+RADIUS+.1,Math.min(b.maxX-RADIUS-.1,this.x[i]+Math.cos(angle)*distance));
-      const z=Math.max(b.minZ+RADIUS+.1,Math.min(b.maxZ-RADIUS-.1,this.z[i]+Math.sin(angle)*distance));
+      // Do not clamp random endpoints to an identical edge/corner coordinate.
+      const x=reflectTarget(this.x[i]+Math.cos(angle)*distance,b.minX+RADIUS+.1,b.maxX-RADIUS-.1);
+      const z=reflectTarget(this.z[i]+Math.sin(angle)*distance,b.minZ+RADIUS+.1,b.maxZ-RADIUS-.1);
       if(Math.hypot(x-this.x[i],z-this.z[i])<2||!staticClear(this.world,x,z,x,z,RADIUS+.04))continue;
       if(this.plan(i,x,z))return true;
     }
