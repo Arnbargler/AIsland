@@ -1,0 +1,221 @@
+import http from 'node:http';
+import {createReadStream,statSync} from 'node:fs';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {resolve,dirname} from 'node:path';
+import {randomBytes,timingSafeEqual} from 'node:crypto';
+import {availableParallelism,cpus,hostname,totalmem} from 'node:os';
+import {execFileSync} from 'node:child_process';
+import {Worker} from 'node:worker_threads';
+import {performance,monitorEventLoopDelay} from 'node:perf_hooks';
+import {WebSocketServer,WebSocket} from 'ws';
+import {DEFAULT_CONFIG,validateConfig} from './kernel.js';
+import {Runner} from './runner.js';
+import {summarize} from './metrics.js';
+
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
+const hostDefault='127.0.0.1';
+const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
+const staticFiles=new Map([
+  ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
+  ['/protocol.js','src/shared/protocol.js'],['/vendor/three.module.js','node_modules/three/build/three.module.js'],
+  ['/vendor/three.core.js','node_modules/three/build/three.core.js'],
+  ['/vendor/OrbitControls.js','node_modules/three/examples/jsm/controls/OrbitControls.js']
+]);
+function gitInfo(){
+  try{return execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8',timeout:1000,stdio:['ignore','pipe','ignore']}).trim();}
+  catch{return 'unknown';}
+}
+function sameToken(a,b){
+  if(typeof a!=='string'||a.length>256)return false;
+  const x=Buffer.from(a),y=Buffer.from(b);
+  return x.length===y.length&&timingSafeEqual(x,y);
+}
+export async function createService({config=DEFAULT_CONFIG,mode='worker',host=hostDefault,port=8091,
+  token=randomBytes(18).toString('hex'),profile=false,log=console.log}={}){
+  config=validateConfig(config);
+  if(!['inline','worker'].includes(mode))throw new Error('Mode must be worker or inline');
+  if(typeof token!=='string'||!token.length||token.length>256)throw new Error('Invalid host token');
+  let world=null,last=null,stats=null,owner,closed=false,ownerError=null,requestId=0,pendingReset=null;
+  let netWindow=performance.now(),hostELU=performance.eventLoopUtilization();
+  const monitor=monitorEventLoopDelay({resolution:20});monitor.enable();
+  const meta={mode,profile,commit:gitInfo(),node:process.version,platform:process.platform,arch:process.arch,
+    cpu:cpus()[0]?.model,logicalCores:availableParallelism(),totalMemory:totalmem(),server:hostname()};
+  const clients=new Map(),pending=new Map();
+  const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false,clientTracking:false});
+  function json(ws,obj,critical=false){
+    if(ws.readyState!==WebSocket.OPEN)return;
+    if(ws.bufferedAmount>256*1024){if(critical)ws.close(1013,'Slow connection; reconnect');return;}
+    ws.send(JSON.stringify(obj),err=>{if(err)ws.terminate();});
+  }
+  function publish(ws,c,frame){
+    if(ws.readyState!==WebSocket.OPEN)return;
+    if(c.outstanding.length>=4||ws.bufferedAmount>0||c.sending){c.skipped++;return;}
+    c.sending=true;c.outstanding.push(frame.sequence);c.sent++;c.bytes+=frame.buffer.byteLength;
+    ws.send(frame.buffer,{binary:true},err=>{c.sending=false;if(err)ws.terminate();});
+  }
+  let readyResolve,readyReject;
+  const ready=new Promise((a,b)=>{readyResolve=a;readyReject=b;});
+  function onOwner(msg){
+    if(closed)return;
+    if(msg.type==='world'){
+      world=msg;last=null;stats=null;
+      for(const [ws,c] of clients){c.outstanding=[];c.lastAck=0;json(ws,world,true);}
+      readyResolve();
+    }else if(msg.type==='snapshot'){
+      if(world?.definition.revision===msg.revision){
+        last=msg;
+        for(const [ws,c] of clients)publish(ws,c,msg);
+      }
+      owner.command({type:'ack',revision:msg.revision,sequence:msg.sequence});
+    }else if(msg.type==='stats'){
+      stats=msg.stats;
+      const now=performance.now(),elapsed=now-netWindow;
+      const loop={p95Ms:monitor.percentile(95)/1e6,maxMs:monitor.max/1e6,
+        utilization:performance.eventLoopUtilization(hostELU).utilization};
+      monitor.reset();hostELU=performance.eventLoopUtilization();netWindow=now;
+      for(const [ws,c] of clients){
+        json(ws,{type:'stats',stats,transport:{windowMs:elapsed,sentHz:c.sent*1000/elapsed,
+          ackHz:c.acked*1000/elapsed,bytesPerSecond:c.bytes*1000/elapsed,skipped:c.skipped,
+          outstanding:c.outstanding.length,bufferedBytes:ws.bufferedAmount,hostLoop:loop,clients:clients.size,
+          ackPoseAge:summarize(c.ackDelay)}});
+        c.sent=c.acked=c.bytes=c.skipped=0;c.ackDelay=[];
+      }
+    }else if(msg.type==='result'){
+      const p=pending.get(msg.requestId);pending.delete(msg.requestId);
+      if(p){clearTimeout(p.timer);p.resolve(msg);}
+      if(pendingReset===msg.requestId)pendingReset=null;
+    }
+  }
+  function failed(error){
+    ownerError=String(error?.message||error);readyReject(error);
+    for(const [ws] of clients)json(ws,{type:'error',error:'Simulation owner failed: '+ownerError},true);
+    for(const p of pending.values()){clearTimeout(p.timer);p.reject(error);}
+    pending.clear();pendingReset=null;
+    log('Simulation owner failed: '+ownerError);
+  }
+  try {
+    if(mode==='worker'){
+      const worker=new Worker(new URL('./worker.js',import.meta.url),{workerData:{config,profile}});
+      worker.on('message',onOwner);worker.on('error',failed);worker.on('exit',code=>{if(!closed)failed(new Error('Worker exited '+code));});
+      owner={command:m=>worker.postMessage(m),stop:()=>worker.terminate()};
+    }else{
+      // Constructor sends initial world synchronously, snapshots start on a later timer.
+      const runner=new Runner(config,onOwner,{profile});
+      owner={command:m=>runner.command(m),stop:()=>runner.stop()};runner.start();
+    }
+    await ready;
+  }catch(e){closed=true;monitor.disable();await owner?.stop();throw e;}
+  function command(type,extra={}){
+    if(ownerError||closed)return Promise.reject(new Error(ownerError||'Service closed'));
+    if(pending.size>=4)return Promise.reject(new Error('Owner command queue full'));
+    if(pendingReset!==null&&type==='reset')return Promise.reject(new Error('Reset already in progress'));
+    const id=++requestId;
+    if(type==='reset')pendingReset=id;
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{
+        pending.delete(id); // Do not permit a second reset until the first returns.
+        reject(new Error('Owner response timed out; check server status'));
+      },15000);
+      pending.set(id,{resolve,reject,timer});
+      owner.command({type,requestId:id,...extra});
+    });
+  }
+  const server=http.createServer((req,res)=>{
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Cache-Control','no-store');
+    if(req.method!=='GET'){res.writeHead(405);res.end();return;}
+    const path=(req.url||'').split('?')[0];
+    if(path==='/health'){
+      res.setHeader('Content-Type','application/json');res.writeHead(ownerError?503:200);
+      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,meta,stats,error:ownerError}));return;
+    }
+    const rel=staticFiles.get(path);
+    if(!rel){res.writeHead(404);res.end('Not found');return;}
+    const file=resolve(root,rel),ext=file.slice(file.lastIndexOf('.'));
+    try{
+      const size=statSync(file).size;
+      res.writeHead(200,{'Content-Type':contentType[ext]||'application/octet-stream','Content-Length':size});
+      createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+    }catch{res.writeHead(503);res.end('Install dependencies with npm ci');}
+  });
+  server.on('upgrade',(req,socket,head)=>{
+    if(req.url!=='/ws'||clients.size>=8){socket.destroy();return;}
+    // Reject cross-site browser WebSockets. CLI clients may omit Origin.
+    if(req.headers.origin){
+      try{const origin=new URL(req.headers.origin);if(origin.protocol!=='http:'||origin.host!==req.headers.host)throw Error();}
+      catch{socket.destroy();return;}
+    }
+    wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
+  });
+  wss.on('connection',ws=>{
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,ackDelay:[],rateAt:performance.now(),rate:0,alive:true};
+    clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
+    ws.on('pong',()=>{c.alive=true;});
+    json(ws,{type:'hello',meta},true);json(ws,world,true);
+    if(stats)json(ws,{type:'stats',stats},true);
+    if(last)publish(ws,c,last);
+    ws.on('message',async(data,binary)=>{
+      const now=performance.now();
+      if(now-c.rateAt>1000){c.rateAt=now;c.rate=0;}
+      if(binary||++c.rate>180){ws.close(1008,'Invalid input rate/type');return;}
+      let m;try{m=JSON.parse(data.toString());}catch{return;}
+      if(!m||typeof m!=='object')return;
+      if(m.type==='ack'){
+        if(m.revision!==world.definition.revision||!Number.isInteger(m.sequence)||m.sequence<=c.lastAck)return;
+        const i=c.outstanding.indexOf(m.sequence);
+        if(i<0)return;
+        c.acked+=i+1;c.outstanding.splice(0,i+1);c.lastAck=m.sequence;
+        if(Number.isFinite(m.ageMs)&&m.ageMs>=0&&m.ageMs<60000&&c.ackDelay.length<240)c.ackDelay.push(m.ageMs);
+      }else if(m.type==='ping'&&Number.isFinite(m.clientTime)){
+        json(ws,{type:'pong',clientTime:m.clientTime,serverTime:Date.now()});
+      }else if(m.type==='reset'||m.type==='verify'||m.type==='profile'){
+        if(!sameToken(m.token,token)){json(ws,{type:'control',ok:false,error:'Host token required'},true);return;}
+        try{
+          if(m.type==='profile'){
+            meta.profile=!!m.enabled;owner.command({type:'profile',enabled:meta.profile});
+            json(ws,{type:'control',ok:true,message:'Detailed step samples '+(meta.profile?'enabled':'disabled')},true);return;
+          }
+          const result=await command(m.type,m.type==='reset'?{config:validateConfig(m.config)}:{});
+          json(ws,{...result,type:'control'},true);
+        }catch(e){json(ws,{type:'control',ok:false,error:e.message},true);}
+      }
+    });
+  });
+  const heartbeat=setInterval(()=>{
+    for(const [ws,c] of clients){if(!c.alive){ws.terminate();continue;}c.alive=false;ws.ping();}
+  },15000);heartbeat.unref();
+  async function close(){
+    if(closed)return;
+    closed=true;clearInterval(heartbeat);monitor.disable();
+    for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error('Service closed'));}
+    pending.clear();
+    for(const [ws] of clients)ws.terminate();
+    await owner.stop();wss.close();
+    if(server.listening)await new Promise(resolve=>server.close(resolve));
+  }
+  try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,resolve);});}
+  catch(e){await close();throw e;}
+  return {server,address:server.address(),token,meta,command,close};
+}
+export function parseOptions(argv=process.argv.slice(2),env=process.env){
+  const args={};
+  for(const a of argv){
+    const m=/^--([a-z-]+)=(.+)$/.exec(a);
+    if(!m||!['count','hz','publish-hz','seed','size','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    args[m[1]]=m[2];
+  }
+  const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
+  const config=validateConfig({count:Number(value('count',1000)),hz:Number(value('hz',60)),
+    publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000))});
+  const port=Number(value('port',8091));
+  if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');
+  return {config,host:value('host',hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+  try{
+    const service=await createService(parseOptions());
+    console.log('AIsland listening at http://'+service.address.address+':'+service.address.port+' ('+service.meta.mode+')');
+    console.log('Host settings token (trusted LAN only): '+service.token);
+    for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{await service.close();});
+  }catch(e){console.error(e.message);process.exitCode=1;}
+}

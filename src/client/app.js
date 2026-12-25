@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+import {OrbitControls} from '/vendor/OrbitControls.js';
+import {decodeSnapshot,HEADER,STRIDE} from '/protocol.js';
+
+const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
+let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
+let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
+let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
+const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x324750);
+scene.add(new THREE.HemisphereLight(0xe4f3f9,0x748177,2.0));
+const sun=new THREE.DirectionalLight(0xfff2dc,2.1);sun.position.set(100,200,100);scene.add(sun,obstacles);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.2,10000);
+camera.position.set(350,450,500);
+const geometry=new THREE.CapsuleGeometry(.35,1.0,4,6);
+const material=new THREE.MeshLambertMaterial({color:0xffffff});
+const matrix=new THREE.Matrix4(),color=new THREE.Color(),forward=new THREE.Vector3(),right=new THREE.Vector3();
+function initRenderer(){
+  const target=controls?.target.clone()||new THREE.Vector3();
+  if(controls)controls.dispose();
+  if(renderer){renderer.dispose();renderer.domElement.remove();}
+  renderer=new THREE.WebGLRenderer({antialias:$('aa').checked,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+  $('viewport').append(renderer.domElement);
+  controls=new OrbitControls(camera,renderer.domElement);
+  controls.target.copy(target);controls.enableDamping=true;controls.dampingFactor=.15;
+  controls.minDistance=4;controls.maxDistance=7000;controls.maxPolarAngle=Math.PI*.48;
+  controls.update();
+}
+try{initRenderer();}catch(e){$('connection').textContent='WebGL unavailable: '+e.message;throw e;}
+mesh=new THREE.InstancedMesh(geometry,material,10000);mesh.count=0;
+mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;scene.add(mesh);
+function fit(){
+  if(!world)return;
+  const b=world.bounds;
+  controls.target.set((b.minX+b.maxX)/2,0,(b.minZ+b.maxZ)/2);
+  const vfov=THREE.MathUtils.degToRad(camera.fov),hfov=2*Math.atan(Math.tan(vfov/2)*camera.aspect);
+  const distance=Math.hypot(b.maxX-b.minX,b.maxZ-b.minZ)*.51/Math.sin(Math.min(vfov,hfov)/2);
+  camera.position.copy(controls.target).add(new THREE.Vector3(.48,.75,.70).normalize().multiplyScalar(distance));
+  controls.update();
+}
+function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose();});o.removeFromParent();}
+function setWorld(m){
+  const first=!world||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
+  world=m.definition;config=m.config;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
+  resetWindow();history.length=0;
+  if(ground)clearObject(ground);if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
+  const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
+  ground=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({color:0x7d9389}));
+  ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);
+  grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
+  grid.position.set(cx,.002,cz);grid.visible=$('grid').checked;scene.add(grid);
+  for(const a of world.obstacles){
+    const block=new THREE.Mesh(new THREE.BoxGeometry(a.maxX-a.minX,a.height,a.maxZ-a.minZ),new THREE.MeshLambertMaterial({color:0x405d66}));
+    block.position.set((a.minX+a.maxX)/2,a.height/2,(a.minZ+a.maxZ)/2);obstacles.add(block);
+  }
+  if(first)fit();
+  $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
+  $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'');
+  $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
+  $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
+}
+const cap=(a,v)=>{if(a.length<1200)a.push(v);};
+function summary(a){
+  if(!a.length)return {n:0,mean:0,p50:null,p95:null,p99:null,max:null};
+  const s=[...a].sort((a,b)=>a-b),q=p=>s[Math.ceil(p*s.length)-1];
+  return {n:s.length,mean:s.reduce((a,b)=>a+b,0)/s.length,p50:q(.5),p95:q(.95),p99:q(.99),max:s.at(-1)};
+}
+let windowStart=performance.now(),frames=0,received=0,bytes=0,gaps=0,frameTimes=[],arrivalTimes=[],ageTimes=[],decodeTimes=[],lastFrame=windowStart;
+let local={},history=[];
+function resetWindow(){
+  windowStart=performance.now();frames=received=bytes=gaps=0;frameTimes=[];arrivalTimes=[];ageTimes=[];decodeTimes=[];
+}
+function handleSnapshot(buffer){
+  const start=performance.now(),f=decodeSnapshot(buffer);
+  if(!world||f.revision!==world.revision||f.sequence<=lastSequence||f.tick<lastTick)return;
+  const nominal=1000/f.publishHz, gap=lastSequence?f.sequence-lastSequence-1:0;
+  const gapMs=lastArrival?start-lastArrival:0;
+  const smooth=haveFrame&&gap===0&&f.tick-lastTick<=Math.ceil(f.hz/f.publishHz)+1&&gapMs<nominal*3;
+  // Self-contained keyframes: ordering may change. Only interpolate matching IDs in matching slots.
+  if(f.count!==count)mesh.count=f.count;
+  for(let i=0,o=HEADER;i<f.count;i++,o+=STRIDE){
+    const id=f.view.getUint32(o,true),x=f.view.getFloat32(o+4,true),z=f.view.getFloat32(o+8,true),angle=f.view.getFloat32(o+12,true),j=i*3;
+    if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(angle)||!id)throw new Error('Invalid pose');
+    const match=haveFrame&&ids[i]===id;
+    previous[j]=smooth&&match?current[j]:x;previous[j+1]=smooth&&match?current[j+1]:z;previous[j+2]=smooth&&match?current[j+2]:angle;
+    current[j]=x;current[j+1]=z;current[j+2]=angle;
+    if(!match){ids[i]=id;color.setHSL(((id*.61803398875)%1),.78,.58);mesh.setColorAt(i,color);}
+  }
+  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  count=f.count;mesh.count=count;haveFrame=true;lastSequence=f.sequence;lastTick=f.tick;interval=nominal;
+  if(lastArrival)cap(arrivalTimes,gapMs);
+  lastArrival=start;drawAt=start;dirty=true;received++;bytes+=f.bytes;gaps+=gap;
+  const ageMs=offset===null?null:Math.max(0,Date.now()+offset-f.captured);
+  if(ageMs!==null)cap(ageTimes,ageMs);
+  cap(decodeTimes,performance.now()-start);
+  if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ack',revision:f.revision,sequence:f.sequence,ageMs}));
+}
+function connection(text,cls=''){$('connection').className='status '+cls;$('connection').replaceChildren(document.createElement('i'),document.createTextNode(text));}
+function connect(){
+  clearTimeout(reconnectTimer);connection('Connecting');offset=null;bestRtt=Infinity;
+  socket=new WebSocket('ws://'+location.host+'/ws');socket.binaryType='arraybuffer';
+  socket.onopen=()=>{connection('Connected','online');ping();};
+  socket.onclose=()=>{$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
+  socket.onerror=()=>connection('Connection error','offline');
+  socket.onmessage=e=>{
+    try{
+      if(e.data instanceof ArrayBuffer){handleSnapshot(e.data);return;}
+      const m=JSON.parse(e.data);
+      switch(m.type){
+        case 'hello':meta=m.meta;$('profile').checked=!!meta.profile;break;
+        case 'world':setWorld(m);break;
+        case 'stats':serverStats=m.stats;transport=m.transport;break;
+        case 'pong':{
+          const now=Date.now(),rtt=now-m.clientTime;
+          if(rtt>=0&&rtt<=bestRtt+5){bestRtt=Math.min(bestRtt,rtt);offset=m.serverTime-(now+m.clientTime)/2;}break;
+        }
+        case 'error':connection(m.error,'offline');break;
+        case 'control':
+          $('reset').disabled=false;$('verify').disabled=false;
+          $('controlResult').className=m.ok?'muted good':'muted error';
+          $('controlResult').textContent=m.ok?(m.message|| (m.digest?'Clearance/identity check passed · '+m.digest.slice(0,12):'Reset succeeded')):(m.error||'Invariant check failed');
+          break;
+      }
+    }catch(e){connection('Protocol error · '+e.message,'offline');socket.close();}
+  };
+}
+function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ping',clientTime:Date.now()}));}
+setInterval(()=>{bestRtt=Infinity;ping();},5000);
+function settings(){return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value)};}
+function control(type,extra={}){
+  if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
+  if(!$('token').value){$('controlResult').textContent='Enter the host token printed by the server.';return false;}
+  socket.send(JSON.stringify({type,token:$('token').value,...extra}));return true;
+}
+$('resetForm').onsubmit=e=>{e.preventDefault();if(control('reset',{config:settings()})){$('reset').disabled=true;$('controlResult').textContent='Compiling and spawning…';}};
+$('verify').onclick=()=>{if(control('verify')){$('verify').disabled=true;$('controlResult').textContent='Checking…';}};
+$('profile').onchange=()=>{if(!control('profile',{enabled:$('profile').checked}))$('profile').checked=!$('profile').checked;};
+document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').value=b.dataset.count;});
+$('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
+$('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
+$('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
+$('aa').onchange=initRenderer;$('fit').onclick=fit;
+const keys=new Set();
+function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));}
+$('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
+addEventListener('keydown',e=>{
+  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
+  const key=e.key.toLowerCase();
+  if(!e.repeat&&key==='b')toggle('statsPanel','statsButton');
+  if(!e.repeat&&key==='g')toggle('settingsPanel','settingsButton');
+  if('wasdqe'.includes(key)&&key.length===1){keys.add(key);e.preventDefault();}
+});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+function render(now){
+  requestAnimationFrame(render);
+  const dt=Math.min(.1,(now-lastFrame)/1000);if(frames)cap(frameTimes,now-lastFrame);lastFrame=now;frames++;
+  if(keys.size){
+    camera.getWorldDirection(forward);forward.y=0;forward.normalize();right.crossVectors(forward,camera.up).normalize();
+    const speed=Math.max(4,camera.position.distanceTo(controls.target)*.65)*dt;
+    const x=(keys.has('d')?1:0)-(keys.has('a')?1:0),z=(keys.has('w')?1:0)-(keys.has('s')?1:0),y=(keys.has('e')?1:0)-(keys.has('q')?1:0);
+    forward.multiplyScalar(z*speed).addScaledVector(right,x*speed);forward.y=y*speed;
+    camera.position.add(forward);controls.target.add(forward);
+  }
+  controls.update();
+  const a=interpolation?Math.min(1,Math.max(0,(now-drawAt)/interval)):1;
+  if(haveFrame&&(dirty||a<1)){
+    for(let i=0,j=0;i<count;i++,j+=3){
+      const x=previous[j]+(current[j]-previous[j])*a,z=previous[j+1]+(current[j+1]-previous[j+1])*a;
+      // Capsule is yaw-symmetric; no need to ship arm/heading animation yet.
+      matrix.makeScale(markerScale,markerScale,markerScale);matrix.setPosition(x,.85*markerScale,z);mesh.setMatrixAt(i,matrix);
+    }
+    mesh.instanceMatrix.needsUpdate=true;dirty=a<1;
+  }
+  renderer.render(scene,camera);
+}
+function rows(id,values){
+  const dl=$(id);dl.replaceChildren();
+  for(const [label,value] of values){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;dl.append(dt,dd);}
+}
+function updateUI(){
+  const s=serverStats||{},t=transport||{},now=performance.now(),duration=(now-windowStart)/1000;
+  local={windowSeconds:duration,fps:frames/duration,receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
+    frame:summary(frameTimes),arrival:summary(arrivalTimes),age:summary(ageTimes),decode:summary(decodeTimes),
+    drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
+    instanceUploadBytes:count*64,geometryCount:renderer.info.memory.geometries,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
+  $('population').textContent=haveFrame?count.toLocaleString():'—';$('tickrate').textContent=fmt(s.tickRate);$('received').textContent=fmt(local.receivedHz);$('fps').textContent=fmt(local.fps,0);
+  $('stale').textContent=haveFrame&&now-lastArrival>250?'Stale snapshot · '+fmt(now-lastArrival,0)+' ms':'';
+  const timing=v=>v?fmt(v.mean,2)+' / '+fmt(v.p95,2)+' / '+fmt(v.p99,2)+' ms':'—';
+  if(!$('statsPanel').hidden){
+    $('runInfo').textContent=(meta?.mode||'—')+' · Node '+(meta?.node||'—')+' · '+(meta?.commit||'—')+' · '+(meta?.cpu||'');
+    rows('kernelStats',[
+      ['Tick / revision',(s.tick??'—')+' / '+(world?.revision??'—')],['Actual / target ticks/s',fmt(s.tickRate)+' / '+(config?.hz??'—')],
+      ['Step mean / p95 / p99',timing(s.step)],['Worst step',fmt(s.step?.max,2)+' ms'],['Step duty',fmt(s.stepDuty)+'%'],
+      ['Scheduler lag p95',fmt(s.lag?.p95,2)+' ms'],['Debt / late ticks',fmt(s.debtMs,2)+' ms / '+(s.lateTicks??'—')],
+      ['Catch-up steps',s.catchupTicks??'—'],['Movers / blocked now',(s.moved??'—')+' / '+(s.blockedNow??'—')],
+      ['Arrivals / failed plans',(s.arrivals??'—')+' / '+(s.failedPlans??'—')],['Blocked steps / max wait',(s.blockedSteps??'—')+' / '+fmt(s.maxStoppedSeconds)+' s'],
+      ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
+      ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
+    rows('networkStats',[
+      ['Encode mean / p95 / p99',timing(s.encode)],['Owner handoff p95',fmt(s.handoff?.p95,2)+' ms'],
+      ['Published / target Hz',fmt(s.publicationHz)+' / '+(config?.publishHz??'—')],['Owner busy skips',s.publishSkip??'—'],['Sent / ACK Hz',fmt(t.sentHz)+' / '+fmt(t.ackHz)],
+      ['Browser receive Hz',fmt(local.receivedHz)],['Arrival p95',fmt(local.arrival.p95,2)+' ms'],['Estimated pose age p95',fmt(local.age.p95,2)+' ms'],
+      ['Packet sequence gaps',gaps],['Client skip / outstanding',(t.skipped??'—')+' / '+(t.outstanding??'—')],['Bytes received/s',fmt(bytes/duration/1024)+' KiB'],
+      ['Host loop lag p95',fmt(t.hostLoop?.p95Ms,2)+' ms'],['Clock-sync RTT',fmt(local.rttMs,1)+' ms']]);
+    rows('browserStats',[
+      ['Frame mean / p95 / p99',timing(local.frame)],['Decode p95',fmt(local.decode.p95,2)+' ms'],['Draw calls',local.drawCalls],
+      ['Triangles',local.triangles.toLocaleString()],['Instances',count],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
+  }
+  history.push({timestamp:new Date().toISOString(),server:s,transport:t,client:local});
+  if(history.length>60)history.shift();
+  resetWindow();
+}
+setInterval(updateUI,1000);
+$('export').onclick=()=>{
+  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,grid:$('grid').checked,pixelRatio:renderer.getPixelRatio()},
+    browser:navigator.userAgent,server:serverStats,transport,client:local,windows:history};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='aisland-profile-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+connect();requestAnimationFrame(render);

@@ -4,9 +4,27 @@ A browser-first living island simulation, built from a clean slate with Node.js 
 
 AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a town; this project is our opportunity to design the engine, world and assets together. The [original project](https://github.com/Arnbargler/AIworld) remains the playable prototype and historical reference. **No old implementation code, models, textures or other assets are being imported.**
 
-## Current milestone: 0 — architecture and lessons
+## Current milestone: 1 — moving-entity testbed
 
-This repository initially contains design documents only. The first implementation milestone is a simple, deterministic simulation with **1,000 independently moving entities**, benchmarked without detailed buildings or characters. Then test 5,000 and 10,000 as stress cases. A stable simulation is more important than an attractive demo with a weak foundation.
+The first original implementation is runnable: a deterministic authoritative Node.js simulation, minimal authored flat map, swept collision and local avoidance, binary full snapshots, and a Three.js browser viewer. It starts with **1,000 independently moving entities**; 5,000 and 10,000 are stress presets. No old code or assets were imported.
+
+Phase 1 implementation and development smoke tests are complete; **the Colossus LAN acceptance benchmark and 30-minute soak are still pending**. Do not start Phase 2 until the results are reviewed.
+
+### Run on Colossus (trusted LAN)
+
+Requires Node.js 22 or newer and npm. From a fresh clone:
+
+```sh
+git clone https://github.com/Arnbargler/AIsland.git
+cd AIsland
+npm ci
+npm test
+HOST=0.0.0.0 PORT=8091 npm start
+```
+
+Open `http://colossus.local:8091/` from a LAN browser (or use the server IP). Port 8091 avoids the earlier AIworld port 8090. By default the service binds to loopback; LAN binding is explicit. Do not expose it to the internet. Copy the host settings token printed in the server terminal into **G** to change population, rates, seed or map size. **B** opens the stats panel and JSON export. Drag to orbit, right-drag to pan, scroll to zoom, WASD to move and Q/E for elevation.
+
+For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
 The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.
 
@@ -26,6 +44,7 @@ The future island editor is a first-class architectural constraint, not a first-
 | [Performance](docs/PERFORMANCE.md) | Target hardware, budgets, metrics and experiment rules |
 | [Testing](docs/TESTING.md) | Reproducible simulation, geometry and soak tests |
 | [Roadmap](docs/ROADMAP.md) | Ordered milestones and acceptance gates |
+| [Phase 1 testbed](docs/PHASE1.md) | Run instructions, implementation, baseline and acceptance checklist |
 | [Handoff](docs/HANDOFF.md) | Current status and the next authorized step |
 
 ## Principles
@@ -39,4 +58,4 @@ The future island editor is a first-class architectural constraint, not a first-
 - Measure the real system on Colossus, including snapshot delivery, not just browser FPS.
 - Actual emergent behaviour, not teleporting actors or watchdogs that conceal broken logic.
 
-Exact numbers and schemas marked **proposed** are starting hypotheses, not unchangeable requirements. Validate them in the relevant milestone. The documentation records the intended architecture; it does not claim a working engine yet.
+Exact numbers and schemas marked **proposed** are starting hypotheses, not unchangeable requirements. Validate them in the relevant milestone. The domain documentation records the intended architecture; Phase 1 implements only its currently exercised subset.

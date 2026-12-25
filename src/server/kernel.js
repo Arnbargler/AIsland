@@ -1,0 +1,180 @@
+import {createHash} from 'node:crypto';
+import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
+import {SpatialGrid} from './grid.js';
+const DIAMETER=2*RADIUS, ARRIVAL=.08;
+const ANGLES=[Math.PI/4,Math.PI/2,3*Math.PI/4];
+const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+export function validateConfig(c) {
+  if(!c||!num(c.count,1,MAX_POPULATION)||![30,60,120].includes(c.hz)||
+     ![15,30,60].includes(c.publishHz)||c.publishHz>c.hz||
+     !num(c.seed,0,0xffffffff)||!num(c.size,40,2000)) throw new Error('Invalid simulation configuration');
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size};
+}
+export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
+export class Kernel {
+  constructor(config=DEFAULT_CONFIG,definition=generateWorld(config)){
+    this.config=validateConfig(config);this.world=compileWorld(definition);
+    this.count=0;this.tick=0;this.nextId=1;this.slots=new Map();
+    this.fields={};
+    for(const key of ['x','z','prevX','prevZ','speed','heading','tx','tz','detourHeading'])this.fields[key]=new Float64Array(MAX_POPULATION);
+    for(const key of ['id','random','detourUntil','blocked'])this.fields[key]=new Uint32Array(MAX_POPULATION);
+    for(const key of ['corner','exit'])this.fields[key]=new Int16Array(MAX_POPULATION);
+    this.fields.active=new Uint8Array(MAX_POPULATION);
+    Object.assign(this,this.fields);
+    this.grid=new SpatialGrid(this.world.bounds,MAX_POPULATION);
+    this.arrivals=0;this.failedPlans=0;this.blockedSteps=0;this.blockedNow=0;this.maxStopped=0;this.moved=0;
+    this.spawnState=(this.config.seed^0xa9d38e51)>>>0;
+    for(let i=0;i<config.count;i++) this.spawn();
+  }
+  randomFor(i){
+    let t=this.random[i]=(this.random[i]+0x6d2b79f5)>>>0;
+    t=Math.imul(t^(t>>>15),1|t);t^=t+Math.imul(t^(t>>>7),61|t);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  }
+  spawnRandom(){
+    let t=this.spawnState=(this.spawnState+0x6d2b79f5)>>>0;
+    t=Math.imul(t^(t>>>15),1|t);t^=t+Math.imul(t^(t>>>7),61|t);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  }
+  spawn(){
+    if(this.count>=MAX_POPULATION||this.nextId>0xffffffff)throw new Error('Entity capacity exhausted');
+    const i=this.count, b=this.world.bounds;
+    // Bounded rejection sampling; impossible dense configurations fail rather than overlap.
+    for(let attempt=0;attempt<2000;attempt++){
+      const x=b.minX+RADIUS+this.spawnRandom()*(b.maxX-b.minX-2*RADIUS);
+      const z=b.minZ+RADIUS+this.spawnRandom()*(b.maxZ-b.minZ-2*RADIUS);
+      if(!staticClear(this.world,x,z,x,z)||!this.grid.clear(i,x,z,x,z,this.x,this.z,DIAMETER))continue;
+      for(const a of Object.values(this.fields))a[i]=0;
+      this.id[i]=this.nextId++;this.slots.set(this.id[i],i);
+      this.random[i]=(Math.imul(this.id[i],0x9e3779b1)^this.config.seed)>>>0;
+      this.x[i]=this.prevX[i]=x;this.z[i]=this.prevZ[i]=z;this.speed[i]=1.05+this.randomFor(i)*.65;
+      this.corner[i]=this.exit[i]=-1;this.grid.insert(i,x,z);this.count++;
+      this.chooseTarget(i);return this.id[i];
+    }
+    throw new Error('Cannot spawn population with clearance in this map; increase map size or lower count');
+  }
+  remove(id){
+    const i=this.slots.get(id);if(i===undefined)return false;
+    const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
+    if(i!==last){
+      this.grid.remove(last);
+      for(const a of Object.values(this.fields))a[i]=a[last];
+      this.slots.set(this.id[i],i);this.grid.insert(i,this.x[i],this.z[i]);
+    }
+    this.count--;return true;
+  }
+  // Target decisions occur only at spawn/arrival (or explicit command), not every tick.
+  chooseTarget(i){
+    const b=this.world.bounds;
+    // Local destinations, frequent trips even on a kilometre-wide map.
+    const maxTrip=Math.min(45,(b.maxX-b.minX)/3,(b.maxZ-b.minZ)/3);
+    for(let a=0;a<80;a++){
+      const angle=this.randomFor(i)*Math.PI*2, distance=4+this.randomFor(i)*maxTrip;
+      const x=Math.max(b.minX+RADIUS+.1,Math.min(b.maxX-RADIUS-.1,this.x[i]+Math.cos(angle)*distance));
+      const z=Math.max(b.minZ+RADIUS+.1,Math.min(b.maxZ-RADIUS-.1,this.z[i]+Math.sin(angle)*distance));
+      if(Math.hypot(x-this.x[i],z-this.z[i])<2||!staticClear(this.world,x,z,x,z,RADIUS+.04))continue;
+      if(this.plan(i,x,z))return true;
+    }
+    this.failedPlans++;this.active[i]=0;this.corner[i]=this.exit[i]=-1;this.tx[i]=this.x[i];this.tz[i]=this.z[i];
+    // Explicit failed plan, stationary until a later command; no repeated busy loop.
+    return false;
+  }
+  plan(i,x,z){
+    const w=this.world, sx=this.x[i], sz=this.z[i], n=w.corners.length;
+    if(!staticClear(w,x,z,x,z,RADIUS+.04))return false;
+    if(staticClear(w,sx,sz,x,z,RADIUS)){
+      this.active[i]=1;this.tx[i]=x;this.tz[i]=z;this.corner[i]=this.exit[i]=-1;this.detourUntil[i]=0;
+      return true;
+    }
+    let best=Infinity,first=-1,last=-1;
+    for(let a=0;a<n;a++){
+      const p=w.corners[a];
+      if(!staticClear(w,sx,sz,p.x,p.z,RADIUS))continue;
+      const d=Math.hypot(p.x-sx,p.z-sz);
+      for(let b=0;b<n;b++){
+        const q=w.corners[b], cost=d+w.dist[a*n+b]+Math.hypot(x-q.x,z-q.z);
+        if(cost>=best||!staticClear(w,q.x,q.z,x,z,RADIUS))continue;
+        best=cost;first=a;last=b;
+      }
+    }
+    if(first<0)return false;
+    this.active[i]=1;this.tx[i]=x;this.tz[i]=z;this.corner[i]=first;this.exit[i]=last;this.detourUntil[i]=0;
+    return true;
+  }
+  setTarget(id,x,z){
+    const i=this.slots.get(id);return i!==undefined&&Number.isFinite(x)&&Number.isFinite(z)&&this.plan(i,x,z);
+  }
+  tryMove(i,angle,step){
+    const x=this.x[i],z=this.z[i],nx=x+Math.cos(angle)*step,nz=z+Math.sin(angle)*step;
+    if(!staticClear(this.world,x,z,nx,nz)||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER))return false;
+    this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);return true;
+  }
+  step(){
+    this.tick++;this.blockedNow=0;this.moved=0;this.grid.candidates=0;
+    const dt=1/this.config.hz,n=this.count, start=n?this.tick%n:0;
+    // Rotating deterministic serial arbitration: every accepted swept move sees all other current poses.
+    for(let k=0;k<n;k++){
+      const i=(start+k)%n;
+      this.prevX[i]=this.x[i];this.prevZ[i]=this.z[i];
+      if(!this.active[i])continue;
+      let c=this.corner[i], p=c<0?null:this.world.corners[c];
+      let dx=(p?p.x:this.tx[i])-this.x[i],dz=(p?p.z:this.tz[i])-this.z[i], distance=Math.hypot(dx,dz);
+      if(distance<=ARRIVAL){
+        if(c>=0){
+          this.corner[i]=c===this.exit[i]?-1:this.world.next[c*this.world.corners.length+this.exit[i]];
+          this.detourUntil[i]=0;
+        }else {
+          this.arrivals++;if(!this.chooseTarget(i))continue;
+        }
+        c=this.corner[i];p=c<0?null:this.world.corners[c];
+        dx=(p?p.x:this.tx[i])-this.x[i];dz=(p?p.z:this.tz[i])-this.z[i];distance=Math.hypot(dx,dz);
+        if(distance<=ARRIVAL)continue;
+      }
+      const angle=Math.atan2(dz,dx), length=Math.min(this.speed[i]*dt,distance);
+      let ok=false;
+      if(this.detourUntil[i]>this.tick)ok=this.tryMove(i,this.detourHeading[i],length);
+      if(!ok)ok=this.tryMove(i,angle,length);
+      if(!ok){
+        const side=this.id[i]%2?1:-1;
+        for(const a of ANGLES){
+          let turn=angle+a*side;
+          if(!(ok=this.tryMove(i,turn,length))){turn=angle-a*side;ok=this.tryMove(i,turn,length);}
+          if(ok){this.detourHeading[i]=turn;this.detourUntil[i]=this.tick+Math.ceil(this.config.hz*.25);break;}
+        }
+      }
+      if(ok){this.moved++;this.blocked[i]=0;}
+      else {this.blockedSteps++;this.blockedNow++;this.blocked[i]++;this.maxStopped=Math.max(this.maxStopped,this.blocked[i]);}
+    }
+  }
+  stats(){
+    return {tick:this.tick,count:this.count,moved:this.moved,arrivals:this.arrivals,failedPlans:this.failedPlans,
+      blockedNow:this.blockedNow,blockedSteps:this.blockedSteps,maxStoppedSeconds:this.maxStopped/this.config.hz,
+      candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
+      this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength};
+  }
+  verify(){
+    if(this.slots.size!==this.count)return false;
+    const seen=new Uint8Array(this.count);let membership=0;
+    for(let c=0;c<this.grid.head.length;c++){
+      let prev=-1;
+      for(let i=this.grid.head[c];i!==-1;i=this.grid.next[i]){
+        if(i<0||i>=this.count||seen[i]||this.grid.cell[i]!==c||this.grid.prev[i]!==prev)return false;
+        seen[i]=1;membership++;prev=i;
+      }
+    }
+    if(membership!==this.count)return false;
+    for(let i=0;i<this.count;i++){
+      if(!this.id[i]||this.slots.get(this.id[i])!==i||!Number.isFinite(this.heading[i])||!Number.isFinite(this.speed[i])||
+        this.grid.cell[i]!==this.grid.col(this.x[i])+this.grid.row(this.z[i])*this.grid.width||
+        !staticClear(this.world,this.x[i],this.z[i],this.x[i],this.z[i])||
+        !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
+    }
+    return true;
+  }
+  digest(){
+    const hash=createHash('sha256');
+    hash.update(JSON.stringify([this.config,this.world.definition,this.tick,this.nextId,this.spawnState,this.arrivals,this.failedPlans]));
+    for(const a of Object.values(this.fields))hash.update(Buffer.from(a.buffer,0,this.count*a.BYTES_PER_ELEMENT));
+    return hash.digest('hex');
+  }
+}

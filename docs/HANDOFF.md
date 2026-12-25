@@ -2,9 +2,11 @@
 
 ## Project state
 
-AIsland begins as a documentation-only, independent repository. Its predecessor is AIworld, audited at [commit 5ae53cfef03a81cdfe8d947b77dfd181ec623c11](https://github.com/Arnbargler/AIworld/tree/5ae53cfef03a81cdfe8d947b77dfd181ec623c11). The predecessor is the historical prototype, not a code or asset dependency. Preserve it unchanged. No new engine, gameplay implementation, visual assets, live deployment or AIsland benchmark exists yet.
+AIsland Phase 1 has been implemented from scratch. The predecessor is AIworld, audited at [commit 5ae53cfef03a81cdfe8d947b77dfd181ec623c11](https://github.com/Arnbargler/AIworld/tree/5ae53cfef03a81cdfe8d947b77dfd181ec623c11), the historical prototype, not a dependency. No old implementation or assets were imported.
 
-The user explicitly chose a complete restart with Node.js and Three.js, lessons from AIworld, efficient/multithread-ready/event-driven architecture, modular original designs, and a world model ready for a later map editor. The first implementation goal agreed in discussion is 1,000 simple moving entities before a detailed house is created. Do not mistake the earlier traffic stress test for final game scope: primarily buses/player travel, not necessarily autonomous car traffic. The user prefers resource-conscious authentic simulation and dislikes watchdogs/fixes that mask failures.
+The new repository now contains a Node.js single-writer typed-array kernel, generated or manually authored minimal map compiler, local swept collision and static rectangle detour, inline/worker runners, full binary WebSocket publication with bounded acknowledgement backpressure, Three.js instanced viewer, B/G panels, export, automated tests and raw/paced benchmark tooling. Default: worker mode, 1,000 movers, 1 km map, 60 Hz kernel, 30 Hz publication, port 8091 (explicit LAN bind). **Implementation is ready for the user to run; Colossus acceptance is not yet verified.** See [PHASE1](PHASE1.md).
+
+The user explicitly chose a complete restart with Node.js and Three.js, efficient/multithread-ready/event-driven architecture, modular original designs and a world model ready for a later map editor. The first implementation goal agreed in discussion is 1,000 simple moving entities before a detailed house is created. Do not mistake traffic stress tests for final game scope: primarily buses/player travel, not necessarily autonomous car traffic.
 
 ## Read in this order
 
@@ -16,12 +18,12 @@ The user explicitly chose a complete restart with Node.js and Three.js, lessons 
 
 ## Next authorized step
 
-The initial request authorized documenting the new project, not yet implementing the engine. Once the user authorizes Phase 1, build the smallest moving-entity slice in the new repo: basic deterministic simulation, simple authored flat map and collision obstacles, independent targets, compact state, tick and worker boundary, actual server/browser updates, instanced primitive rendering, meaningful profiling and reproducible benchmark commands. Run 1,000 first, then 5,000/10,000 to find cost scaling. Compare alternative kernel/transport threading on Colossus before selecting defaults. No asset creation or detailed editor UI in this phase.
+The user authorized building Phase 1 and pushing it to AIsland. They will deploy it on Colossus. Run the acceptance checklist in [PHASE1](PHASE1.md): verify the actual browser on LAN, collect B exports at 1k/5k/10k with consistent seed and camera, compare inline vs worker on Colossus, test dense crowds and a 30-minute 1k soak. Decide the default threading mode from actual data. Fix verified kernel, transport and client problems before adding world geometry. Do not begin Phase 2 without reviewing results with the user.
 
 ## Open decisions and caveats
 
 - Initial 60 Hz step, 30 Hz publication, p95/p99 timing goals, exact road/lane widths, frontage grid, map size and vehicle/seat dimensions are provisional test hypotheses. Do not convert to permanent constants prematurely.
-- Choose actual dependency versions and persistence approach when relevant. User specifically wants Node.js and Three.js; no engine/platform migration. Start with simple built-in tools rather than an unnecessary framework.
-- Source review identified lessons but did not reproduce old experiments; historical timing values are not clean AIsland benchmark results. Benchmark real Colossus and client after code exists; no measured improvement promised.
+- Phase 1 pins Three.js and ws via package-lock.json. Choose persistence approach when relevant. User specifically wants Node.js and Three.js; no engine/platform migration. Start with simple built-in tools rather than an unnecessary framework.
+- Source review identified lessons but did not reproduce old experiments; historical timing values are not clean AIsland benchmark results. Short development-machine tests exist; benchmark real Colossus and client before declaring acceptance; no measured improvement promised.
 - Do not implement speculative capabilities (economy, complex AI, production editor, generalized plugin system) before their milestones.
 - Keep docs, tests and benchmark summaries current when code changes. This file records the next step and blockers at every handoff so a new agent can resume without requiring the project to be explained again.

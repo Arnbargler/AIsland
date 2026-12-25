@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WebSocket} from 'ws';
+import {createService} from '../src/server/index.js';
+import {DEFAULT_CONFIG} from '../src/server/kernel.js';
+import {decodeSnapshot} from '../src/shared/protocol.js';
+
+function eventClient(url,{ack=true}={}){
+  const ws=new WebSocket(url);const frames=[],messages=[],events=[];
+  ws.on('message',(data,binary)=>{
+    if(binary){
+      const f=decodeSnapshot(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));frames.push(f);events.push(['frame',f.revision]);
+      if(ack)ws.send(JSON.stringify({type:'ack',revision:f.revision,sequence:f.sequence}));
+    }else{const m=JSON.parse(data.toString());messages.push(m);if(m.type==='world')events.push(['world',m.definition.revision]);}
+  });
+  return {ws,frames,messages,events};
+}
+async function until(fn,timeout=5000){
+  const end=performance.now()+timeout;
+  while(!fn()){if(performance.now()>end)throw Error('Timed out');await new Promise(r=>setTimeout(r,20));}
+}
+for(const mode of ['inline','worker'])test(mode+' transport, host authorization, reset ordering, slow client, reconnect',async()=>{
+  const service=await createService({config:{...DEFAULT_CONFIG,count:50,size:100},mode,port:0,token:'test-token',log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';
+  let a,b,c;
+  try{
+    a=eventClient(url);b=eventClient(url,{ack:false});
+    await until(()=>a.frames.length>=10&&b.frames.length>=4);
+    assert.equal(b.frames.length,4,'unacknowledged backlog bounded');
+    const slowLast=b.frames.at(-1);b.ws.send(JSON.stringify({type:'ack',revision:slowLast.revision,sequence:slowLast.sequence}));
+    await until(()=>b.frames.length>4);assert.ok(b.frames[4].sequence>slowLast.sequence+1,'receives a new keyframe rather than queued stale poses');
+    const f=a.frames;assert.ok(f.every((x,i)=>!i||x.sequence>f[i-1].sequence&&x.tick>f[i-1].tick));
+    const firstWorld=a.events.findIndex(e=>e[0]==='world');
+    assert.ok(firstWorld<a.events.findIndex(e=>e[0]==='frame'));
+    a.ws.send(JSON.stringify({type:'reset',config:{...DEFAULT_CONFIG,count:20},token:'bad'}));
+    await until(()=>a.messages.some(x=>x.type==='control'&&!x.ok));
+    assert.equal(a.messages.filter(x=>x.type==='world').length,1);
+    a.ws.send(JSON.stringify({type:'reset',config:{...DEFAULT_CONFIG,count:80,size:100},token:'test-token'}));
+    await until(()=>a.frames.some(x=>x.revision===2));
+    assert.equal(a.frames.find(x=>x.revision===2).count,80);
+    assert.ok(a.events.findIndex(e=>e[0]==='world'&&e[1]===2)<a.events.findIndex(e=>e[0]==='frame'&&e[1]===2));
+    const result=await service.command('verify');assert.equal(result.ok,true);
+    a.ws.terminate();await until(()=>a.ws.readyState===WebSocket.CLOSED);
+    c=eventClient(url);await until(()=>c.frames.length>=2);
+    assert.equal(c.frames[0].revision,2);
+    const r=await fetch('http://127.0.0.1:'+service.address.port+'/health');assert.equal(r.status,200);assert.equal((await r.json()).config.count,80);
+    const invalid=await service.command('reset',{config:{...DEFAULT_CONFIG,count:10001}});assert.equal(invalid.ok,false);
+    assert.equal((await (await fetch('http://127.0.0.1:'+service.address.port+'/health')).json()).world.revision,2);
+  }finally{for(const x of [a,b,c])x?.ws.terminate();await service.close();}
+});

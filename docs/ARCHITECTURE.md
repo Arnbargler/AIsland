@@ -1,6 +1,6 @@
 # Proposed engine architecture
 
-**Status:** architectural specification, not implemented. The small initial milestone verifies the core shape; the domain systems described here are future contracts.
+**Status:** architectural specification, partly implemented by Phase 1. See [Phase 1 testbed](PHASE1.md) for actual code, deviations, and pending acceptance. Domain systems beyond the primitive simulation remain future contracts.
 
 ## Layer boundaries
 

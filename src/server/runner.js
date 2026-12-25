@@ -1,0 +1,84 @@
+import {performance} from 'node:perf_hooks';
+import {Kernel,validateConfig} from './kernel.js';
+import {generateWorld} from '../shared/world.js';
+import {encodeSnapshot} from '../shared/protocol.js';
+import {summarize} from './metrics.js';
+
+// Same owner/command interface inline and in worker. At most one unacknowledged
+// publication across the owner boundary. Each snapshot owns a fresh buffer.
+export class Runner {
+  constructor(config,emit,{profile=false}={}){
+    this.emit=emit;this.profile=profile;this.sequence=0;this.busy=null;this.running=false;
+    this.replace(config,1);
+  }
+  replace(config,revision){
+    const c=validateConfig(config);
+    const next=new Kernel(c,generateWorld({...c,revision})); // atomic if validation/spawn throws
+    this.kernel=next;this.sequence=0;this.busy=null;this.phase=0;
+    this.next=performance.now()+1000/c.hz;this.resetWindow();
+    this.emit({type:'world',definition:next.world.definition,config:c});
+  }
+  resetWindow(){
+    this.windowStart=performance.now();this.windowTick=this.kernel.tick;
+    this.steps=[];this.encode=[];this.handoff=[];this.lag=[];this.late=0;this.catchup=0;this.publishAttempt=0;this.publishSkip=0;this.pubCount=0;
+    this.elu=performance.eventLoopUtilization();this.cpu=typeof process.threadCpuUsage==='function'?process.threadCpuUsage():null;
+  }
+  start(){if(!this.running){this.running=true;this.schedule();}}
+  stop(){this.running=false;clearTimeout(this.timer);}
+  schedule(){
+    if(this.running)this.timer=setTimeout(()=>this.pump(),Math.max(0,this.next-performance.now()));
+  }
+  pump(){
+    if(!this.running)return;
+    const k=this.kernel, period=1000/k.config.hz;
+    let n=0;
+    while(performance.now()>=this.next&&n<4){
+      const t=performance.now(), delay=t-this.next;
+      this.lag.push(delay);if(delay>=period)this.late++;
+      if(n>0)this.catchup++;
+      k.step();this.steps.push(performance.now()-t);
+      this.next+=period;n++;
+      this.phase+=k.config.publishHz;
+      if(this.phase>=k.config.hz){this.phase-=k.config.hz;this.publish();}
+    }
+    if(performance.now()-this.windowStart>=1000)this.report();
+    this.schedule();
+  }
+  publish(){
+    this.publishAttempt++;
+    if(this.busy){this.publishSkip++;return;}
+    const t=performance.now(), seq=++this.sequence, revision=this.kernel.world.definition.revision;
+    const buffer=encodeSnapshot(this.kernel,seq);this.encode.push(performance.now()-t);
+    this.busy={seq,revision,at:performance.now()};this.pubCount++;
+    this.emit({type:'snapshot',sequence:seq,revision,buffer});
+  }
+  acknowledge({sequence,revision}){
+    if(this.busy?.seq===sequence&&this.busy.revision===revision){
+      this.handoff.push(performance.now()-this.busy.at);this.busy=null;
+    }
+  }
+  report(){
+    const elapsed=performance.now()-this.windowStart,k=this.kernel,s=summarize(this.steps);
+    const cpu=this.cpu?process.threadCpuUsage(this.cpu):null;
+    this.emit({type:'stats',stats:{...k.stats(),revision:k.world.definition.revision,windowMs:elapsed,
+      tickRate:(k.tick-this.windowTick)*1000/elapsed,step:s,lag:summarize(this.lag),
+      debtMs:Math.max(0,performance.now()-this.next),lateTicks:this.late,catchupTicks:this.catchup,
+      stepDuty:this.steps.reduce((a,b)=>a+b,0)/elapsed*100,
+      encode:summarize(this.encode),handoff:summarize(this.handoff),publishAttempt:this.publishAttempt,publishSkip:this.publishSkip,published:this.pubCount,
+      publicationHz:this.pubCount*1000/elapsed,eventLoopUtilization:performance.eventLoopUtilization(this.elu).utilization,
+      threadCpuMs:cpu?(cpu.user+cpu.system)/1000:null,memory:process.memoryUsage(),
+      ...(this.profile?{stepSamples:this.steps}:{}),
+    }});
+    this.resetWindow();
+  }
+  command(msg){
+    if(msg.type==='ack'){this.acknowledge(msg);return;}
+    if(msg.type==='profile'){this.profile=!!msg.enabled;return;}
+    if(msg.type==='reset'){
+      try {this.replace(msg.config,this.kernel.world.definition.revision+1);this.emit({type:'result',requestId:msg.requestId,ok:true});}
+      catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
+    }else if(msg.type==='verify'){
+      this.emit({type:'result',requestId:msg.requestId,ok:this.kernel.verify(),digest:this.kernel.digest()});
+    }
+  }
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AIsland · Simulation testbed</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+</head>
+<body>
+  <main id="viewport" aria-label="3D simulation"></main>
+  <header class="top">
+    <div class="brand"><strong>AIsland</strong><span>0.1 · Simulation testbed</span></div>
+    <div id="connection" class="status" role="status"><i></i> Connecting</div>
+    <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small>FPS</small><strong id="fps">—</strong></div></div>
+    <nav><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
+  </header>
+  <aside class="panel left" id="statsPanel" hidden>
+    <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
+    <p id="runInfo" class="muted">Waiting for server</p>
+    <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
+    <div class="section-label">Transport</div><dl id="networkStats"></dl>
+    <div class="section-label">Browser</div><dl id="browserStats"></dl>
+    <p class="muted">Rates and timing describe the latest measured window. Pose age is estimated using clock sync; frame timing includes browser scheduling.</p>
+  </aside>
+  <aside class="panel right" id="settingsPanel" hidden>
+    <div class="panel-head"><h2>Settings</h2><button id="fit" type="button">Fit map</button></div>
+    <div class="section-label">Local view</div>
+    <label class="field">Marker size <select id="markerScale"><option value="1">Physical (1×)</option><option value="2">2×</option><option value="3" selected>3× overview</option><option value="5">5×</option></select></label>
+    <label class="check"><input id="grid" type="checkbox" checked> Show grid</label>
+    <label class="check"><input id="interpolate" type="checkbox" checked> Interpolate snapshots</label>
+    <label class="check"><input id="aa" type="checkbox" checked> Antialiasing</label>
+    <p class="muted">Marker scale is visual only. The collision radius remains 0.35 m. Changing antialiasing recreates the renderer.</p>
+    <div class="section-label">Server experiment</div>
+    <form id="resetForm">
+      <label class="field">Population <input id="count" type="number" min="1" max="10000" required value="1000"></label>
+      <div class="presets"><button type="button" data-count="1000">1k</button><button type="button" data-count="5000">5k</button><button type="button" data-count="10000">10k</button></div>
+      <label class="field">Simulation Hz <select id="hz"><option>30</option><option selected>60</option><option>120</option></select></label>
+      <label class="field">Publication Hz <select id="pub"><option>15</option><option selected>30</option><option>60</option></select></label>
+      <label class="field">Seed <input id="seed" type="number" min="0" max="4294967295" required value="42"></label>
+      <label class="field">Map width (m) <input id="size" type="number" min="40" max="2000" required value="1000"></label>
+      <label class="field">Host token <input id="token" type="password" autocomplete="off" placeholder="From server terminal"></label>
+      <button class="primary" id="reset" type="submit">Reset simulation</button>
+      <button id="verify" type="button">Check clearance invariants</button>
+      <label class="check"><input id="profile" type="checkbox"> Include detailed step samples</label>
+      <p id="controlResult" class="muted" role="status">Reset replaces the world for all connected browsers. Threading mode is selected at server startup.</p>
+    </form>
+  </aside>
+  <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation</span><span id="stale" role="status"></span></footer>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
