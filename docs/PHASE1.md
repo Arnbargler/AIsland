@@ -1,6 +1,6 @@
 # Phase 1 — simulation testbed (0.1.0)
 
-**Status:** implemented; development-machine smoke tests pass. Colossus hardware, actual LAN/client FPS acceptance, repeated controlled two-minute samples and 30-minute soak remain pending. Phase 2 is not started.
+**Status:** implemented; development-machine smoke tests pass and short Colossus LAN tests at 1k/5k/10k plus a dense 1k fixture are recorded below. Repeated controlled two-minute samples, extended LAN acceptance and 30-minute soak remain pending. Phase 2 is not started.
 
 ## Starting and observing
 
@@ -66,13 +66,61 @@ Keep seed, count, size, rates and inference load comparable. For browser measure
 - Headless Chromium with software WebGL connected to the local service, rendered instanced capsules, opened both panels, reset to 5k using the host token, passed invariant check, changed marker scale and antialiasing without JS exceptions. Software-rendered FPS is not representative of a hardware-accelerated client. This is a browser smoke test, **not** actual Colossus LAN verification.
 - Short paced smoke (4 seconds measured, 1 second warm-up, one run per configuration, same development environment; pinned ws 8.23.4): worker mode delivered 29.99/30.00/30.00 Hz at 1k/5k/10k, step p95 0.75/2.15/5.54 ms and tick rate ~60. Inline delivered 29.75/29.50/29.01 Hz, step p95 0.82/2.65/11.33 ms. All final invariants passed. Inline 5k p99 reached 45.39 ms on this very short run, illustrating why averages and a single run are insufficient. This only establishes a functioning pipeline and a plausible baseline, not a controlled hardware comparison. Run the longer A/B above on Colossus.
 
+## Colossus LAN baseline — 2026-12-25
+
+Source: four user-provided rolling B-panel JSON exports from the real LAN browser, running [c32ef9a](https://github.com/Arnbargler/AIsland/commit/c32ef9a6974c5b49c7eba03adc13f576d6aa76e3). Server: Ryzen AI 9 HX PRO 370, Linux x64, Node v22.22.1. Worker mode throughout, seed 42, kernel 60 Hz, publication 30 Hz, one connected client, same reported graphics configuration (marker scale 3, interpolation, AA and grid on, pixel ratio 1). No private raw export, host token or network address is committed.
+
+| Workload | 1k / 1 km | 5k / 1 km | 10k / 1 km | 1k / 100 m |
+|---|---:|---:|---:|---:|
+| Valid server / client one-second windows | 60 / 60 | 35 / 36 | 25 / 26 | 19 / 20 |
+| Mean kernel step (ms) | 0.70 | 2.48 | 4.41 | 0.61 |
+| Median window step p95 (ms) | 0.76 | 2.90 | 4.86 | 0.68 |
+| Median window step p99 (ms) | 0.80 | 3.08 | 4.95 | 0.71 |
+| Worst recorded kernel step (ms) | 1.17 | 4.12 | 6.09 | 1.33 |
+| Mean kernel tick rate (Hz) | 60.04 | 59.97 | 59.98 | 60.02 |
+| Mean step duty (%) | 4.20 | 14.86 | 26.43 | 3.66 |
+| Recorded late / catch-up steps | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Mean publication Hz | 30.03 | 29.97 | 29.97 | 30.04 |
+| Mean browser receive Hz | 30.01 | 29.85 | 29.73 | 29.94 |
+| Median window inter-arrival p95 (ms) | 36.65 | 39.45 | 41.25 | 37.00 |
+| Worst window inter-arrival p95 (ms) | 40.20 | 41.90 | 51.30 | 41.40 |
+| Longest inter-arrival (ms) | 46.60 | 50.50 | 104.80 | 42.20 |
+| Owner publication skips / client transport skips | 0 / 0 | 0 / 0 | 0 / 6 | 0 / 0 |
+| Client sequence gaps | 0 | 0 | 6 | 0 |
+| Median payload (Mb/s) | 3.85 | 19.14 | 37.99 | 3.85 |
+| Median client FPS | 60.01 | 60.01 | 60.02 | 60.06 |
+| Draw calls | 8 | 8 | 8 | 8 |
+| Rendered triangles | 108,062 | 540,062 | 1,080,062 | 108,062 |
+| Median nearby collision candidates / sampled step | 12.5 | 351 | 1,353 | 1,356 |
+| Median process RSS (MiB) | 103.0 | 125.4 | 136.9 | 127.0 |
+| Completed trips at final sample (cumulative since reset) | 4,704 | 7,362 | 9,569 | 871 |
+| Blocked steps at final sample (cumulative since reset) | 0 | 2 | 8 | 190 |
+| Longest observed continuous stop (s) | 0 | 0.017 | 0.033 | 0.10 |
+| Failed target plans at final sample | 0 | 0 | 0 | 0 |
+
+Method: unweighted mean or median of reported window statistics; p95/p99 above are medians of window percentiles, **not** pooled percentiles. Worst step is the maximum recorded window maximum. Trip/block counts are cumulative since reset, not summed across windows. The one-kilometre runs have the same map size, but are not matched-duration or matched-warm-up repeats. The dense fixture is 100x the gross population density of the 1k/1km baseline, with roughly 108x the median candidate checks. In the 1k baseline, 15 of 60 windows had no frame timing samples; cause unverified. Median FPS is representative of the usual active rendering rate, not evidence of 60 FPS throughout. Reset can affect the first client/transport sample. RSS is for the full process; subsequent workloads reused the process and may retain allocations. No inference-load or camera equality claim beyond the reported graphics settings. These are short, real-hardware observations, not the promised repeated controlled experiments or a long soak.
+
+Findings:
+- All four workloads sustained approximately 60 kernel ticks/s, with no reported late or catch-up steps. Mean step duty at 10k was 26.43% of the available single-owner tick budget, not total server CPU consumption or a capacity promise for full residents.
+- The 1k baseline met the proposed kernel timing and browser delivery goals in the measured window. Client frame rate was usually about 60 FPS, but the 15 windows without frame timings should not be ignored in formal acceptance.
+- Ten thousand movers produced six client skips/sequence gaps and an occasional longer inter-arrival while the kernel maintained cadence. The bounded delivery mechanism is doing its job; this is a useful networking pressure signal, not a claim of lossless 30 Hz. No owner-publication skips or growing socket buffer were reported. Full keyframes scale with population; future interest management or delta encoding should be justified by measured real workload.
+- Dense fixture handled vastly more candidate checks with short stops and no failed target plans. Its lower average step time does not prove density makes the kernel cheaper (smaller grid locality, workload/runtime differences are possible). No long-run crowd or physical invariant claim from these exports alone.
+- Eight draw calls throughout is the instanced renderer working as intended. Keep this baseline; no immediate architecture rewrite or new dependencies justified.
+
+Next: stop the normal server for an isolated loopback benchmark, run the 30-minute worker soak and three repeated 120-second inline/worker samples using the commands above, upload the resulting summary JSON privately for review. Verify final invariants, repeat dense test for at least two minutes, and perform a longer real-browser LAN run with stable camera/graphics settings. Compare controlled threading results before deciding the default. Browser exports alone do not establish final clearance invariants; use the G check outside the measuring window. 
+
 ## Acceptance gate still pending on Colossus
 
-- [ ] Install with npm ci and pass npm test.
-- [ ] Live LAN browser with 1k moving entities; orbit/zoom/verify physical clearance; inspect dense pockets, no persistent freeze or unexpected overlap.
-- [ ] Sustained 60 kernel ticks/s with no skipped physics steps; proposed 1k step p95 <8 ms and p99 <=16.67 ms; record scheduler debt and missed deadlines.
-- [ ] Approx. 30 delivered snapshots/s with p95 inter-arrival <=50 ms and no growing backlog; 60+ FPS normal GPU desktop, distinguish GPU and server jitter.
-- [ ] Run short and repeated 5k/10k stress and dense tests; larger counts not required to pass the 1k budget.
+- [x] Install with npm ci and launch successfully on Colossus.
+- [ ] Confirm npm test on Colossus.
+- [x] Live LAN browser with 1k/5k/10k moving entities; obtain B exports, observe dense 1k fixture.
+- [ ] Inspect physical clearance and verify invariants outside the measured window.
+- [x] Short LAN 1k baseline: ~60 kernel ticks/s, step p95/p99 below proposed timing targets, no recorded late steps.
+- [ ] Confirm timing and absence of growing debt in controlled repeated and long-running tests.
+- [x] Short LAN 1k baseline: ~30 delivered snapshots/s, window inter-arrival p95 below 50 ms, no observed growing backlog, median client ~60 FPS.
+- [ ] Confirm sustained foreground rendering and delivery during extended LAN test.
+- [x] Short 5k/10k stress and dense 1k LAN exports recorded; 10k delivery pressure noted.
+- [ ] Repeat representative stress and dense tests under controlled conditions; larger counts not required to pass the 1k budget.
 - [ ] Compare inline/worker, select default with actual cost/delivery data. Test 30/60/120 rates at comparable fidelity.
 - [ ] 30-minute 1k soak; stable memory, no growing queues, ongoing trips, invariant check passes. Repeat with real LAN browser and inference idle/busy as appropriate.
 
