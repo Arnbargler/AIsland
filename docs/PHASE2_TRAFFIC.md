@@ -91,8 +91,36 @@ Replayed the exact Colossus workload through tick 5,690, reproducing the exporte
 
 A short 900-tick test of 2,000 vehicles and 1,000 walkers (1 km, seed 42, 60 Hz, raw kernel) successfully spawned all actors and passed sampled clearance at 300-tick intervals plus final. At 15 simulated seconds: 130 completed turns, 121 rear-clear releases, 395 moving and 1,605 waiting vehicles, 986 moving pedestrians, 298 arrivals, zero failed plans or clearance vetoes. Approximate raw wall step 10.69 ms on development host while other test processes were active; not a paced Colossus/LAN/GPU measurement. This illustrates severe congestion and increased work, not a guarantee of sustained 60 Hz or production capacity. Smaller maps may be unable to spawn large fleets safely. The default 16/4 counts and traffic logic remain unchanged.
 
+## Colossus extreme-density stress result — 2026-12-25
+
+User deliberately ran **1,000 cars + 500 compact buses + 1,000 pedestrians on the 1 km square** (build `c27043b`, revision 5, seed 42, worker, 60/30 Hz). Night preview, display sync, interpolation and antialiasing enabled, pixel ratio 1, route overlays/grid off. Source: user's rolling 60-window B JSON export, all 60 client samples visible; final server tick 35,419 (590.317 simulated seconds, ~9m50s since reset). The rolling export covers approximately the last minute, not the entire preceding run. The user reported wall-to-wall traffic and considers the extreme-density result a success despite very long waits. No raw export or credentials committed.
+
+| Observed metric | Result |
+|---|---:|
+| Mean physics / browser receive cadence | 60.029 / 30.012 Hz |
+| Mean foreground FPS (all 60 samples visible) | 60.024 |
+| Mean step / maximum sampled individual step | 3.938 / 6.758 ms |
+| Mean simulation step duty | 23.64% |
+| Mean payload receive rate | 1.382 MB/s |
+| Late ticks / catch-up ticks / owner skips / client skips / sequence gaps | 0 / 0 / 0 / 0 / 0 |
+| Draw calls / triangles / GPU textures | 24 / 698,612 / 1 |
+| Final tick / pedestrian arrivals / failed plans | 35,419 / 28,836 / 0 |
+| Completed turns / rear-clear releases / grants | 3,340 / 3,340 / 3,352 |
+| Turns completed between first and last rolling server sample | 108 |
+| Vehicle-yield / pedestrian-yield actor-ticks | 3,511,007 / 452,357 |
+| Exit / conflict / leader wait actor-ticks | 730,775 / 1,461,812 / 40,482,038 |
+| Collision-clearance vetoes | 0 |
+| Longest vehicle / pedestrian wait | 441.75 / 8.283 s |
+| Mean moving / waiting vehicles in rolling windows | 104.63 / 1,395.27 |
+| Final moving / waiting vehicles | 90 / 1,410 |
+| Final moving / blocked pedestrians | 991 / 9 |
+
+At the final snapshot 94% of vehicles were waiting; the high leader-wait counter is consistent with vehicle queues. This is an excellent observed **extreme congestion and timing stress** result, not proof of 1,500 continuously moving vehicles at 60 Hz, healthy normal traffic throughput, starvation freedom, or full-duration performance. Swept collision vetoes were zero, but the export does not contain a fresh G clearance-check result for this particular 1,500-vehicle run (the earlier 64-vehicle G check and local 2,000-vehicle regression did pass). Neither a traffic policy change nor another long soak is necessary merely to accommodate this deliberately saturated load. User accepts the stress result; keep the default 16/4 fleet, preserve real traffic contention and revisit fairness at normal densities if warranted.
+
 ## Next review
 
-Use V on Colossus/Thinker with a normal or 64-vehicle run, inspect the longest waiting buses, center on them, and export inspector JSON. Check current/completed cause breakdown against observed crossings. Small tests first, then increase fleet progressively when exploring congestion. 2C fleet visual appearance was approved by user; the inspector UI itself awaits actual WebGL validation (development Chromium binary unavailable). Do not require a long soak for this diagnostic change.
+User authorized documenting the accepted extreme-density result and starting discussion of the first modular buildings. Proceed toward entrance/lot integration and the original kit, retaining the current street system. Suggested first vertical slice (proposal, not yet a selected building design): a small single-storey commercial Main Street shop on the tested 12 × 18 m small lot, with explicit door/frontage connection and a simple traversable indoor space. Validate one catalogue recipe across rotations, test entrance/exit and shared collision/navigation before expanding. See [asset pipeline](ASSET_PIPELINE.md) and [design standards](DESIGN_STANDARDS.md).
 
-No production traffic lights, parking, overtaking, lane changes, U-turns, bus stops, boarding, passengers, schedules or building assets yet. Decide whether fairness needs revision before expanding the asset catalogue.
+V remains available to inspect normal/64-vehicle waits and export cause histories; the extreme stress export confirms real LAN rendering with 1,500 vehicles, but it does not itself capture an inspector session. Inspector-specific visual interactions still await explicit confirmation. No long soak required for routine visual/diagnostic changes.
+
+No production traffic lights, parking, overtaking, lane changes, U-turns, bus stops, boarding, passengers, schedules or detailed building assets yet. Traffic fairness at ordinary densities and driveway/portal integration remain open; do not redesign traffic just to clear an intentionally saturated city.
