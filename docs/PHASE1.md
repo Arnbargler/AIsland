@@ -1,6 +1,6 @@
 # Phase 1 — simulation testbed (0.1.0)
 
-**Status:** implemented; short Colossus LAN tests, repeated two-minute inline/worker comparison and 30-minute worker loopback soak are recorded below. The measured loopback cadence/delivery and final invariants passed. Full soak memory/queue trend reviewed and acceptable; extended LAN/dense tests and remaining acceptance items are pending. Phase 2 is not started.
+**Status:** implemented; Colossus automated regression tests, raw/paced scale and rate benchmarks, repeated inline/worker comparison and 30-minute worker loopback soak are complete and all final invariants passed. Dense stress exposed a reproducible long-duration movement blockage despite valid clearance. Extended LAN/inference testing, physical inspection and review of the dense finding remain. Phase 2 is not started.
 
 ## Starting and observing
 
@@ -107,7 +107,7 @@ Findings:
 - Dense fixture handled vastly more candidate checks with short stops and no failed target plans. Its lower average step time does not prove density makes the kernel cheaper (smaller grid locality, workload/runtime differences are possible). No long-run crowd or physical invariant claim from these exports alone.
 - Eight draw calls throughout is the instanced renderer working as intended. Keep this baseline; no immediate architecture rewrite or new dependencies justified.
 
-Next: the 30-minute worker soak and three-repeat inline/worker benchmark are completed below. Repeat dense test for at least two minutes and perform a longer actual LAN browser run with stable camera/graphics settings. Browser exports alone do not establish final clearance invariants; use the G check outside the measuring window. 
+Follow-up: the 30-minute worker soak, three-repeat inline/worker benchmark and repeated dense tests are completed below. The longer actual LAN browser run with stable camera/graphics settings is still pending. Browser exports alone do not establish final clearance invariants; use the G check outside the measuring window.
 
 ## Colossus loopback soak and threading comparison — 2026-12-25
 
@@ -181,20 +181,75 @@ Determinism check: all six last received poses are tick 7800. Five verification 
 
 **Decision for Phase 1:** retain worker as default and inline as measurable fallback. At 1k the step-cost difference is negligible (median mean ~0.005 ms); worker has some extra memory, handoff and latency cost, while separating simulation from network/HTTP work. No evidence of a speedup from parallel physics, and no statistically robust winner on throughput. Test again at representative heavier loads or when new features justify changing boundaries. Do not add more workers just to use all cores.
 
+## Final automated Colossus benchmark suite — 2026-12-25
+
+Source: user's complete final benchmark archive (six JSON files and run log, not committed). Tested commit [daf967b](https://github.com/Arnbargler/AIsland/commit/daf967b99297ef836704ec6703c6cfa4aaccb871), Node v22.22.1, Ryzen AI 9 HX PRO 370, 24 logical cores. Code is unchanged from c32ef9a. Seed 42, 10-second warm-up, 120-second measurement, three repeats per configuration. Raw runs measure simulated time and paced runs measure wall time via a real loopback WebSocket ACK client; neither measures LAN GPU/rendering or concurrent inference. Test instructions requested no competing inference; actual load was not instrumented.
+
+- `npm test`: 11/11 passed, 0 failed, ~1.24 seconds (TAP run log).
+- All 36 runs (9 raw and 27 paced) completed with valid final invariants. All 27 paced runs recorded zero sequence gaps, owner skips, late ticks or catch-up ticks; 97,199 snapshots total. Twenty-six runs received 3,600 snapshots; one 60 Hz run received 3,599 at the end of its timed interval, without a sequence gap. Max measured scheduler debt 0.2463 ms, greatest inter-arrival 37.446 ms. Across 3,213 recorded windows, sampled outstanding ACKs at most 1, buffered socket bytes 0 and transport skips 0. No evidence of growing measured queue pressure.
+- The same exact kernel digest returned at fixed tick across raw repeats. Paced verify executes after measurement; where digests differ, deterministic replay of the unchanged kernel reproduces those values at adjacent ticks (see below), not evidence of a divergence. Timing statistics are medians across three independently reported run summaries, not pooled per-step percentiles. Worst step is max across the three runs.
+
+### Raw compute capacity (60 Hz config, 1 km map)
+
+| Count | Median mean step (ms) | Median p95 (ms) | Median p99 (ms) | Worst step (ms) | Median raw ticks/s |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.138 | 0.149 | 0.151 | 0.376 | 7,226 |
+| 5,000 | 0.757 | 0.786 | 0.803 | 2.754 | 1,320 |
+| 10,000 | 1.559 | 1.598 | 1.612 | 2.549 | 642 |
+
+All 3 repeats at each count matched the exact digest at tick 7800. Raw is a useful compute-only comparison, not actual service throughput; power state, JIT, transport and pacing differ.
+
+### Paced threading and scale (60/30 Hz)
+
+| Workload | Mode | Median mean/p95/p99 step (ms) | Worst step (ms) | Mean step duty estimate (%) | Median arrival p95 (ms) | Median last RSS (MiB) |
+|---|---|---:|---:|---:|---:|---:|
+| 1k / 1 km | worker (rate suite) | 0.712 / 0.783 / 0.825 | 1.467 | 4.27 | 34.707 | 113.5 |
+| 5k / 1 km | inline | 2.440 / 2.805 / 2.980 | 4.210 | 14.64 | 34.744 | 108.7 |
+| 5k / 1 km | worker | 2.601 / 2.987 / 3.232 | 4.561 | 15.60 | 34.819 | 145.8 |
+| 10k / 1 km | inline | 4.337 / 4.815 / 5.393 | 7.088 | 26.02 | 34.839 | 126.3 |
+| 10k / 1 km | worker | 4.650 / 4.997 / 5.838 | 7.670 | 27.90 | 34.937 | 177.2 |
+| 1k / 100 m | inline | 0.719 / 0.893 / 1.185 | 1.742 | 4.31 | 34.730 | 96.7 |
+| 1k / 100 m | worker | 0.718 / 0.886 / 0.953 | 1.912 | 4.31 | 34.686 | 124.2 |
+
+Duty estimate = median mean step × Hz / 10, percent of one owner tick budget, not total CPU. RSS is whole process at last recorded window (sequential runs may retain memory). At both 5k and 10k inline has modestly lower compute and memory cost, but both modes easily meet the cadence targets in this fixture; worker provides a separate boundary for transport and future independent workloads. Retain worker as default; inline remains the simpler measurable fallback. No performance-motivated rewrite, extra workers, delta protocol or lower physics fidelity justified by these data. Real LAN 10k previously showed some bounded delivery skips; loopback is not a substitute for LAN.
+
+### Rate comparison (worker, 1k / 1 km, publication fixed at 30 Hz)
+
+| Physics rate | Median mean/p95/p99 step (ms) | Worst step (ms) | Mean step duty estimate (%) | Median arrival p95 (ms) |
+|---:|---:|---:|---:|---:|
+| 30 Hz | 0.710 / 0.780 / 0.814 | 1.158 | 2.13 | 34.438 |
+| 60 Hz | 0.712 / 0.783 / 0.825 | 1.467 | 4.27 | 34.707 |
+| 120 Hz | 0.699 / 0.772 / 0.826 | 1.778 | 8.39 | 34.557 |
+
+All passed clearance and maintained actual requested kernel rate and ~30 received Hz. Equivalent simulated duration yielded broadly comparable trip counts, not identical trajectories: local steering and arrival choices depend on step size. **Keep 60 Hz / 30 Hz as the Phase 1 baseline.** 30 Hz halves kernel duty but reduces physics resolution; 120 Hz roughly doubles it without a publication gain. Revisit with actual navigation/vehicle workloads or measured visible quality differences.
+
+### Dense movement: a real progress limitation despite valid clearance
+
+Six repeated dense runs (1000 movers in a 100 × 100 m square, 100× average gross baseline density) maintained 60 Hz, all final clearance checks passed, no failed target plans and thousands of trips continued. However, the final recorded stats windows had 942–953 movers in motion, 134,130–134,859 cumulative blocked entity-steps and maximum continuous stops of 77.25–77.48 seconds. This is not acceptable as a general assurance of congestion recovery.
+
+A deterministic local replay of the unchanged code (seed 42, 100 m, 60 Hz, 7800 ticks including warm-up) reproduced all six dense verification digests at exactly tick 7800. It found 952 moved / 48 blocked at that tick, 7,657 arrivals, 137,083 cumulative blocked entity-steps, longest stop 78.217 s, valid clearance, 0 failed plans. Over the replay, 33 unique movers were continuously blocked for ≥1 s at some point, 32 ≥10 s, 9 ≥60 s. At the final tick 32 had current continuous blocks ≥10 s and 9 ≥60 s. Several longest-blocked movers occupied the same lower-left boundary corner; multiple targets were exactly (-49.55, -49.55). The current local random target generator clamps out-of-bounds coordinates independently, concentrating destinations on edges/corners; the limited local detour cannot always clear the resulting crowd. This suggests both a synthetic target-selection bias and a real local-progress failure in that fixture, not a server freeze or collision penetration. Legitimate congestion is allowed; agents should not be artificially frozen or repositioned.
+
+Reproduction: `npm run bench -- --raw=1 --counts=1000 --size=100 --hz=60 --seconds=120 --warmup=10 --repeats=1`. The raw fixture completes quickly without a one-hour soak. Investigate unbiased valid destination sampling and bounded collision-checked congestion recovery; test intentionally crowded destinations separately so eliminating corner bias does not conceal avoidance failures. Preserve seed determinism and collision invariants, and compare meaningful trip/block outcomes, not just FPS. No teleportation, forced reservation expiry, silent retargeting solely to hide stalls, or watchdog. **Do not declare progress solved merely because the invariant check passes.** Review this finding and agree whether to fix the placeholder steering now or carry it as an explicit Phase 3 regression case before Phase 2.
+
+Digest reconciliation: dense matched at tick 7800; 30 Hz at 3900; 60 Hz 1k and 5k matched at 7800 or 7801; 10k paced matched the raw tick 7800 digest; 120 Hz matched the deterministic replay at 15600 or 15603. The final stats sample is earlier than verification, not a reliable digest tick. Add exact verification tick to benchmark output when next touching benchmark tooling.
+
+**Decision:** automated measurement and correctness checks completed. Ordinary 1k workload and scaling are healthy; the dense progress issue is an explicit open decision, not a missed deadline or invariant failure. Only focused dense follow-up if needed, physical-scale browser inspection, extended foreground LAN (idle and actual inference load, brief multi-client smoke if practical), and user acceptance remain. No need to repeat the completed hour-long suite for unrelated changes.
+
 ## Acceptance gate still pending on Colossus
 
 - [x] Install with npm ci and launch successfully on Colossus.
-- [ ] Confirm npm test on Colossus.
+- [x] Confirm npm test on Colossus (11/11).
 - [x] Live LAN browser with 1k/5k/10k moving entities; obtain B exports, observe dense 1k fixture.
-- [ ] Inspect physical clearance and verify invariants outside the measured window.
+- [ ] Inspect physical-scale browser clearance and run G invariant check outside the measured window (automated final clearance verified in all 36 new runs).
 - [x] Short LAN 1k baseline: ~60 kernel ticks/s, step p95/p99 below proposed timing targets, no recorded late steps.
 - [x] Controlled repeated 1k loopback tests and 30-minute worker loopback soak: timing/cadence passed, no owner skips or recorded late ticks, maximum measured debt <0.19 ms on soak.
 - [x] Short LAN 1k baseline: ~30 delivered snapshots/s, window inter-arrival p95 below 50 ms, no observed growing backlog, median client ~60 FPS.
 - [ ] Confirm sustained foreground rendering and delivery during extended LAN test.
 - [x] Short 5k/10k stress and dense 1k LAN exports recorded; 10k delivery pressure noted.
-- [ ] Repeat representative stress and dense tests under controlled conditions; larger counts not required to pass the 1k budget.
+- [x] Repeat representative raw, paced stress and dense tests under controlled conditions; larger counts not required to pass the 1k budget.
+- [ ] Review the reproducible dense-crowd progress limitation and agree targeted fix or explicit Phase 3 regression deferral with the user.
 - [x] Compare inline/worker at 1k; retain worker as default, inline as comparison mode.
-- [ ] Test 30/60/120 rates at comparable fidelity; revisit threading with heavier workloads.
+- [x] Test 30/60/120 rates at comparable workload; revisit threading with heavier workloads. Retain 60/30 Hz worker baseline and inline fallback.
 - [x] 30-minute 1k worker loopback soak: no sequence gaps, ongoing trips, final invariant check passes.
 - [x] Inspect full soak JSON memory and queue trend: bounded observed buffers/ACK backlog and no obvious runaway memory leak, with benchmark retention caveat.
 - [ ] Repeat with actual LAN browser and inference idle/busy as appropriate.

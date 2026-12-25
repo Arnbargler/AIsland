@@ -25,6 +25,23 @@ Every feature begins with a reproducible test case and observable outcomes. Use 
 
 Run later population soaks over at least 48 simulated hours, also a real extended-duration load test; cover rush transitions, service closure across midnight and varied actual activity. Collect failed/planned/completed activities and waiting distributions so tests cannot pass by silently freezing actors.
 
+## Proportional validation (agreed 2026-12-25)
+
+The long Phase 1 benchmark suite establishes a milestone baseline, not a mandatory procedure for every edit. Routine tests should remain quick. Choose validation according to what changed and what can regress:
+
+| Change | Normal validation |
+|---|---|
+| Colour/texture, cosmetic facade or lamp | Visual smoke; measure rendering if resource cost changed materially |
+| New building/lot | Targeted geometry, accessibility, capacity, editor and rendering checks |
+| UI | Relevant functional smoke/regression |
+| NPC action or schedule | Targeted deterministic behavioural tests |
+| Navigation/collision | Relevant deterministic fixtures, progress/clearance and focused dense stress checks |
+| Major kernel/data-layout/ownership change | Controlled before/after benchmark on affected workloads |
+| Significant memory, threading, network/queue or lifecycle changes | Appropriate extended soak plus focused regression/measurement |
+| Milestone acceptance | Representative integrated regression and performance baseline; extend soak when risk warrants |
+
+Run routine fast automated regression tests before committing relevant code. Re-run the particular benchmark affected by a meaningful change, not the entire one-hour suite by default. Docs-only changes need links/content validation rather than simulation soak. Never hide correctness failures to obtain better timings.
+
 ## Gates and implementation discipline
 
 Regression tests check behaviour/invariants; time thresholds can be machine-specific benchmark gates rather than flaky CI assertions. Each pull request or commit documents expected changes, test results, known gaps and measured before/after on relevant workload. Compare state digest where deterministic; when algorithms intentionally alter trajectories, compare specified invariants and meaningful outcome distributions. Test option-off against baseline. No unexplained behaviour changes in a performance-only patch. No teleporting or watchdog recovery as a substitute for finding a bug. Start small; scale only after correct results.
