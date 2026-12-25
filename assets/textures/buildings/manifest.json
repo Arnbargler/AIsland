@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "seed": 42,
   "colorSpace": "sRGB",
-  "provenance": "Original procedural AIsland masonry, floor, geometric lettering, produce and grocery package patterns; no external artwork.",
+  "provenance": "Original AIsland procedural masonry, floor, geometric lettering and grocery package patterns; user-approved original AI-generated produce image, with locally prepared seamless tiles. No external artwork.",
   "atlas": {
     "file": "building-atlas.png",
     "width": 864,
@@ -79,7 +79,7 @@
         "width": 256,
         "height": 256
       },
-      "rgbSha256": "c0e65204fb2e0d8f5e200cc2f2602c02a41698e76050e1c256e18518e4fa602b"
+      "rgbSha256": "59b5e545b12a3680f075d821db2d5c86db15a5ded67647943408c6a0b6cd67b7"
     },
     {
       "id": "produce-oranges",
@@ -93,7 +93,7 @@
         "width": 256,
         "height": 256
       },
-      "rgbSha256": "02d10e31c3dc53b7603be7a83abc8668999b2ca598d38079a6f573584dcedf3a"
+      "rgbSha256": "d52b0296c42023fe1493a2baa9676f921eb4ce77115826f9950e898da9f7367e"
     },
     {
       "id": "produce-greens",
@@ -107,7 +107,7 @@
         "width": 256,
         "height": 256
       },
-      "rgbSha256": "52e27cc86a2fd3e96201570ca985977cca4b21eb486ba7a3c88f2c3195d00c9c"
+      "rgbSha256": "4a3f823760aee3325ccb2d131019d852525ecd6465a4730b622fb3bc16302b32"
     },
     {
       "id": "produce-carrots",
@@ -121,7 +121,7 @@
         "width": 256,
         "height": 256
       },
-      "rgbSha256": "2f8f95ea67d8d7293ee09534d279015fa9bc97f9337eecf7444fb5d345d21790"
+      "rgbSha256": "6bb7974ec37496f712422a5cf8944be7142c1997200aab7fbe95a29466825a5d"
     },
     {
       "id": "cold-stock",

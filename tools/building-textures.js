@@ -1,5 +1,5 @@
-import {generateTile,packAtlas,encodePng} from './textures.js';
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {generateTile,packAtlas,encodePng,decodeGeneratedPng} from './textures.js';
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -41,41 +41,46 @@ export function grocerTile(size=256){
   }
   return {width:size,height:size,data};
 }
-// Original tileable stylized produce and packaged-goods raster textures.
-// Round shaded fruit, leafy clusters and elongated carrots are surface art:
-// no expensive individual produce meshes or external images.
-const hash=(x,y,s)=>{let n=Math.imul(x+31,0x9e3779b1)^Math.imul(y+71,0x85ebca77)^s;n=Math.imul(n^(n>>>16),0x7feb352d);return ((n^(n>>>15))>>>0)/4294967296;};
-const clamp=v=>Math.max(0,Math.min(255,Math.round(v)));
-const mod=(n,m)=>((n%m)+m)%m;
-export function produceTile(kind,size=256){
-  const palette={
-    'produce-apples':{base:[178,45,35],n:4,rx:.48,ry:.46,seed:17},
-    'produce-oranges':{base:[231,133,30],n:4,rx:.48,ry:.48,seed:23},
-    'produce-greens':{base:[74,133,46],n:3,rx:.49,ry:.49,seed:31},
-    'produce-carrots':{base:[224,105,29],n:5,rx:.32,ry:.63,seed:43}
-  }[kind];
-  if(!palette)throw Error('Unknown produce material '+kind);
-  const data=Buffer.alloc(size*size*3),{n,rx,ry,base,seed}=palette;
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const u=(x+.5)*n/size,v=(y+.5)*n/size,ix=Math.floor(u),iy=Math.floor(v);
-    let best=1.04,dx=0,dy=0,variation=0;
-    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
-      const a=ix+i,b=iy+j,aa=mod(a,n),bb=mod(b,n);
-      const ax=(u-a-.5-(hash(aa,bb,seed)-.5)*.20)/rx,ay=(v-b-.5-(hash(aa,bb,seed+1)-.5)*.18)/ry;
-      const turn=kind==='produce-carrots'?(hash(aa,bb,seed+3)-.5)*.5:0;
-      const tx=ax+ay*turn,ty=ay-ax*turn,d=tx*tx+ty*ty;
-      if(d<best){best=d;dx=tx;dy=ty;variation=(hash(aa,bb,seed+2)-.5)*32;}
+// User-approved original generated produce photograph sheet, normalized to
+// canonical RGB8 PNG blocks at authoring time. No online dependency at build
+// or runtime; each quadrant is already exactly 256 x 256.
+export const PRODUCE_MATERIALS=Object.freeze(['produce-apples','produce-oranges','produce-greens','produce-carrots']);
+export function loadProduceSheet(){
+  const sheet=decodeGeneratedPng(readFileSync(resolve(ROOT,'assets/textures/sources/produce-photo-sheet.png')));
+  if(sheet.width!==512||sheet.height!==512)throw Error('Produce source must be a 512 x 512 RGB sheet');
+  return sheet;
+}
+// Smooth, narrow wrap blend on opposite edges. Interior photographic pixels
+// are preserved; the outermost rows/columns agree across a repeated tile.
+// The padding in packAtlas then wraps these prepared texels.
+export function produceTile(kind,size=256,sheet=loadProduceSheet()){
+  const i=PRODUCE_MATERIALS.indexOf(kind);
+  if(i<0||size!==256||sheet.width!==size*2||sheet.height!==size*2)throw Error('Invalid produce tile '+kind);
+  const data=Buffer.alloc(size*size*3),col=i%2,row=Math.floor(i/2);
+  for(let y=0;y<size;y++){
+    const start=((row*size+y)*sheet.width+col*size)*3;
+    sheet.data.copy(data,y*size*3,start,start+size*3);
+  }
+  const band=16;
+  for(let axis=0;axis<2;axis++){
+    // Read both strips before writing either. Fixed integer coordinates and
+    // rounded RGB interpolation make regeneration stable across Node builds.
+    const before=Buffer.from(data);
+    for(let d=0;d<band;d++){
+      const t=d/(band-1),w=.5*(1-t*t*(3-2*t));
+      for(let j=0;j<size;j++)for(let c=0;c<3;c++){
+        const a=3*(axis===0?j*size+d:d*size+j)+c;
+        const b=3*(axis===0?j*size+size-1-d:(size-1-d)*size+j)+c;
+        data[a]=Math.round(before[a]*(1-w)+before[b]*w);
+        data[b]=Math.round(before[b]*(1-w)+before[a]*w);
+      }
     }
-    const at=(y*size+x)*3,grain=(hash(x,y,seed+9)-.5)*10;
-    if(best>=1){for(let c=0;c<3;c++)data[at+c]=clamp([50,43,27][c]+grain);continue;}
-    let shade=variation+grain+Math.sqrt(1-best)*25-(dx+dy)*22-20*best;
-    if(kind==='produce-greens')shade+=Math.abs(Math.sin(dx*17+dy*11))*17-9;
-    const stem=kind==='produce-apples'&&dx*dx+(dy+.1)**2<.035;
-    const leafy=kind==='produce-carrots'&&dy<-.72&&Math.abs(dx)<.42;
-    for(let c=0;c<3;c++)data[at+c]=clamp((stem?[80,69,31]:leafy?[74,125,43]:base)[c]+shade);
   }
   return {width:size,height:size,data};
 }
+// Original inexpensive procedural texture for the refrigerated packages.
+const hash=(x,y,s)=>{let n=Math.imul(x+31,0x9e3779b1)^Math.imul(y+71,0x85ebca77)^s;n=Math.imul(n^(n>>>16),0x7feb352d);return ((n^(n>>>15))>>>0)/4294967296;};
+const clamp=v=>Math.max(0,Math.min(255,Math.round(v)));
 export function coldStockTile(size=256){
   const data=Buffer.alloc(size*size*3),colors=[[230,224,190],[196,75,53],[95,144,148],[223,185,87],[202,210,172]];
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
@@ -88,10 +93,11 @@ export function coldStockTile(size=256){
 export function buildBuildingTextures(){
   const size=256,padding=16,seed=42,tiles=BUILDING_TEXTURE_RECIPES.map(r=>({id:r.id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)}));
   tiles.push({id:'grocer-sign',tileMeters:[4.7,.6],image:grocerTile(size)});
-  for(const id of ['produce-apples','produce-oranges','produce-greens','produce-carrots'])tiles.push({id,tileMeters:[.48,.48],image:produceTile(id,size)});
+  const produce=loadProduceSheet();
+  for(const id of PRODUCE_MATERIALS)tiles.push({id,tileMeters:[.48,.48],image:produceTile(id,size,produce)});
   tiles.push({id:'cold-stock',tileMeters:[.55,.29],image:coldStockTile(size)});
   const atlas=packAtlas(tiles,padding);
-  const manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original procedural AIsland masonry, floor, geometric lettering, produce and grocery package patterns; no external artwork.',
+  const manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original AIsland procedural masonry, floor, geometric lettering and grocery package patterns; user-approved original AI-generated produce image, with locally prepared seamless tiles. No external artwork.',
     atlas:{file:'building-atlas.png',width:atlas.image.width,height:atlas.image.height,paddingPixels:padding,origin:'top-left'},
     materials:tiles.map((t,i)=>{const {x,y,width,height}=atlas.regions[i];return {id:t.id,tileMeters:t.tileMeters,atlasRegionPx:{x,y,width,height},rgbSha256:createHash('sha256').update(t.image.data).digest('hex')};})};
   return {atlas,manifest,files:new Map([['building-atlas.png',encodePng(atlas.image)],['manifest.json',JSON.stringify(manifest,null,2)+'\n']])};

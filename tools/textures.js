@@ -1,6 +1,6 @@
 // Original, deterministic, offline albedo material authoring. Node built-ins only.
 // Run npm run textures -- --seed=42 [--recipes=path] [--out=path]
-import {deflateSync} from 'node:zlib';
+import {deflateSync,inflateSync} from 'node:zlib';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {dirname, resolve, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -178,6 +178,38 @@ export function encodePng({width,height,data}) {
   }
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk('IHDR',ihdr),pngChunk('sRGB',Buffer.from([0])),
     pngChunk('IDAT',deflateSync(raw,{level:9})),pngChunk('IEND',Buffer.alloc(0))]);
+}
+// Decode the small, canonical RGB8/sRGB PNGs produced by encodePng.
+// This is an offline asset import helper, not a general image-file decoder.
+export function decodeGeneratedPng(file){
+  const signature=Buffer.from([137,80,78,71,13,10,26,10]),fail=m=>{throw Error('Invalid generated PNG: '+m);};
+  if(!Buffer.isBuffer(file)||!file.subarray(0,8).equals(signature))fail('signature');
+  let pos=8,width,height,srgb=false,ended=false;const parts=[];
+  while(pos+12<=file.length){
+    const n=file.readUInt32BE(pos),type=file.toString('ascii',pos+4,pos+8);
+    if(n>file.length-pos-12)fail('truncated chunk');
+    const data=file.subarray(pos+8,pos+8+n);
+    // Verify the same CRC implemented by the encoder.
+    let c=0xffffffff;for(const b of file.subarray(pos+4,pos+8+n))c=crcTable[(c^b)&255]^(c>>>8);
+    if(((c^0xffffffff)>>>0)!==file.readUInt32BE(pos+8+n))fail('chunk CRC');
+    if(type==='IHDR'){
+      if(width!==undefined||n!==13||data[8]!==8||data[9]!==2||data[10]!==0||data[11]!==0||data[12]!==0)fail('RGB8 header');
+      width=data.readUInt32BE(0);height=data.readUInt32BE(4);
+      if(!width||!height||width>4096||height>4096||width*height>4194304)fail('image dimensions');
+    }else if(type==='sRGB'){if(n!==1||data[0]>3)fail('sRGB chunk');srgb=true;}
+    else if(type==='IDAT')parts.push(data);
+    else if(type==='IEND'){if(n!==0)fail('end chunk');ended=true;pos+=12;break;}
+    pos+=12+n;
+  }
+  if(!width||!height||!srgb||!ended||pos!==file.length||!parts.length)fail('required chunks');
+  const stride=width*3,length=(stride+1)*height,raw=inflateSync(Buffer.concat(parts),{maxOutputLength:length});
+  if(raw.length!==length)fail('scanline length');
+  const decoded=Buffer.alloc(width*height*3);
+  for(let y=0;y<height;y++){
+    if(raw[y*(stride+1)]!==1)fail('expected Sub filter');
+    for(let x=0;x<stride;x++)decoded[y*stride+x]=(raw[y*(stride+1)+x+1]+(x>=3?decoded[y*stride+x-3]:0))&255;
+  }
+  return {width,height,data:decoded};
 }
 export function buildTextures(recipes,seed=recipes.seed) {
   const r=validateRecipes(recipes);if(!uint(seed))fail('seed');
