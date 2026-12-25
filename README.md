@@ -26,7 +26,7 @@ Open `http://colossus.local:8091/` from a LAN browser (or use the server IP). Po
 
 To view the street slice with brick paving, marked crossings, standard empty lots, acorn lamps and live sidewalk walkers, start with `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets`. G provides night preview, street close-up, route overlays and an uncapped render-submission benchmark toggle; Fit map shows the whole island. The street layout defaults to 16 cars and 4 compact buses; adjust counts in G (up to 1,000 cars and 1,000 buses independently, a stress setting) or use `--cars=0 --buses=0` for walkers alone. Press **V** or click a test vehicle to inspect current/longest waits and blockers, center the camera, or export diagnostics. The default plain start still selects the unchanged original benchmark. See [Phase 2 traffic](docs/PHASE2_TRAFFIC.md), [Phase 2 mobility](docs/PHASE2_MOBILITY.md) and the [Phase 2A visual benchmark](docs/PHASE2_STREETS.md).
 
-To inspect our first furnished modular grocery shop in the city, use `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --shops=6`. G has test shop count, Shop close-up, Shop interior, Hide shop roofs and clearance; B shows actual doorway crossings, parking spaces and furniture/use positions. See [Phase 3A shop](docs/PHASE3_SHOP.md) and [Phase 3B furnishing](docs/PHASE3_FURNISHING.md).
+To inspect our first furnished modular grocery shop in the city, use `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --shops=6`. G has test shop count, Shop close-up, Shop interior, Hide shop roofs and clearance; B shows actual doorway crossings, parking spaces and furniture/use positions. See [Phase 3A shop](docs/PHASE3_SHOP.md) and [Phase 3B furnishing](docs/PHASE3_FURNISHING.md). Add `--activities=1` (or enable Live shop activities in G and reset) to test autonomous browsing, wandering, scripted social encounters and departures. **N** opens the read-only Sim inspector. See [Phase 3C activities](docs/PHASE3_ACTIVITIES.md).
 
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
@@ -60,6 +60,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Phase 2 traffic](docs/PHASE2_TRAFFIC.md) | Live test cars/buses, crossing priority, intersection/exit reservations and mixed tests |
 | [Phase 3A shop](docs/PHASE3_SHOP.md) | First modular commercial storefront, physically connected entrance, original building/sign atlas and tests |
 | [Phase 3B furnishing](docs/PHASE3_FURNISHING.md) | Compact front parking, reusable furniture catalogue, produce textures and reachable shop use positions |
+| [Phase 3C activities](docs/PHASE3_ACTIVITIES.md) | Optional live interactions, event-driven dwell, personality, shop visits, claims and N inspector |
 | [Handoff](docs/HANDOFF.md) | Current status and the next authorized step |
 
 ## Principles

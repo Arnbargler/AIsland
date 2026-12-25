@@ -1,6 +1,6 @@
 # Living residents — cheap decisions, continuous movement
 
-The purpose is a lively world with individual personalities, not a thousand heavyweight agents continuously thinking. This describes the future behaviours; implement them individually after the basic engine is fast and correct.
+The purpose is a lively world with individual personalities, not a thousand heavyweight agents continuously thinking. The first optional [Phase 3C live activity slice](PHASE3_ACTIVITIES.md) implements seeded weighted opportunities, shop browsing/wandering/chat/leaving, interaction claims, event-driven timers, and N inspection; user explicitly prefers no prescribed shopping itinerary. Remaining sections describe future behaviours and constraints, not implemented capabilities.
 
 ## Separate decisions, actions and physical movement
 

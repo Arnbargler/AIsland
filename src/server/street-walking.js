@@ -91,10 +91,10 @@ export class StreetWalking {
     // A bounded local trip can end at its last valid waypoint.
     return this.assign(i,steps);
   }
-  plan(i,x,z){
+  plan(i,x,z,targetHint=-1){
     const k=this.k,n=this.net,source=k.walkLink[i],src=n.links[source];
     if(!src)return false;
-    const target=inRect(src.safe,x,z)?source:n.links.findIndex(l=>inRect(l.safe,x,z));
+    const target=inRect(src.safe,x,z)?source:n.links[targetHint]&&inRect(n.links[targetHint].safe,x,z)?targetHint:n.links.findIndex(l=>inRect(l.safe,x,z));
     if(target<0)return false;
     if(source===target)return this.assign(i,[{link:source,x,z}]);
     const dst=n.links[target],N=n.points.length,dist=new Float64Array(N).fill(Infinity),parent=new Int32Array(N).fill(-1),via=new Int32Array(N).fill(-1);
@@ -130,7 +130,7 @@ export class StreetWalking {
     }
     const p=route[cursor];
     if(cursor===route.length-1&&Math.hypot(p.x-k.x[i],p.z-k.z[i])<=ARRIVAL){
-      k.arrivals++;if(!this.choose(i))return null;return this.routes[i][0];
+      k.arrivals++;if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
     }
     return p;
   }

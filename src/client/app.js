@@ -6,6 +6,7 @@ import {makeBuildingView} from '/building-view.js';
 import {createRenderLoop} from '/render-loop.js';
 import {makeVehicleView} from '/vehicle-view.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
+import {createResidentInspector} from '/resident-inspector.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
 let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
@@ -36,6 +37,13 @@ function initRenderer(){
 try{initRenderer();}catch(e){$('connection').textContent='WebGL unavailable: '+e.message;throw e;}
 mesh=new THREE.InstancedMesh(geometry,material,10000);mesh.count=0;
 mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;scene.add(mesh);
+const residentRing=new THREE.Mesh(new THREE.RingGeometry(.43,.53,24),new THREE.MeshBasicMaterial({color:0xffed63,side:THREE.DoubleSide}));
+residentRing.rotation.x=-Math.PI/2;residentRing.visible=false;scene.add(residentRing);
+let residentSlot=-1;
+function simSlot(id){
+  if(residentSlot>=0&&residentSlot<count&&ids[residentSlot]===id)return residentSlot;
+  residentSlot=ids.subarray(0,count).indexOf(id);return residentSlot;
+}
 function fit(){
   if(!world)return;
   const b=world.bounds;
@@ -97,11 +105,11 @@ function setWorld(m){
   }
   if(first){if(buildingView)shopClose();else if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
-  $('shops').value=config.shops??0;$('cars').value=config.cars??0;$('buses').value=config.buses??0;fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
+  $('shops').value=config.shops??0;$('activities').checked=!!config.activities;$('cars').value=config.cars??0;$('buses').value=config.buses??0;fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+streetView.compiled.buildings.length+' shops':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
-  inspector.reset(!!vehicleView);
+  inspector.reset(!!vehicleView);residentInspector.reset(!!config.activities);residentSlot=-1;residentRing.visible=false;
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
 const cap=(a,v)=>{if(a.length<1200)a.push(v);};
@@ -147,7 +155,7 @@ function connect(){
   clearTimeout(reconnectTimer);connection('Connecting');offset=null;bestRtt=Infinity;
   socket=new WebSocket('ws://'+location.host+'/ws');socket.binaryType='arraybuffer';
   socket.onopen=()=>{connection('Connected','online');ping();};
-  socket.onclose=()=>{inspector.disconnect();$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
+  socket.onclose=()=>{inspector.disconnect();residentInspector.disconnect();$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
   socket.onerror=()=>connection('Connection error','offline');
   socket.onmessage=e=>{
     try{
@@ -158,6 +166,7 @@ function connect(){
         case 'world':setWorld(m);break;
         case 'stats':serverStats=m.stats;transport=m.transport;break;
         case 'traffic-inspection':inspector.receive(m);break;
+        case 'resident-inspection':residentInspector.receive(m);break;
         case 'pong':{
           const now=Date.now(),rtt=now-m.clientTime;
           if(rtt>=0&&rtt<=bestRtt+5){bestRtt=Math.min(bestRtt,rtt);offset=m.serverTime-(now+m.clientTime)/2;}break;
@@ -176,10 +185,11 @@ function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringif
 setInterval(()=>{bestRtt=Infinity;ping();},5000);
 function fleetSettings(defaults=false){
   const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=$('shops').disabled=!streets;
+  $('activities').disabled=!streets||Number($('shops').value)<=0;if($('activities').disabled)$('activities').checked=false;
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
-$('layout').onchange=()=>fleetSettings(true);
-function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),shops:Number($('shops').value)}:{})};}
+$('layout').onchange=()=>fleetSettings(true);$('shops').oninput=()=>fleetSettings();
+function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),shops:Number($('shops').value),activities:$('activities').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -194,7 +204,7 @@ $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
 $('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('shopClose').onclick=()=>shopClose();$('shopInterior').onclick=()=>shopClose(true);$('hideRoofs').onchange=()=>buildingView?.hideRoofs($('hideRoofs').checked);$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
-function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));if(panel==='settingsPanel'&&!p.hidden)inspector.close();}
+function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));if(panel==='settingsPanel'&&!p.hidden){inspector.close();residentInspector.close();}}
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
 addEventListener('keydown',e=>{
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
@@ -202,6 +212,7 @@ addEventListener('keydown',e=>{
   if(!e.repeat&&key==='b')toggle('statsPanel','statsButton');
   if(!e.repeat&&key==='g')toggle('settingsPanel','settingsButton');
   if(!e.repeat&&key==='v')inspector.toggle();
+  if(!e.repeat&&key==='n')residentInspector.toggle();
   if('wasdqe'.includes(key)&&key.length===1){keys.add(key);e.preventDefault();}
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
@@ -212,23 +223,47 @@ const inspector=createTrafficInspector({
   revision:()=>world?.revision,
   metadata:()=>({commit:meta?.commit,config,revision:world?.revision}),
   changed:()=>{dirty=true;},
-  closeSettings:()=>{$('settingsPanel').hidden=true;$('settingsButton').setAttribute('aria-expanded','false');},
+  closeSettings:()=>{residentInspector.close();$('settingsPanel').hidden=true;$('settingsButton').setAttribute('aria-expanded','false');},
   focus:id=>{
     const p=vehicleView?.pose(id);if(!p)return;
     controls.target.set(p.x,0,p.z);camera.position.set(p.x+15,12,p.z+17);controls.update();
   }
 });
+const residentInspector=createResidentInspector({
+  send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
+  revision:()=>world?.revision,
+  metadata:()=>({commit:meta?.commit,config,revision:world?.revision}),
+  changed:()=>{dirty=true;if(!residentInspector.selected)residentRing.visible=false;},
+  closeOther:()=>{inspector.close();$('settingsPanel').hidden=true;$('settingsButton').setAttribute('aria-expanded','false');},
+  focus:(id,data)=>{
+    const i=simSlot(id),x=i>=0?current[i*3]:data.position.x,z=i>=0?current[i*3+1]:data.position.z;
+    if(data.building&&buildingView){$('hideRoofs').checked=true;buildingView.hideRoofs(true);}
+    controls.target.set(x,0,z);camera.position.set(x+7,13,z+7);controls.update();
+  }
+});
 const picker=new THREE.Raycaster(),cursor=new THREE.Vector2();
+const pickBase=new THREE.Vector3(),pickTop=new THREE.Vector3(),pickRayPoint=new THREE.Vector3(),pickSegmentPoint=new THREE.Vector3();
+function pickSim(ray){
+  let best=Infinity,id=0;
+  for(let i=0;i<count;i++){
+    const x=current[i*3],z=current[i*3+1];pickBase.set(x,.35*markerScale,z);pickTop.set(x,1.35*markerScale,z);
+    const distance=ray.distanceSqToSegment(pickBase,pickTop,pickRayPoint,pickSegmentPoint);
+    const along=ray.origin.distanceToSquared(pickRayPoint);
+    if(distance<=(.35*markerScale)**2&&along<best){best=along;id=ids[i];}
+  }
+  return id;
+}
 let clickStart=null;
 $('viewport').addEventListener('pointerdown',e=>{clickStart=e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;});
 $('viewport').addEventListener('pointercancel',()=>{clickStart=null;});
 $('viewport').addEventListener('pointerup',e=>{
   const start=clickStart;clickStart=null;
-  if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5||!vehicleView||!haveFrame)return;
+  if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5||(!vehicleView&&!residentInspector.visible)||!haveFrame)return;
   const rect=renderer.domElement.getBoundingClientRect();
   cursor.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
   camera.updateMatrixWorld();picker.setFromCamera(cursor,camera);
-  const id=vehicleView.pick(picker.ray);if(id)inspector.select(id);
+  if(residentInspector.visible){const id=pickSim(picker.ray);if(id)residentInspector.select(id);return;}
+  const id=vehicleView?.pick(picker.ray);if(id)inspector.select(id);
 });
 function render(now){
   const dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000));if(frames)cap(frameTimes,now-lastFrame);lastFrame=now;frames++;
@@ -249,6 +284,11 @@ function render(now){
     }
     mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=a<1;
   }
+  if(residentInspector.selected&&haveFrame){
+    const i=simSlot(residentInspector.selected),j=i*3;
+    residentRing.visible=i>=0;
+    if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
+  }else residentRing.visible=false;
   renderer.render(scene,camera);
 }
 function rows(id,values){
@@ -275,6 +315,13 @@ function updateUI(){
       ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
       ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / indoors',b.shops+' / '+b.inside],['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)]]);}
+    $('activitiesPanel').hidden=!s.activities;
+    if(s.activities){const v=s.activities;rows('activitiesStats',[
+      ['Participants / traveling',v.participants+' / '+v.traveling],['Idle controllers / clerks',v.stationary+' / '+v.working],
+      ['Browsing / chatting Sims',v.browsing+' / '+v.chatting],['Claims / timers',v.claims+' / '+v.timers],
+      ['Decisions / completed',v.decisions+' / '+v.completed],['Visits / departures',v.visits+' / '+v.departures],
+      ['Browse starts / wanders',v.browses+' / '+v.wanders],['Clerk chats / shopper chats',v.clerkChats+' / '+v.shopperChats],
+      ['Activity plan failures',v.planFailures]]);}
     $('trafficPanel').hidden=!s.traffic;
     if(s.traffic){const v=s.traffic;rows('trafficStats',[
       ['Cars / buses',v.cars+' / '+v.buses],['Moving / waiting',v.moving+' / '+v.waiting],

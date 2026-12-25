@@ -17,7 +17,7 @@ const hostDefault='127.0.0.1';
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
-  ['/shared/streets.js','src/shared/streets.js'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/street-view.js','src/client/street-view.js'],
+  ['/shared/streets.js','src/shared/streets.js'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/street-view.js','src/client/street-view.js'],
   ['/buildings/manifest.json','assets/textures/buildings/manifest.json'],['/buildings/building-atlas.png','assets/textures/buildings/building-atlas.png'],['/street/manifest.json','assets/textures/street/manifest.json'],['/street/street-atlas.png','assets/textures/street/street-atlas.png'],
   ['/protocol.js','src/shared/protocol.js'],['/shared/protocol.js','src/shared/protocol.js'],['/vendor/three.module.js','node_modules/three/build/three.module.js'],
   ['/vendor/three.core.js','node_modules/three/build/three.core.js'],
@@ -170,16 +170,17 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         if(Number.isFinite(m.ageMs)&&m.ageMs>=0&&m.ageMs<60000&&c.ackDelay.length<240)c.ackDelay.push(m.ageMs);
       }else if(m.type==='ping'&&Number.isFinite(m.clientTime)){
         json(ws,{type:'pong',clientTime:m.clientTime,serverTime:Date.now()});
-      }else if(m.type==='inspect-traffic'){
+      }else if(m.type==='inspect-traffic'||m.type==='inspect-resident'){
         // Read-only, opt-in, one outstanding bounded owner request per client.
+        const resident=m.type==='inspect-resident',field=resident?'residentId':'vehicleId';
         const valid=Number.isSafeInteger(m.request)&&m.request>0&&Number.isInteger(m.revision)&&
-          Number.isInteger(m.vehicleId)&&m.vehicleId>=0&&m.vehicleId<=0xffffffff;
+          Number.isInteger(m[field])&&m[field]>=0&&m[field]<=0xffffffff;
         if(!valid)return;
-        const reply=obj=>json(ws,{type:'traffic-inspection',request:m.request,revision:m.revision,...obj});
+        const reply=obj=>json(ws,{type:resident?'resident-inspection':'traffic-inspection',request:m.request,revision:m.revision,...obj});
         if(c.inspecting||now-c.inspectAt<450){reply({ok:false,error:'Inspector busy; retry'});return;}
         c.inspectAt=now;c.inspecting=true;
         try{
-          const result=await command('inspect-traffic',{revision:m.revision,vehicleId:m.vehicleId});
+          const result=await command(m.type,{revision:m.revision,[field]:m[field]});
           if(world.definition.revision!==m.revision)reply({ok:false,error:'World changed; select again'});
           else reply({ok:result.ok,inspection:result.inspection,error:result.error});
         }catch(e){reply({ok:false,error:e.message});}
@@ -217,11 +218,12 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','activities','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
-  const config=validateConfig({count:Number(value('count',1000)),hz:Number(value('hz',60)),
+  const activityOption=String(value('activities','0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
+  const config=validateConfig({activities:activityOption==='1',count:Number(value('count',1000)),hz:Number(value('hz',60)),
     publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive'),...(value('cars',undefined)!==undefined?{cars:Number(value('cars',undefined))}:{}),...(value('buses',undefined)!==undefined?{buses:Number(value('buses',undefined))}:{}),...(value('shops',undefined)!==undefined?{shops:Number(value('shops',undefined))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');

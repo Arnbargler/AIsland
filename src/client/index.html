@@ -13,7 +13,7 @@
     <div class="brand"><strong>AIsland</strong><span>0.1 · Simulation testbed</span></div>
     <div id="connection" class="status" role="status"><i></i> Connecting</div>
     <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div id="fleetSummary" hidden><small>Vehicles</small><strong id="vehicleCount">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small id="fpsLabel">FPS</small><strong id="fps">—</strong></div></div>
-    <nav><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
+    <nav><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
   </header>
   <aside class="panel left" id="statsPanel" hidden>
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
@@ -21,6 +21,7 @@
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
     <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
     <div id="buildingPanel" hidden><div class="section-label">Test shops</div><dl id="buildingStats"></dl></div>
+    <div id="activitiesPanel" hidden><div class="section-label">Live activities</div><dl id="activitiesStats"></dl></div>
     <div class="section-label">Transport</div><dl id="networkStats"></dl>
     <div class="section-label">Browser</div><dl id="browserStats"></dl>
     <p class="muted">Rates and timing describe the latest measured window. Pose age is estimated using clock sync; frame timing includes browser scheduling.</p>
@@ -54,6 +55,7 @@
       <label class="field">Seed <input id="seed" type="number" min="0" max="4294967295" required value="42"></label>
       <label class="field">Map width (m) <input id="size" type="number" min="40" max="2000" required value="1000"></label>
       <label class="field">Test shops <input id="shops" type="number" min="0" max="64" required value="0"></label>
+      <label class="check"><input id="activities" type="checkbox"> Live shop activities (experimental)</label>
       <label class="field">Test cars <input id="cars" type="number" min="0" max="1000" required value="16"></label>
       <label class="field">Test buses <input id="buses" type="number" min="0" max="1000" required value="4"></label>
       <p class="muted">Up to 1,000 cars and 1,000 buses (stress test; map space and performance may limit counts). Set both to zero for pedestrian-only testing.</p>
@@ -78,6 +80,19 @@
     </section>
     <div class="section-label" id="inspectorWaitingTitle">Longest current waits</div><div id="inspectorWaiting"></div>
     <div class="section-label">Longest waits this run</div><div id="inspectorLongest"></div>
+  </aside>
+  <aside class="panel right vehicle-inspector" id="residentPanel" hidden>
+    <div class="panel-head"><h2>Sim inspector</h2><button id="residentClose" type="button">Close</button></div>
+    <p id="residentStatus" class="muted" role="status">Select a Sim in the world or from the list.</p>
+    <form id="residentFind" class="inspector-actions"><input id="residentId" type="number" min="1" max="4294967295" placeholder="Sim ID" aria-label="Sim ID" required><button type="submit">Inspect ID</button></form>
+    <div class="inspector-actions"><button id="residentFocus" type="button" disabled>Center on Sim</button><button id="residentExport" type="button" disabled>Export JSON</button></div>
+    <section id="residentDetail" hidden>
+      <div class="section-label" id="residentSelected">Selected Sim</div><dl id="residentFields"></dl>
+      <div class="section-label">Personality</div><dl id="residentTraits"></dl>
+      <div class="section-label">Recent decisions</div><div id="residentHistory" class="resident-history"></div>
+    </section>
+    <div class="section-label">Active shop participants</div><div id="residentList" class="inspector-list"></div>
+    <p class="muted">Up to 32 active Sims shown; any Sim can be inspected by ID or clicked while this panel is open.</p>
   </aside>
   <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation</span><span id="stale" role="status"></span></footer>
   <script type="module" src="/app.js"></script>

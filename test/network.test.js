@@ -84,3 +84,26 @@ for(const mode of ['inline','worker'])test(mode+' read-only revisioned vehicle i
     assert.ok(a.frames.filter(f=>f.revision===2).every(f=>f.vehicleCount===0));
   }finally{a?.ws.terminate();await service.close();}
 });
+
+
+for(const mode of ['inline','worker'])test(mode+' bounded revisioned Sim inspection and live-activity reset',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',count:50,shops:2,activities:true,cars:0,buses:0};
+  const service=await createService({config,port:0,mode,token:'test-token',log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a;
+  try{
+    a=eventClient(url);await until(()=>a.frames.length>=2);
+    const send=(request,residentId=0,revision=1)=>a.ws.send(JSON.stringify({type:'inspect-resident',request,revision,residentId}));
+    const result=n=>a.messages.find(m=>m.type==='resident-inspection'&&m.request===n);
+    send(1,1);await until(()=>result(1));assert.ok(result(1).ok);
+    const i=result(1).inspection;assert.equal(i.selected.id,1);assert.equal(i.count,50);assert.equal(i.revision,1);assert.ok(i.participants.length<=32);assert.ok(i.tick>0);
+    assert.equal(Object.keys(i.selected.traits).length,4);assert.ok(i.selected.recent.length<=10);
+    send(2);await until(()=>result(2));assert.equal(result(2).ok,false);assert.match(result(2).error,/busy/);
+    await new Promise(r=>setTimeout(r,500));send(3,99999);await until(()=>result(3));assert.equal(result(3).ok,false);assert.match(result(3).error,/not found/);
+    const asset=await fetch('http://127.0.0.1:'+service.address.port+'/resident-inspector.js');assert.equal(asset.status,200);
+    a.ws.send(JSON.stringify({type:'reset',token:'test-token',config:{...config,activities:false}}));
+    await until(()=>a.frames.some(f=>f.revision===2));
+    await new Promise(r=>setTimeout(r,500));send(4,1,1);await until(()=>result(4));assert.equal(result(4).ok,false);assert.match(result(4).error,/World changed/);
+    await new Promise(r=>setTimeout(r,500));send(5,0,2);await until(()=>result(5));assert.equal(result(5).ok,false);assert.match(result(5).error,/disabled/);
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();await service.close();}
+});
