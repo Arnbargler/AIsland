@@ -1,3 +1,4 @@
+import {generateStreets,compileStreets} from './streets.js';
 // Renderer-independent authored format. All lengths are metres; X/Z horizontal.
 export const WORLD_VERSION = 1;
 export const RADIUS = 0.35;
@@ -13,9 +14,10 @@ export function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function generateWorld({seed = 42, size = 1000, revision = 1} = {}) {
+export function generateWorld({seed = 42, size = 1000, revision = 1, layout = 'primitive'} = {}) {
   const random = rng(seed ^ 0x45abcd13);
   const h = size / 2;
+  if(layout==='streets')return {schemaVersion:2,id:'street-island',revision,seed,bounds:{minX:-h,maxX:h,minZ:-h,maxZ:h},terrain:{type:'flat',y:0},obstacles:[],streets:generateStreets(size,random)};
   const obstacles = [
     [-.17, -.13, .10, .045], [.12, .16, .045, .13],
     [.19, -.20, .10, .05], [-.20, .20, .08, .05],
@@ -36,9 +38,10 @@ function shape(o, keys, name) {
   if (!o || typeof o !== 'object' || Array.isArray(o) ||
       Object.keys(o).length !== keys.length || keys.some(k => !Object.hasOwn(o,k))) fail(name+' fields');
 }
-export function validateWorld(w) {
-  shape(w,['schemaVersion','id','revision','seed','bounds','terrain','obstacles'],'root');
-  if (w.schemaVersion !== WORLD_VERSION || !identifier(w.id) || !uint(w.revision) || !w.revision || !uint(w.seed)) fail('version/id/revision/seed');
+function validateBase(w) {
+  const street=w?.schemaVersion===2;
+  shape(w,['schemaVersion','id','revision','seed','bounds','terrain','obstacles',...(street?['streets']:[])],'root');
+  if ((!street && w.schemaVersion !== WORLD_VERSION) || !identifier(w.id) || !uint(w.revision) || !w.revision || !uint(w.seed)) fail('version/id/revision/seed');
   const b = w.bounds;
   shape(b,['minX','maxX','minZ','maxZ'],'bounds');
   if (!Object.values(b).every(finite) || Object.values(b).some(v=>Math.abs(v)>10000) ||
@@ -60,8 +63,10 @@ export function validateWorld(w) {
     const a=w.obstacles[i], c=w.obstacles[j], gap=2*CLEARANCE;
     if (a.minX<c.maxX+gap && a.maxX>c.minX-gap && a.minZ<c.maxZ+gap && a.maxZ>c.minZ-gap) fail('overlapping obstacle clearance');
   }
+  if(street&&w.obstacles.length)fail('street slice does not support obstacle placements yet');
   return w;
 }
+export function validateWorld(w){validateBase(w);if(w.schemaVersion===2)compileStreets(w.streets,w.bounds);return w;}
 // Segment vs closed expanded rectangle (conservative square corners).
 export function hitsRect(x,z,nx,nz,a,r) {
   let lo=0, hi=1;
@@ -91,12 +96,15 @@ export function staticClear(world,x,z,nx,nz,r=RADIUS) {
   return true;
 }
 export function compileWorld(definition) {
-  validateWorld(definition);
+  validateBase(definition);
   const w = structuredClone(definition);
   w.obstacles.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   Object.freeze(w.bounds); Object.freeze(w.terrain);
   for (const a of w.obstacles) Object.freeze(a);
-  Object.freeze(w.obstacles); Object.freeze(w);
+  Object.freeze(w.obstacles);
+  const streetGeometry=w.schemaVersion===2?compileStreets(w.streets,w.bounds):null;
+  if(streetGeometry){for(const k of ['nodes','edges','lots']){w.streets[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);w.streets[k].forEach(Object.freeze);Object.freeze(w.streets[k]);}Object.freeze(w.streets);}
+  Object.freeze(w);
   // Small static visibility graph for this rectangular fixture only, not the future road navigator.
   const corners=[];
   for(const a of w.obstacles) for(const x of [a.minX-CLEARANCE,a.maxX+CLEARANCE])
@@ -112,5 +120,5 @@ export function compileWorld(definition) {
     const d=dist[i*n+k]+dist[k*n+j];
     if(d<dist[i*n+j]) {dist[i*n+j]=d;next[i*n+j]=next[i*n+k];}
   }
-  return Object.freeze({definition:w, bounds:w.bounds, obstacles:w.obstacles,corners:Object.freeze(corners),dist,next});
+  return Object.freeze({definition:w, bounds:w.bounds, obstacles:w.obstacles,corners:Object.freeze(corners),dist,next,...(streetGeometry?{streetGeometry}:{})});
 }

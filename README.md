@@ -8,7 +8,7 @@ AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a 
 
 The first original implementation is runnable: a deterministic authoritative Node.js simulation, minimal authored flat map, swept collision and local avoidance, binary full snapshots, and a Three.js browser viewer. It starts with **1,000 independently moving entities**; 5,000 and 10,000 are stress presets. No old code or assets were imported.
 
-Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a long-duration crowd blockage despite valid clearance; random destination reflection now corrects the demonstrated artificial corner bias, with 14/14 updated tests passing locally and on Colossus. The earlier Colossus benchmarks are the pre-fix baseline. Post-reflection extended LAN and preliminary concurrent GPT-OSS conversation tests meet timing/delivery/render targets in observed windows. User confirmed the live G clearance/identity check passed (`15a990c59d62`). Phase 1 acceptance complete; Phase 2 is ready for world geometry. See [Phase 1 results](docs/PHASE1.md).
+Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a long-duration crowd blockage despite valid clearance; random destination reflection now corrects the demonstrated artificial corner bias, with 14/14 updated tests passing locally and on Colossus. The earlier Colossus benchmarks are the pre-fix baseline. Post-reflection extended LAN and preliminary concurrent GPT-OSS conversation tests meet timing/delivery/render targets in observed windows. User confirmed the live G clearance/identity check passed (`15a990c59d62`). Phase 1 acceptance complete; The first Phase 2 street slice is implemented for browser review. See [Phase 1 results](docs/PHASE1.md).
 
 ### Run on Colossus (trusted LAN)
 
@@ -23,6 +23,8 @@ HOST=0.0.0.0 PORT=8091 npm start
 ```
 
 Open `http://colossus.local:8091/` from a LAN browser (or use the server IP). Port 8091 avoids the earlier AIworld port 8090. By default the service binds to loopback; LAN binding is explicit. Do not expose it to the internet. Copy the host settings token printed in the server terminal into **G** to change population, rates, seed or map size. **B** opens the stats panel and JSON export. Drag to orbit, right-drag to pan, scroll to zoom, WASD to move and Q/E for elevation.
+
+To view the first street slice with brick paving, marked crossings, empty lots and acorn lamps, start with `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets`. G provides a night preview and street close-up; Fit map shows the whole island. The default start still selects the original benchmark. See [Phase 2 streets](docs/PHASE2_STREETS.md).
 
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
@@ -51,6 +53,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Testing](docs/TESTING.md) | Reproducible simulation, geometry and soak tests |
 | [Roadmap](docs/ROADMAP.md) | Ordered milestones and acceptance gates |
 | [Phase 1 testbed](docs/PHASE1.md) | Run instructions, implementation, baseline and acceptance checklist |
+| [Phase 2 streets](docs/PHASE2_STREETS.md) | First shared street compiler, local day/night preview and validation |
 | [Handoff](docs/HANDOFF.md) | Current status and the next authorized step |
 
 ## Principles

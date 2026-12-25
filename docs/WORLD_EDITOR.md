@@ -33,3 +33,7 @@ Future UI: north-up top-down plan, grid/magnetic snapping of actual endpoints/fr
 ## First milestone's minimal schema
 
 Define only version, world ID/revision, seed, bounds, flat terrain/default walking surface, optional fixture obstacles and stable placement IDs. A serializer + validator + simple compiler is enough. Prove generated and tiny authored fixtures compile through the same path. Design extensibility rather than implementing unused roads/buildings/terrain edits now.
+
+## Phase 2A implemented subset
+
+Schema v1 remains the Phase 1 fixture. Schema v2 adds a single flat orthogonal road graph and edge-relative lots, compiled by the same renderer-independent module for generated and hand-authored maps. See [Phase 2A](PHASE2_STREETS.md) for fields, validated constraints and deferred curves, turning paths, placed assets and editor UI.

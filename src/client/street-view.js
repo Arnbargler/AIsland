@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import {compileStreets} from '../shared/streets.js';
+
+const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7};
+const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'curb-concrete':0xa6a299,grass:0x596f3f};
+let atlasPromise;
+function loadAtlas(){
+  if(!atlasPromise)atlasPromise=(async()=>{
+    const response=await fetch('/street/manifest.json');
+    if(!response.ok)throw new Error('Street manifest unavailable');
+    const manifest=await response.json();
+    const texture=await new THREE.TextureLoader().loadAsync('/street/street-atlas.png');
+    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=1;
+    // Calculate each tile's linear-light mean once, for distant minification.
+    // The packed atlas is shared; no per-lot textures or runtime image generation.
+    const canvas=document.createElement('canvas');canvas.width=manifest.atlas.width;canvas.height=manifest.atlas.height;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(texture.image,0,0);
+    const tiles=new Map(),color=new THREE.Color();
+    for(const m of manifest.materials){
+      const r=m.atlasRegionPx,data=ctx.getImageData(r.x,r.y,r.width,r.height).data,mean=new THREE.Vector3();
+      for(let i=0;i<data.length;i+=4){color.setRGB(data[i]/255,data[i+1]/255,data[i+2]/255,THREE.SRGBColorSpace);mean.x+=color.r;mean.y+=color.g;mean.z+=color.b;}
+      mean.divideScalar(data.length/4);
+      tiles.set(m.id,{mean,metres:new THREE.Vector2(...m.tileMeters),pixels:new THREE.Vector2(r.width,r.height),
+        region:new THREE.Vector4(r.x/canvas.width,1-(r.y+r.height)/canvas.height,r.width/canvas.width,r.height/canvas.height)});
+    }
+    return {texture,tiles,padding:manifest.atlas.paddingPixels};
+  })().catch(e=>{atlasPromise=null;throw e;});
+  return atlasPromise;
+}
+function atlasMaterial(material,atlas,id){
+  const t=atlas.tiles.get(id);if(!t)throw Error('Missing material '+id);
+  material.color.set(0xffffff);material.map=atlas.texture;
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{tileRegion:{value:t.region},tileMeters:{value:t.metres},tilePixels:{value:t.pixels},tileMean:{value:t.mean},tileSafe:{value:atlas.padding/2}});
+    shader.fragmentShader='uniform vec4 tileRegion; uniform vec2 tileMeters; uniform vec2 tilePixels; uniform vec3 tileMean; uniform float tileSafe;\n'+shader.fragmentShader;
+    // Derivatives MUST come from the unwrapped metre UV, never fract().
+    // Wrapped gutters protect the filtered sample; blend to per-tile mean
+    // before a deep global atlas mip could sample neighbouring materials.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 tileUV = vMapUv / tileMeters;
+      vec2 gx = dFdx(tileUV), gy = dFdy(tileUV);
+      float footprint = max(length(gx * tilePixels), length(gy * tilePixels));
+      float clampGrad = min(1.0, tileSafe / max(footprint, 0.001));
+      vec2 sampleUV = tileRegion.xy + fract(tileUV) * tileRegion.zw;
+      vec3 texel = textureGrad(map, sampleUV, gx*tileRegion.zw*clampGrad, gy*tileRegion.zw*clampGrad).rgb;
+      diffuseColor.rgb *= mix(texel,tileMean,smoothstep(tileSafe*0.5,tileSafe*1.5,footprint));
+    `);
+  };
+  material.customProgramCacheKey=()=> 'street-atlas-v1';material.needsUpdate=true;
+}
+function quads(rects,y,material,layer=0){
+  if(layer){material.polygonOffset=true;material.polygonOffsetFactor=-layer;material.polygonOffsetUnits=-layer;}
+  const positions=[],uv=[],indices=[],normals=[];
+  for(const r of rects){
+    const base=positions.length/3;
+    for(const [x,z] of [[r.minX,r.minZ],[r.minX,r.maxZ],[r.maxX,r.maxZ],[r.maxX,r.minZ]]){
+      positions.push(x,y,z);uv.push(x,z);normals.push(0,1,0);
+    }
+    indices.push(base,base+1,base+2,base,base+2,base+3);
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);
+  return new THREE.Mesh(g,material);
+}
+function patches(r,w){
+  return [{...r,maxX:r.minX+w},{...r,minX:r.maxX-w},{...r,maxZ:r.minZ+w,minX:r.minX+w,maxX:r.maxX-w},{...r,minZ:r.maxZ-w,minX:r.minX+w,maxX:r.maxX-w}];
+}
+function instances(geometry,material,lamps,y){
+  const mesh=new THREE.InstancedMesh(geometry,material,lamps.length),m=new THREE.Matrix4();
+  lamps.forEach((p,i)=>mesh.setMatrixAt(i,m.makeTranslation(p.x,y,p.z)));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();return mesh;
+}
+export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtlas){
+  const c=compileStreets(world.streets,world.bounds),group=new THREE.Group(),materials=new Map();
+  let disposed=false;
+  function surface(id,rects,y){
+    const mat=new THREE.MeshLambertMaterial({color:fallback[id]});materials.set(id,mat);group.add(quads(rects,y,mat,id==='grass'?0:id==='curb-concrete'?4:2));
+  }
+  surface('grass',[world.bounds],-.012);
+  for(const id of ['asphalt','sidewalk-brick','curb-concrete'])surface(id,c.surfaces.filter(r=>r.material===id),id==='curb-concrete'?.009:0);
+  for(const kind of ['centre','stop','crossing'])group.add(quads(c.markings.filter(r=>r.kind===kind),.015,new THREE.MeshLambertMaterial({color:painted[kind]}),6));
+  // Empty parcels: visible boundary and future building footprint, not buildings or collision.
+  group.add(quads(c.lots.flatMap(l=>patches(l.bounds,.12)),.003,new THREE.MeshLambertMaterial({color:0xaaa08a}),4));
+  group.add(quads(c.lots.map(l=>l.footprint),.002,new THREE.MeshLambertMaterial({color:0x7e8074}),2));
+  const iron=new THREE.MeshLambertMaterial({color:0x20292a});
+  const light=new THREE.MeshLambertMaterial({color:0xffe5b8,emissive:0xffbb61,emissiveIntensity:0});
+  const pole=new THREE.LatheGeometry([[.18,0],[.18,.20],[.12,.24],[.095,.64],[.075,3.65],[.14,3.74],[.14,3.83]].map(v=>new THREE.Vector2(...v)),8);
+  const globe=new THREE.LatheGeometry([[0,0],[.13,.02],[.20,.16],[.22,.32],[.15,.49],[.05,.57],[0,.58]].map(v=>new THREE.Vector2(...v)),8);
+  group.add(instances(pole,iron,c.lamps,0),instances(globe,light,c.lamps,3.83),
+    instances(new THREE.ConeGeometry(.17,.15,8),iron,c.lamps,4.45));
+  // Cheap stylized pool: no per-lamp real-time light, shadow map, or server update.
+  const poolGeometry=new THREE.PlaneGeometry(8.4,8.4);poolGeometry.rotateX(-Math.PI/2);
+  const poolMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,blending:THREE.AdditiveBlending,
+    vertexShader:'varying vec2 p; void main(){p=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}',
+    fragmentShader:'varying vec2 p; void main(){float a=max(0.0,1.0-length(p));gl_FragColor=vec4(1.0,0.69,0.30,a*a*0.26);}'});
+  const pools=instances(poolGeometry,poolMat,c.lamps,.025);group.add(pools);
+  const dotsG=new THREE.BufferGeometry();dotsG.setAttribute('position',new THREE.Float32BufferAttribute(c.lamps.flatMap(p=>[p.x,4.13,p.z]),3));
+  const dots=new THREE.Points(dotsG,new THREE.PointsMaterial({color:0xffd18b,size:1.6,sizeAttenuation:false}));group.add(dots);
+  function night(enabled){light.emissiveIntensity=enabled?1.7:0;pools.visible=enabled;dots.visible=enabled;}
+  night(false);
+  atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,atlas,id);onTextureStatus('loaded');})
+    .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
+  function dispose(){disposed=true;const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
+  return {group,compiled:c,night,dispose};
+}

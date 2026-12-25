@@ -1,6 +1,6 @@
 # Roadmap: build a foundation before the town
 
-Advance one measured vertical slice at a time. Phase 1 is implemented and accepted on Colossus as of 2026-12-25 (see [PHASE1](PHASE1.md)); Phase 2 world geometry is ready to begin. This is the proposed order, not approval to implement every later feature without discussing it.
+Advance one measured vertical slice at a time. Phase 1 is implemented and accepted on Colossus as of 2026-12-25 (see [PHASE1](PHASE1.md)); Phase 2A is implemented for user visual review ([first street slice](PHASE2_STREETS.md)); the full Phase 2 gate remains open. This is the proposed order, not approval to implement every later feature without discussing it.
 
 | Phase | Build | Gate before expanding |
 |---|---|---|

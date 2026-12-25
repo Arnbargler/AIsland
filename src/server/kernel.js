@@ -10,8 +10,8 @@ const reflectTarget=(v,lo,hi)=>v<lo?2*lo-v:v>hi?2*hi-v:v;
 export function validateConfig(c) {
   if(!c||!num(c.count,1,MAX_POPULATION)||![30,60,120].includes(c.hz)||
      ![15,30,60].includes(c.publishHz)||c.publishHz>c.hz||
-     !num(c.seed,0,0xffffffff)||!num(c.size,40,2000)) throw new Error('Invalid simulation configuration');
-  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size};
+     !num(c.seed,0,0xffffffff)||!num(c.size,40,2000)|| (c.layout!==undefined&&!["primitive","streets"].includes(c.layout)) || (c.layout==="streets"&&c.size<120)) throw new Error('Invalid simulation configuration');
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(c.layout==="streets"?{layout:c.layout}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {

@@ -26,6 +26,9 @@
   <aside class="panel right" id="settingsPanel" hidden>
     <div class="panel-head"><h2>Settings</h2><button id="fit" type="button">Fit map</button></div>
     <div class="section-label">Local view</div>
+    <button id="streetClose" type="button" hidden>Street close-up</button>
+    <label class="check"><input id="night" type="checkbox" disabled> Night preview</label>
+    <p id="textureStatus" class="muted" role="status"></p>
     <label class="field">Marker size <select id="markerScale"><option value="1">Physical (1×)</option><option value="2">2×</option><option value="3" selected>3× overview</option><option value="5">5×</option></select></label>
     <label class="check"><input id="grid" type="checkbox" checked> Show grid</label>
     <label class="check"><input id="interpolate" type="checkbox" checked> Interpolate snapshots</label>
@@ -33,6 +36,7 @@
     <p class="muted">Marker scale is visual only. The collision radius remains 0.35 m. Changing antialiasing recreates the renderer.</p>
     <div class="section-label">Server experiment</div>
     <form id="resetForm">
+      <label class="field">Layout <select id="layout"><option value="primitive">Phase 1 benchmark</option><option value="streets">Phase 2 streets</option></select></label>
       <label class="field">Population <input id="count" type="number" min="1" max="10000" required value="1000"></label>
       <div class="presets"><button type="button" data-count="1000">1k</button><button type="button" data-count="5000">5k</button><button type="button" data-count="10000">10k</button></div>
       <label class="field">Simulation Hz <select id="hz"><option>30</option><option selected>60</option><option>120</option></select></label>

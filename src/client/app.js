@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import {OrbitControls} from '/vendor/OrbitControls.js';
 import {decodeSnapshot,HEADER,STRIDE} from '/protocol.js';
+import {makeStreetView} from '/street-view.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
 let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
 let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
+let streetView=null;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x324750);
-scene.add(new THREE.HemisphereLight(0xe4f3f9,0x748177,2.0));
+const skyLight=new THREE.HemisphereLight(0xe4f3f9,0x748177,2.0);scene.add(skyLight);
 const sun=new THREE.DirectionalLight(0xfff2dc,2.1);sun.position.set(100,200,100);scene.add(sun,obstacles);
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.2,10000);
 camera.position.set(350,450,500);
@@ -39,24 +41,43 @@ function fit(){
   camera.position.copy(controls.target).add(new THREE.Vector3(.48,.75,.70).normalize().multiplyScalar(distance));
   controls.update();
 }
+function streetClose(){
+  if(!streetView)return;
+  const n=world.streets.nodes.reduce((a,b)=>Math.hypot(b.x,b.z)<Math.hypot(a.x,a.z)?b:a);
+  controls.target.set(n.x,0,n.z);camera.position.set(n.x+34,26,n.z+40);controls.update();
+}
+function lighting(){
+  const night=$('night').checked;
+  scene.background.set(night?0x080e1c:0x324750);
+  skyLight.color.set(night?0x7896be:0xe4f3f9);skyLight.groundColor.set(night?0x343848:0x748177);
+  skyLight.intensity=night?.48:2;sun.intensity=night?.13:2.1;
+  streetView?.night(night);
+}
 function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose();});o.removeFromParent();}
 function setWorld(m){
-  const first=!world||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
+  const first=!world||world.schemaVersion!==m.definition.schemaVersion||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
   world=m.definition;config=m.config;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
   resetWindow();history.length=0;
-  if(ground)clearObject(ground);if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
+  if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
+  if(world.schemaVersion===2){
+    streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;});scene.add(streetView.group);
+    if(first){$('grid').checked=false;$('markerScale').value='1';markerScale=1;}
+    $('textureStatus').textContent='Loading street atlas…';
+  }else {
   ground=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({color:0x7d9389}));
-  ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);
+  ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
+  $('streetClose').hidden=!streetView;$('night').disabled=!streetView; if(!streetView)$('night').checked=false;lighting();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
   grid.position.set(cx,.002,cz);grid.visible=$('grid').checked;scene.add(grid);
   for(const a of world.obstacles){
     const block=new THREE.Mesh(new THREE.BoxGeometry(a.maxX-a.minX,a.height,a.maxZ-a.minZ),new THREE.MeshLambertMaterial({color:0x405d66}));
     block.position.set((a.minX+a.maxX)/2,a.height/2,(a.minZ+a.maxZ)/2);obstacles.add(block);
   }
-  if(first)fit();
+  if(first){if(streetView)streetClose();else fit();}
+  $('layout').value=world.schemaVersion===2?'streets':'primitive';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
-  $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'');
+  $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
@@ -127,7 +148,7 @@ function connect(){
 }
 function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ping',clientTime:Date.now()}));}
 setInterval(()=>{bestRtt=Infinity;ping();},5000);
-function settings(){return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value)};}
+function settings(){return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout:$('layout').value};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(!$('token').value){$('controlResult').textContent='Enter the host token printed by the server.';return false;}
@@ -140,7 +161,7 @@ document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').v
 $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
-$('aa').onchange=initRenderer;$('fit').onclick=fit;
+$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('night').onchange=lighting;
 const keys=new Set();
 function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));}
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
@@ -184,7 +205,7 @@ function updateUI(){
   local={windowSeconds:duration,fps:frames/duration,receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
     frame:summary(frameTimes),arrival:summary(arrivalTimes),age:summary(ageTimes),decode:summary(decodeTimes),
     drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
-    instanceUploadBytes:count*64,geometryCount:renderer.info.memory.geometries,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
+    instanceUploadBytes:count*64,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
   $('population').textContent=haveFrame?count.toLocaleString():'—';$('tickrate').textContent=fmt(s.tickRate);$('received').textContent=fmt(local.receivedHz);$('fps').textContent=fmt(local.fps,0);
   $('stale').textContent=haveFrame&&now-lastArrival>250?'Stale snapshot · '+fmt(now-lastArrival,0)+' ms':'';
   const timing=v=>v?fmt(v.mean,2)+' / '+fmt(v.p95,2)+' / '+fmt(v.p99,2)+' ms':'—';
@@ -206,7 +227,7 @@ function updateUI(){
       ['Host loop lag p95',fmt(t.hostLoop?.p95Ms,2)+' ms'],['Clock-sync RTT',fmt(local.rttMs,1)+' ms']]);
     rows('browserStats',[
       ['Frame mean / p95 / p99',timing(local.frame)],['Decode p95',fmt(local.decode.p95,2)+' ms'],['Draw calls',local.drawCalls],
-      ['Triangles',local.triangles.toLocaleString()],['Instances',count],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
+      ['Triangles',local.triangles.toLocaleString()],['Instances',count],['GPU textures',local.textureCount],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
   }
   history.push({timestamp:new Date().toISOString(),server:s,transport:t,client:local});
   if(history.length>60)history.shift();
@@ -214,7 +235,7 @@ function updateUI(){
 }
 setInterval(updateUI,1000);
 $('export').onclick=()=>{
-  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,grid:$('grid').checked,pixelRatio:renderer.getPixelRatio()},
+  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,grid:$('grid').checked,night:$('night').checked,pixelRatio:renderer.getPixelRatio()},
     browser:navigator.userAgent,server:serverStats,transport,client:local,windows:history};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='aisland-profile-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
