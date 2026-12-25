@@ -40,6 +40,12 @@ Raw headless run on development host, seed 42, 7,200 ticks (120 simulated second
 
 The headless test confirms physical movement and continued traffic, not a measured LAN/render capacity. The two-way fixture is a controlled passing case, not proof of doorway capacity or fairness under a crowd. Existing outdoor traffic stress acceptance remains unchanged. No actual WebGL browser was available for visual verification on the development host; the CPU-side geometry/material tests and static HTTP delivery passed. Confirm appearance, day/night texture atlas, roof toggle, visible pedestrian crossings and G clearance on Colossus; a short B export is sufficient. No long soak for this visual/entrance change.
 
+## Colossus test portability follow-up
+
+On Node 22.22.1, the original seven-test building subprocess was killed by SIGKILL after ~20 seconds both in the complete suite (40 previous tests passed) and when run separately. The server itself started. The new atlas test compared compressed PNG bytes, unlike the existing street tests that compare decoded pixels. Node/zlib builds can produce different deflate streams for identical pixels; a mismatch could cause a very large binary assertion report. This is the likely trigger, not a confirmed kernel OOM diagnosis.
+
+The test now shares the generated PNG decoder with the street tests and compares dimensions and decoded RGB SHA-256, plus the exact manifest text, rather than compressed bytes. Large geometry equality checks report a short message instead of a potentially enormous diff. A development-host replay using the exact same PNG scanlines re-compressed with a different zlib configuration passed the atlas regression; restored the original committed asset afterward. No simulation or asset change. Await confirmation on Colossus.
+
 ## Next gate
 
 Review the actual prototype visually and physically on Colossus. Address any genuine route/portal or appearance issue before adding dynamic doors, occupancy/queues, full interior nav, varied storefront recipes, furniture, slots, work schedules, stairs, parking or resident capacity. Keep the kit reusable; don't write special movement code for each shop.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {inflateSync} from 'node:zlib';
+import {decodeGeneratedPng,assertSamePixels} from './helpers/generated-png.js';
 import {buildTextures, generateTile, packAtlas, validateRecipes, encodePng} from '../tools/textures.js';
 
 const recipes=JSON.parse(readFileSync(new URL('../tools/texture-recipes.json',import.meta.url),'utf8'));
@@ -38,27 +38,9 @@ test('texture atlas copies original texels and wraps each tile into its own gutt
   }
 });
 
-function decodeGeneratedPng(file){
-  assert.deepEqual([...file.subarray(0,8)],[137,80,78,71,13,10,26,10]);
-  let pos=8,parts=[],width,height,srgb=false;
-  while(pos<file.length){
-    const n=file.readUInt32BE(pos),type=file.toString('ascii',pos+4,pos+8),data=file.subarray(pos+8,pos+8+n);
-    if(type==='IHDR'){width=data.readUInt32BE(0);height=data.readUInt32BE(4);assert.equal(data[8],8);assert.equal(data[9],2);}
-    if(type==='sRGB')srgb=true;
-    if(type==='IDAT')parts.push(data);
-    pos+=12+n;
-  }
-  assert.ok(srgb);const raw=inflateSync(Buffer.concat(parts)),stride=width*3,decoded=Buffer.alloc(width*height*3);
-  assert.equal(raw.length,(stride+1)*height);
-  for(let y=0;y<height;y++){
-    assert.equal(raw[y*(stride+1)],1);
-    for(let x=0;x<stride;x++)decoded[y*stride+x]=(raw[y*(stride+1)+x+1]+(x>=3?decoded[y*stride+x-3]:0))&255;
-  }
-  return {width,height,data:decoded};
-}
 test('PNG encoder produces lossless RGB scanlines',()=>{
   const image=generateTile(recipes.materials[0],64,42);
-  assert.deepEqual(decodeGeneratedPng(encodePng(image)),image);
+  assertSamePixels(decodeGeneratedPng(encodePng(image)),image,'PNG encoder');
 });
 
 test('checked-in original street textures, atlas and preview regenerate from the recipe',()=>{
@@ -68,7 +50,7 @@ test('checked-in original street textures, atlas and preview regenerate from the
     const actual=readFileSync(new URL(name,folder));
     // Compare decoded pixels, not deflate bytes: Node/zlib versions may use
     // different lossless compression layouts for the same art.
-    if(name.endsWith('.png'))assert.deepEqual(decodeGeneratedPng(actual),decodeGeneratedPng(expected),name+' regeneration mismatch');
+    if(name.endsWith('.png'))assertSamePixels(decodeGeneratedPng(actual),decodeGeneratedPng(expected),name+' regeneration mismatch');
     else assert.deepEqual(actual,Buffer.from(expected),name+' regeneration mismatch');
   }
   for(const m of result.manifest.materials){

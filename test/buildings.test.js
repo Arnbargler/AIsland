@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
+import {decodeGeneratedPng,assertSamePixels} from './helpers/generated-png.js';
 import * as THREE from 'three';
 import {generateWorld,compileWorld,validateWorld} from '../src/shared/world.js';
 import {BUILDING_CATALOG,SHOP_RECIPE,transformPoint} from '../src/shared/buildings.js';
@@ -23,10 +25,10 @@ test('modular shop placements round trip, face all four directions, preserve str
   const w=generateWorld(config),c=compileWorld(w).streetGeometry;
   assert.equal(c.buildings.length,6);
   assert.equal(new Set(c.buildings.map(b=>JSON.stringify(b.front))).size,4);
-  assert.deepEqual(compileWorld(JSON.parse(JSON.stringify(w))).streetGeometry,c);
-  const reversed=structuredClone(w);reversed.streets.buildings.reverse();assert.deepEqual(compileWorld(reversed).streetGeometry,c);
+  assert.ok(isDeepStrictEqual(compileWorld(JSON.parse(JSON.stringify(w))).streetGeometry,c),'JSON round-trip geometry mismatch');
+  const reversed=structuredClone(w);reversed.streets.buildings.reverse();assert.ok(isDeepStrictEqual(compileWorld(reversed).streetGeometry,c),'placement ordering geometry mismatch');
   const old=compileWorld(generateWorld({...config,shops:0})).streetGeometry;
-  for(const field of ['surfaces','lamps','markings','lots','lanes','vehicle'])assert.deepEqual(c[field],old[field]);
+  for(const field of ['surfaces','lamps','markings','lots','lanes','vehicle'])assert.ok(isDeepStrictEqual(c[field],old[field]),field+' changed when placing shops');
   for(const b of c.buildings){
     const lot=c.lots.find(l=>l.id===b.lot);
     assert.deepEqual(b.origin,lot.entrance);assert.ok(Object.isFrozen(b.parts)&&Object.isFrozen(b.walls));
@@ -104,7 +106,13 @@ test('1k walkers, 20 vehicles and six shops retain mixed traffic and genuine vis
 });
 test('original atlas regenerates; static mesh batches use shared materials, textured sign and roof inspection',async()=>{
   const atlas=buildBuildingTextures();
-  for(const [name,bytes] of atlas.files)assert.deepEqual(readFileSync(new URL('../assets/textures/buildings/'+name,import.meta.url)),Buffer.from(bytes));
+  for(const [name,bytes] of atlas.files){
+    const actual=readFileSync(new URL('../assets/textures/buildings/'+name,import.meta.url));
+    // Node 22 and Node 24 may compress exactly the same pixels differently.
+    // Never ask the test reporter to diff a large mismatching binary buffer.
+    if(name.endsWith('.png'))assertSamePixels(decodeGeneratedPng(actual),atlas.atlas.image,name+' regeneration mismatch');
+    else assert.equal(actual.toString('utf8'),bytes,name+' regeneration mismatch');
+  }
   const tiles=new Map(atlas.manifest.materials.map(m=>[m.id,{region:new THREE.Vector4(0,0,.4,.4),metres:new THREE.Vector2(...m.tileMeters),pixels:new THREE.Vector2(256,256),mean:new THREE.Vector3(.3,.3,.3)}]));
   const buildings=compileWorld(generateWorld(config)).streetGeometry.buildings,texture=new THREE.Texture();
   let status;const view=makeBuildingView(buildings,s=>status=s,async()=>({texture,tiles,padding:16}));
