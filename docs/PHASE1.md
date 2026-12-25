@@ -1,6 +1,6 @@
 # Phase 1 — simulation testbed (0.1.0)
 
-**Status:** implemented; short Colossus LAN tests, repeated two-minute inline/worker comparison and 30-minute worker loopback soak are recorded below. The measured loopback cadence/delivery and final invariants passed. Full memory-trend review, extended LAN/dense tests and remaining acceptance items are pending. Phase 2 is not started.
+**Status:** implemented; short Colossus LAN tests, repeated two-minute inline/worker comparison and 30-minute worker loopback soak are recorded below. The measured loopback cadence/delivery and final invariants passed. Full soak memory/queue trend reviewed and acceptable; extended LAN/dense tests and remaining acceptance items are pending. Phase 2 is not started.
 
 ## Starting and observing
 
@@ -111,7 +111,7 @@ Next: the 30-minute worker soak and three-repeat inline/worker benchmark are com
 
 ## Colossus loopback soak and threading comparison — 2026-12-25
 
-Source: user-provided terminal summaries from the benchmark commands above, tested commit c32ef9a, Node v22.22.1, Colossus Ryzen AI 9 HX PRO 370. 1,000 movers, seed 42, 1 km map, 60 Hz kernel / 30 Hz publication, profile enabled as part of benchmark. These are real-time loopback WebSocket tests with acknowledgements (not actual LAN/WebGL tests). Warm-up 10 seconds each. No inference-load assertion. Detailed per-window memory/queue series were not provided; request the full soak JSON to verify long-term RSS/heap trend before marking that part of acceptance.
+Source: user-provided terminal summaries from the benchmark commands above, tested commit c32ef9a, Node v22.22.1, Colossus Ryzen AI 9 HX PRO 370. 1,000 movers, seed 42, 1 km map, 60 Hz kernel / 30 Hz publication, profile enabled as part of benchmark. These are real-time loopback WebSocket tests with acknowledgements (not actual LAN/WebGL tests). Warm-up 10 seconds each. No inference-load assertion. The full soak.json was subsequently provided and reviewed below.
 
 ### 30-minute worker soak
 
@@ -131,6 +131,36 @@ Source: user-provided terminal summaries from the benchmark commands above, test
 | Final invariant check | valid: true |
 
 Last stats sample (tick 108545, includes warm-up): 97,014 trips, 86 cumulative blocked steps, 0 blocked at sample, longest stop 0.117 s, zero failed plans; all 1,000 moved in sampled tick. Process RSS ~123.2 MiB and owner heap ~8.39 MiB in last stats window. Last received tick 108600. This establishes a stable measured cadence, delivery and valid final state for the 30-minute loopback soak, but last-memory observation alone does not prove absence of a leak.
+
+#### Full soak JSON review (1,784 measurement windows)
+
+Reviewed the user's actual soak.json (not just the terminal summary). Statistics below are MiB (1024² bytes) and calculated from all saved windows. The first boundary window is included here for memory trend, unlike pooled step summary.
+
+| Metric | First | Last | Min | Median | Max |
+|---|---:|---:|---:|---:|---:|
+| Whole process RSS | 103.65 | 123.21 | 103.65 | 113.51 | 123.21 |
+| Owner heap used | 6.35 | 8.39 | 4.39 | 7.93 | 14.28 |
+| Owner heap allocated | 9.77 | 24.02 | 9.27 | 15.02 | 24.52 |
+| Owner external | 3.70 | 3.69 | 3.69 | 3.69 | 3.70 |
+| Owner ArrayBuffers | 2.66 | 2.59 | 2.01 | 2.74 | 3.41 |
+| Hot state + grid | 1.96 | 1.96 | 1.96 | 1.96 | 1.96 |
+
+Five-minute bucket medians (elapsed simulation minutes since first measured tick, all samples within each bucket):
+
+| Minute range | RSS (MiB) | Owner heap used (MiB) |
+|---|---:|---:|
+| 0–5 | 109.14 | 7.32 |
+| 5–10 | 118.67 | 9.11 |
+| 10–15 | 120.36 | 9.07 |
+| 15–20 | 108.84 | 5.85 |
+| 20–25 | 113.51 | 7.51 |
+| 25–30 | 120.77 | 10.12 |
+
+RSS and heap show repeated growth and reclamation (notably near minute 15), consistent with V8 GC and heap resizing, not a confirmed GC trace. RSS ends ~19.55 MiB above its initial value. External memory and buffer allocations remain bounded over the observed period; hot state footprint is exactly 2,050,000 bytes throughout. The benchmark itself intentionally retains per-window statistics/step sample arrays and successive arrival/age/decode timing samples in the same process, so whole-process RSS includes accumulating measurement data, not exclusively steady-state production server memory. Owner heap/buffer stats are more revealing of simulation growth in worker mode. No obvious runaway leak in this 30-minute run; do not claim leak-free indefinite service. No memory change justified by these observations.
+
+Transport across all 1,784 saved windows: outstanding ACK count at sample boundaries 0–1 (mean 0.385); socket buffered bytes always 0; transport skipped, owner skips, late ticks and catch-up ticks all 0. These sampled queue maxima are not proof of instantaneous maxima between reports, but no sampled trend, backlog or sequence gaps. One mover blocked at most at a sampled tick; max continuous blocked duration 0.117 s; all 1000 moving in final sample. Final invariant check passed. No persistent stall seen.
+
+**Decision:** the loopback soak memory/queue review is complete and acceptable for Phase 1. Extended actual LAN/browser/inference-load testing remains separate. Keep current architecture and benchmark baseline.
 
 ### Inline vs worker (three 120-second measured runs each)
 
@@ -166,6 +196,7 @@ Determinism check: all six last received poses are tick 7800. Five verification 
 - [x] Compare inline/worker at 1k; retain worker as default, inline as comparison mode.
 - [ ] Test 30/60/120 rates at comparable fidelity; revisit threading with heavier workloads.
 - [x] 30-minute 1k worker loopback soak: no sequence gaps, ongoing trips, final invariant check passes.
-- [ ] Inspect full soak JSON memory and queue trend (terminal summary provides final RSS only); repeat with real LAN browser and inference idle/busy as appropriate.
+- [x] Inspect full soak JSON memory and queue trend: bounded observed buffers/ACK backlog and no obvious runaway memory leak, with benchmark retention caveat.
+- [ ] Repeat with actual LAN browser and inference idle/busy as appropriate.
 
 Report outcomes and tradeoffs before proceeding to Phase 2.
