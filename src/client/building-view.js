@@ -5,6 +5,9 @@ import {makeAtlasLoader,atlasMaterial} from './street-view.js';
 const loadAtlas=makeAtlasLoader('/buildings/manifest.json','/buildings/building-atlas.png');
 const textured=new Set(['wall-brick','cream-stone','shop-floor','grocer-sign',...FURNITURE_TEXTURES]);
 const REGION=256;
+// A generated 1 km city's block spacing averages about 118 m. Keep
+// storefront lettering detailed for a full block, then fade to tile mean.
+const readableMaterials=new Map([['grocer-sign',Object.freeze([130,170])]]);
 // Static, indexed box/plane batches by material and geographic region.
 // No individual brick, letter, window or per-building mesh object.
 function quad(batch,b,points,normal,uv){
@@ -85,7 +88,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
   }
   if(buildings.length)atlasLoader().then(atlas=>{
-    if(disposed)return;for(const [id,m] of materials)if(textured.has(id))atlasMaterial(m,atlas,id);onStatus('loaded');
+    if(disposed)return;for(const [id,m] of materials)if(textured.has(id))atlasMaterial(m,atlas,id,readableMaterials.get(id));onStatus('loaded');
   }).catch(e=>{if(!disposed)onStatus('Building texture fallback: '+e.message);});
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;}
   function night(enabled){

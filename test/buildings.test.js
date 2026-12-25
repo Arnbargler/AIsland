@@ -157,6 +157,27 @@ test('original atlas regenerates; static mesh batches use shared materials, text
   await new Promise(r=>setImmediate(r));assert.equal(status,'loaded');
   const meshes=view.group.children,materials=new Set(meshes.map(m=>m.material));
   assert.equal([...materials].filter(m=>m.map===texture).length,9);
+  // The one sign material gets readable distance LOD, while all eight
+  // other atlas materials keep the original footprint-driven fade.
+  const atlasMaterials=[...materials].filter(m=>m.map===texture);
+  const signMaterials=atlasMaterials.filter(m=>m.customProgramCacheKey()==='street-atlas-readable-v1');
+  assert.equal(signMaterials.length,1);
+  for(const m of atlasMaterials){
+    const shader={uniforms:{},fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
+    m.onBeforeCompile(shader);
+    const isSign=m===signMaterials[0];
+    assert.equal(isSign,shader.uniforms.tileMeters.value===tiles.get('grocer-sign').metres);
+    if(isSign){
+      assert.deepEqual(shader.uniforms.tileDetailRange.value.toArray(),[130,170]);
+      assert.match(shader.fragmentShader,/min\(tileSafe, 2\.0\)/);
+      assert.match(shader.fragmentShader,/smoothstep\(tileDetailRange\.x,tileDetailRange\.y,length\(vViewPosition\)\)/);
+    }else{
+      assert.equal(m.customProgramCacheKey(),'street-atlas-v1');
+      assert.equal(shader.uniforms.tileDetailRange,undefined);
+      assert.match(shader.fragmentShader,/smoothstep\(tileSafe\*0\.5,tileSafe\*1\.5,footprint\)/);
+    }
+    assert.equal((shader.fragmentShader.match(/textureGrad\(map,/g)||[]).length,1);
+  }
   assert.equal(view.furnitureInstances.size,buildings.length*7);assert.ok(meshes.some(m=>m.isInstancedMesh));
   const matrix=new THREE.Matrix4();
   for(const b of buildings)for(const f of b.furniture)for(const {mesh,index} of view.furnitureInstances.get(f.id)){

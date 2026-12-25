@@ -51,3 +51,8 @@ The test now shares the generated PNG decoder with the street tests and compares
 ## Next gate
 
 Review the actual prototype visually and physically on Colossus. Address any genuine route/portal or appearance issue before adding dynamic doors, occupancy/queues, full interior nav, varied storefront recipes, furniture, slots, work schedules, stairs, parking or resident capacity. Keep the kit reusable; don't write special movement code for each shop.
+
+
+## Readable sign LOD — 2026-12-25
+
+User requested the GROCER lettering retain full texture contrast for about one city block, with the existing food texture fade unchanged. For the seed 42 1 km city, intersection-centre distances range 107.79–128.39 m (mean 117.82 m). The reusable atlas material helper now accepts an optional distance detail range. Only the grocer sign opts in: clamp its sampled mip footprint to two texels (or the existing tile-safe limit, whichever is lower); preserve full texture contrast through 130 m camera distance, smoothly blend to tile mean by 170 m. Other materials preserve the original derivative-driven minification. One shared texture, one sample per fragment and unchanged sign quad/batch counts; separate sign shader program. No server state, collision, geometry, atlas or network changes. High-frequency texture retained at distance can alias/shimmer; actual lettering readability depends on projected pixel size, lighting and viewing angle. The 4.7 × 0.6 m physical sign remains unchanged (at one block it may project to only a few pixels high). Verify visually on Thinker; if needed revisit sign proportions or typography instead of adding per-letter geometry or artificial floating labels.

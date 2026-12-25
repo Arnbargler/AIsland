@@ -29,12 +29,17 @@ export function makeAtlasLoader(manifestUrl,atlasUrl){
   };
 }
 const loadAtlas=makeAtlasLoader('/street/manifest.json','/street/street-atlas.png');
-export function atlasMaterial(material,atlas,id){
+// Optional readable-sign policy preserves fine lettering by limiting its
+// mip footprint and postponing the mean-colour blend to a camera distance.
+// Ordinary surfaces retain the original derivative-driven policy.
+export function atlasMaterial(material,atlas,id,detailRange=null){
   const t=atlas.tiles.get(id);if(!t)throw Error('Missing material '+id);
   material.color.set(0xffffff);material.map=atlas.texture;
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{tileRegion:{value:t.region},tileMeters:{value:t.metres},tilePixels:{value:t.pixels},tileMean:{value:t.mean},tileSafe:{value:atlas.padding/2}});
-    shader.fragmentShader='uniform vec4 tileRegion; uniform vec2 tileMeters; uniform vec2 tilePixels; uniform vec3 tileMean; uniform float tileSafe;\n'+shader.fragmentShader;
+    if(detailRange)shader.uniforms.tileDetailRange={value:new THREE.Vector2(...detailRange)};
+    shader.fragmentShader='uniform vec4 tileRegion; uniform vec2 tileMeters; uniform vec2 tilePixels; uniform vec3 tileMean; uniform float tileSafe;\n'+
+      (detailRange?'uniform vec2 tileDetailRange;\n':'')+shader.fragmentShader;
     // Derivatives MUST come from the unwrapped metre UV, never fract().
     // Wrapped gutters protect the filtered sample; blend to per-tile mean
     // before a deep global atlas mip could sample neighbouring materials.
@@ -42,13 +47,13 @@ export function atlasMaterial(material,atlas,id){
       vec2 tileUV = vMapUv / tileMeters;
       vec2 gx = dFdx(tileUV), gy = dFdy(tileUV);
       float footprint = max(length(gx * tilePixels), length(gy * tilePixels));
-      float clampGrad = min(1.0, tileSafe / max(footprint, 0.001));
+      float clampGrad = min(1.0, ${detailRange?'min(tileSafe, 2.0)':'tileSafe'} / max(footprint, 0.001));
       vec2 sampleUV = tileRegion.xy + fract(tileUV) * tileRegion.zw;
       vec3 texel = textureGrad(map, sampleUV, gx*tileRegion.zw*clampGrad, gy*tileRegion.zw*clampGrad).rgb;
-      diffuseColor.rgb *= mix(texel,tileMean,smoothstep(tileSafe*0.5,tileSafe*1.5,footprint));
+      diffuseColor.rgb *= mix(texel,tileMean,${detailRange?'smoothstep(tileDetailRange.x,tileDetailRange.y,length(vViewPosition))':'smoothstep(tileSafe*0.5,tileSafe*1.5,footprint)'});
     `);
   };
-  material.customProgramCacheKey=()=> 'street-atlas-v1';material.needsUpdate=true;
+  material.customProgramCacheKey=()=> detailRange?'street-atlas-readable-v1':'street-atlas-v1';material.needsUpdate=true;
 }
 function quads(rects,y,material,layer=0,triangles=[]){
   if(layer){material.polygonOffset=true;material.polygonOffsetFactor=-layer;material.polygonOffsetUnits=-layer;}

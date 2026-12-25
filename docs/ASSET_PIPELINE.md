@@ -47,3 +47,6 @@ Test one shop and a small mixed row across orientations, route from sidewalk to 
 ## First furnished recipe
 
 [Phase 3B](PHASE3_FURNISHING.md) implements separate versioned produce display, checkout and cold-case models with authored transforms, stable IDs, geometric footprints, usage slots, and movable metadata. Renderer builds separate shared instance batches with persistent ID-to-transform indexing. Movable objects must eventually use authoritative LiveState and revise affected nav/slots safely; this slice only supports compile-time pose edits. Photorealistic produce tiles (user-approved) and refrigerated dairy package textures share the existing building atlas. The original generated normalized sources are checked in and regenerated offline with 16-pixel edge blending; no new runtime maps, materials, or draw calls.
+
+
+**Sign detail policy:** important signage may opt into a separate distance-based texture LOD range while sharing the atlas. First storefront keeps contrast through 130 m and fades to tile mean by 170 m; ordinary building/street/food textures retain their original footprint-based LOD. Preserve geometry and simulation independence. This is a readability target, not a guarantee at every projected size or angle.
