@@ -3,13 +3,14 @@ import {OrbitControls} from '/vendor/OrbitControls.js';
 import {decodeSnapshot,HEADER,STRIDE} from '/protocol.js';
 import {makeStreetView} from '/street-view.js';
 import {createRenderLoop} from '/render-loop.js';
+import {makeVehicleView} from '/vehicle-view.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
 let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
 let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
-let streetView=null;
+let streetView=null,vehicleView=null;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x324750);
 const skyLight=new THREE.HemisphereLight(0xe4f3f9,0x748177,2.0);scene.add(skyLight);
 const sun=new THREE.DirectionalLight(0xfff2dc,2.1);sun.position.set(100,200,100);scene.add(sun,obstacles);
@@ -60,10 +61,11 @@ function setWorld(m){
   const first=!world||world.schemaVersion!==m.definition.schemaVersion||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
   world=m.definition;config=m.config;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
   resetWindow();history.length=0;
-  if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
+  if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
   if(world.schemaVersion===2){
     streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;});scene.add(streetView.group);
+    if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView();scene.add(vehicleView.group);}
     if(first){$('grid').checked=false;$('markerScale').value='1';markerScale=1;}
     $('textureStatus').textContent='Loading street atlas…';
   }else {
@@ -78,6 +80,7 @@ function setWorld(m){
   }
   if(first){if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
+  $('cars').value=config.cars??0;$('buses').value=config.buses??0;fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
@@ -101,6 +104,8 @@ function handleSnapshot(buffer){
   const gapMs=lastArrival?start-lastArrival:0;
   const smooth=haveFrame&&gap===0&&f.tick-lastTick<=Math.ceil(f.hz/f.publishHz)+1&&gapMs<nominal*3;
   // Self-contained keyframes: ordering may change. Only interpolate matching IDs in matching slots.
+  if(f.vehicleCount&&!vehicleView)throw Error('Unexpected vehicle snapshot');
+  vehicleView?.capture(f,smooth);
   if(f.count!==count)mesh.count=f.count;
   for(let i=0,o=HEADER;i<f.count;i++,o+=STRIDE){
     const id=f.view.getUint32(o,true),x=f.view.getFloat32(o+4,true),z=f.view.getFloat32(o+8,true),angle=f.view.getFloat32(o+12,true),j=i*3;
@@ -131,7 +136,7 @@ function connect(){
       if(e.data instanceof ArrayBuffer){handleSnapshot(e.data);return;}
       const m=JSON.parse(e.data);
       switch(m.type){
-        case 'hello':meta=m.meta;$('profile').checked=!!meta.profile;break;
+        case 'hello':meta=m.meta;$('profile').checked=!!meta.profile;$('tokenRow').hidden=!meta.hostTokenRequired;break;
         case 'world':setWorld(m);break;
         case 'stats':serverStats=m.stats;transport=m.transport;break;
         case 'pong':{
@@ -150,11 +155,16 @@ function connect(){
 }
 function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ping',clientTime:Date.now()}));}
 setInterval(()=>{bestRtt=Infinity;ping();},5000);
-function settings(){return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout:$('layout').value};}
+function fleetSettings(defaults=false){
+  const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=!streets;
+  if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
+}
+$('layout').onchange=()=>fleetSettings(true);
+function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value)}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
-  if(!$('token').value){$('controlResult').textContent='Enter the host token printed by the server.';return false;}
-  socket.send(JSON.stringify({type,token:$('token').value,...extra}));return true;
+  if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
+  socket.send(JSON.stringify({type,...(meta?.hostTokenRequired?{token:$('token').value}:{}),...extra}));return true;
 }
 $('resetForm').onsubmit=e=>{e.preventDefault();if(control('reset',{config:settings()})){$('reset').disabled=true;$('controlResult').textContent='Compiling and spawning…';}};
 $('verify').onclick=()=>{if(control('verify')){$('verify').disabled=true;$('controlResult').textContent='Checking…';}};
@@ -193,7 +203,7 @@ function render(now){
       // Capsule is yaw-symmetric; no need to ship arm/heading animation yet.
       matrix.makeScale(markerScale,markerScale,markerScale);matrix.setPosition(x,.85*markerScale,z);mesh.setMatrixAt(i,matrix);
     }
-    mesh.instanceMatrix.needsUpdate=true;dirty=a<1;
+    mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=a<1;
   }
   renderer.render(scene,camera);
 }
@@ -203,11 +213,11 @@ function rows(id,values){
 }
 function updateUI(){
   const s=serverStats||{},t=transport||{},now=performance.now(),duration=(now-windowStart)/1000;
-  local={windowSeconds:duration,fps:frames/duration,renderMode:$('uncapped').checked?'uncapped-submission':'display-sync',night:$('night').checked,camera:{position:camera.position.toArray(),target:controls.target.toArray()},receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
+  local={windowSeconds:duration,fps:frames/duration,visibility:document.visibilityState,vehicles:vehicleView?.count??0,renderMode:$('uncapped').checked?'uncapped-submission':'display-sync',night:$('night').checked,camera:{position:camera.position.toArray(),target:controls.target.toArray()},receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
     frame:summary(frameTimes),arrival:summary(arrivalTimes),age:summary(ageTimes),decode:summary(decodeTimes),
     drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
-    instanceUploadBytes:count*64,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
-  $('population').textContent=haveFrame?count.toLocaleString():'—';$('tickrate').textContent=fmt(s.tickRate);$('received').textContent=fmt(local.receivedHz);$('fps').textContent=fmt(local.fps,0);
+    instanceUploadBytes:(count+(vehicleView?.count??0)*7)*64,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
+  $('population').textContent=haveFrame?count.toLocaleString():'—';$('vehicleCount').textContent=vehicleView?.count??0;$('tickrate').textContent=fmt(s.tickRate);$('received').textContent=fmt(local.receivedHz);$('fps').textContent=fmt(local.fps,0);
   $('stale').textContent=haveFrame&&now-lastArrival>250?'Stale snapshot · '+fmt(now-lastArrival,0)+' ms':'';
   const timing=v=>v?fmt(v.mean,2)+' / '+fmt(v.p95,2)+' / '+fmt(v.p99,2)+' ms':'—';
   if(!$('statsPanel').hidden){
@@ -220,6 +230,13 @@ function updateUI(){
       ['Arrivals / failed plans',(s.arrivals??'—')+' / '+(s.failedPlans??'—')],['Blocked steps / max wait',(s.blockedSteps??'—')+' / '+fmt(s.maxStoppedSeconds)+' s'],
       ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
       ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
+    $('trafficPanel').hidden=!s.traffic;
+    if(s.traffic){const v=s.traffic;rows('trafficStats',[
+      ['Cars / buses',v.cars+' / '+v.buses],['Moving / waiting',v.moving+' / '+v.waiting],
+      ['Committed turns / completed',v.committed+' / '+v.turnsCompleted],['Turn grants / compatible',v.grants+' / '+v.compatibleGrants],
+      ['Pedestrians waiting',v.pedestriansWaiting],['Vehicle-yield / pedestrian-yield steps',v.vehicleYields+' / '+v.pedestrianYields],
+      ['Exit / conflict wait steps',v.exitWaits+' / '+v.conflictWaits],['Collision clearance vetoes',v.collisionStops],
+      ['Longest vehicle / pedestrian wait',fmt(v.maxVehicleWaitSeconds,1)+' / '+fmt(v.maxPedestrianWaitSeconds,1)+' s']]);}
     rows('networkStats',[
       ['Encode mean / p95 / p99',timing(s.encode)],['Owner handoff p95',fmt(s.handoff?.p95,2)+' ms'],
       ['Published / target Hz',fmt(s.publicationHz)+' / '+(config?.publishHz??'—')],['Owner busy skips',s.publishSkip??'—'],['Sent / ACK Hz',fmt(t.sentHz)+' / '+fmt(t.ackHz)],

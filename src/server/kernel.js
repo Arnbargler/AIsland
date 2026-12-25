@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
 import {StreetWalking} from './street-walking.js';
+import {Traffic,MAX_VEHICLES,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
 const ANGLES=[Math.PI/4,Math.PI/2,3*Math.PI/4];
 const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
@@ -12,7 +13,9 @@ export function validateConfig(c) {
   if(!c||!num(c.count,1,MAX_POPULATION)||![30,60,120].includes(c.hz)||
      ![15,30,60].includes(c.publishHz)||c.publishHz>c.hz||
      !num(c.seed,0,0xffffffff)||!num(c.size,40,2000)|| (c.layout!==undefined&&!["primitive","streets"].includes(c.layout)) || (c.layout==="streets"&&c.size<120)) throw new Error('Invalid simulation configuration');
-  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(c.layout==="streets"?{layout:c.layout}:{})};
+  const streets=c.layout==="streets",cars=c.cars??(streets?DEFAULT_CARS:0),buses=c.buses??(streets?DEFAULT_BUSES:0);
+  if(!num(cars,0,MAX_VEHICLES)||!num(buses,0,MAX_VEHICLES)||cars+buses>MAX_VEHICLES||(!streets&&(cars||buses)))throw new Error('Invalid vehicle count (0–64 total, streets only)');
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {
@@ -31,6 +34,7 @@ export class Kernel {
     this.arrivals=0;this.failedPlans=0;this.blockedSteps=0;this.blockedNow=0;this.maxStopped=0;this.moved=0;
     this.spawnState=(this.config.seed^0xa9d38e51)>>>0;
     for(let i=0;i<config.count;i++) this.spawn();
+    this.traffic=this.street&&(this.config.cars+this.config.buses)>0?new Traffic(this,this.config.cars,this.config.buses):null;
   }
   randomFor(i){
     let t=this.random[i]=(this.random[i]+0x6d2b79f5)>>>0;
@@ -116,11 +120,11 @@ export class Kernel {
   }
   tryMove(i,angle,step){
     const x=this.x[i],z=this.z[i],nx=x+Math.cos(angle)*step,nz=z+Math.sin(angle)*step;
-    if((this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER))return false;
+    if((this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||(this.traffic&&!this.traffic.canWalk(i,x,z,nx,nz))||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER))return false;
     this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);return true;
   }
   step(){
-    this.tick++;this.blockedNow=0;this.moved=0;this.grid.candidates=0;
+    this.tick++;this.traffic?.beginTick();this.blockedNow=0;this.moved=0;this.grid.candidates=0;
     const dt=1/this.config.hz,n=this.count, start=n?this.tick%n:0;
     // Rotating deterministic serial arbitration: every accepted swept move sees all other current poses.
     for(let k=0;k<n;k++){
@@ -150,25 +154,29 @@ export class Kernel {
       const angle=Math.atan2(dz,dx), length=Math.min(this.speed[i]*dt,distance);
       let ok=false;
       if(this.detourUntil[i]>this.tick)ok=this.tryMove(i,this.detourHeading[i],length);
-      if(!ok)ok=this.tryMove(i,angle,length);
-      if(!ok){
+      if(!ok&&!this.traffic?.walkDenied(i))ok=this.tryMove(i,angle,length);
+      if(!ok&&!this.traffic?.walkDenied(i)){
         const side=this.street?1:(this.id[i]%2?1:-1);
         for(const a of ANGLES){
           let turn=angle+a*side;
-          if(!(ok=this.tryMove(i,turn,length))){turn=angle-a*side;ok=this.tryMove(i,turn,length);}
+          if(!(ok=this.tryMove(i,turn,length))){if(this.traffic?.walkDenied(i))break;turn=angle-a*side;ok=this.tryMove(i,turn,length);}
+          if(!ok&&this.traffic?.walkDenied(i))break;
           if(ok){this.detourHeading[i]=turn;this.detourUntil[i]=this.tick+Math.ceil(this.config.hz*.25);break;}
         }
       }
+      if(!ok&&this.traffic?.walkDenied(i))this.detourUntil[i]=0;
       if(ok){this.moved++;this.blocked[i]=0;}
       else {this.blockedSteps++;this.blockedNow++;this.blocked[i]++;this.maxStopped=Math.max(this.maxStopped,this.blocked[i]);}
     }
+    this.traffic?.step(dt);
   }
   stats(){
     return {tick:this.tick,count:this.count,moved:this.moved,arrivals:this.arrivals,failedPlans:this.failedPlans,
       blockedNow:this.blockedNow,blockedSteps:this.blockedSteps,maxStoppedSeconds:this.maxStopped/this.config.hz,
       ...(this.street?{routeLinks:this.street.net.links.length,routeNodes:this.street.net.points.length}:{}),
+      ...(this.traffic?{traffic:this.traffic.stats()}:{}),
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
-      this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength};
+      this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+(this.traffic?.hotBytes()??0)};
   }
   verify(){
     if(this.slots.size!==this.count)return false;
@@ -188,13 +196,14 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return true;
+    return !this.traffic||this.traffic.verify();
   }
   digest(){
     const hash=createHash('sha256');
     hash.update(JSON.stringify([this.config,this.world.definition,this.tick,this.nextId,this.spawnState,this.arrivals,this.failedPlans]));
     for(const a of Object.values(this.fields))hash.update(Buffer.from(a.buffer,0,this.count*a.BYTES_PER_ELEMENT));
     if(this.street)hash.update(JSON.stringify(this.street.routes.slice(0,this.count)));
+    if(this.traffic)hash.update(JSON.stringify(this.traffic.digest()));
     return hash.digest('hex');
   }
 }

@@ -40,4 +40,4 @@ Schema v1 remains the Phase 1 fixture. Schema v2 adds a single flat orthogonal r
 
 ## Phase 2B implemented subset
 
-Street profile `main-street-v2` now derives junction apron and taper surfaces, validated directed vehicle connectors, conservative turn conflict tables, clear pedestrian corridor graph and connected standard lot approaches from the same authored nodes/edges/lots. No extra editable copies or per-tick mesh data. See [Phase 2B](PHASE2_MOBILITY.md); actual mixed-traffic control, asset placements and editor UI remain deferred.
+Street profile `main-street-v2` now derives junction apron and taper surfaces, validated directed vehicle connectors, conservative turn conflict tables, clear pedestrian corridor graph and connected standard lot approaches from the same authored nodes/edges/lots. No extra editable copies or per-tick mesh data. See [Phase 2B](PHASE2_MOBILITY.md); [Phase 2C](PHASE2_TRAFFIC.md) uses these compiled connectors and crossing areas directly for a live mixed test fleet. Asset placements and editor UI remain deferred.

@@ -57,7 +57,7 @@ test('worker serves the street atlas and revision reset retains layout; primitiv
     const url='http://127.0.0.1:'+s.address.port;
     const health=async()=>await (await fetch(url+'/health')).json();
     assert.equal((await health()).world.schemaVersion,2);
-    for(const [file,type] of [['/street/manifest.json','application/json'],['/street/street-atlas.png','image/png'],['/shared/streets.js','text/javascript'],['/shared/mobility.js','text/javascript'],['/render-loop.js','text/javascript'],['/street-view.js','text/javascript']]){
+    for(const [file,type] of [['/street/manifest.json','application/json'],['/street/street-atlas.png','image/png'],['/shared/streets.js','text/javascript'],['/shared/mobility.js','text/javascript'],['/render-loop.js','text/javascript'],['/vehicle-view.js','text/javascript'],['/shared/protocol.js','text/javascript'],['/street-view.js','text/javascript']]){
       const r=await fetch(url+file);assert.ok(r.ok);assert.ok(r.headers.get('content-type').startsWith(type));assert.ok((await r.arrayBuffer()).byteLength>0);
     }
     assert.equal((await s.command('reset',{config:{...DEFAULT_CONFIG,count:40,layout:'streets',seed:43}})).ok,true);

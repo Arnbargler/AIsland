@@ -125,16 +125,25 @@ export function vehicleTemplate(mask,P){
   if(cache.has(key))return cache.get(key);
   const paths=[],cells=[];
   for(let a=0;a<4;a++)if(mask&(1<<a))for(let b=0;b<4;b++)if(a!==b&&(mask&(1<<b))){
-    const path=turnPath(a,b,P),occupancy=new Set();
+    const path=turnPath(a,b,P),occupancy=new Set(),crossArms=new Set([a,b]);
     for(const [name,v] of Object.entries(VEHICLE_PROFILES)){
       if(path.radius!==null&&path.radius<v.minRadius)throw Error('Turn radius too tight for '+name);
       for(const p of path.poses){
         const body=vehicleBody(p,v,PAD);
         if(!bodyOnRoad(body,mask,P))throw Error('Vehicle '+name+' cannot clear junction '+mask+' '+a+'→'+b);
-        if(name==='bus')envelopeCells(body,occupancy);
+        if(name==='bus'){
+          envelopeCells(body,occupancy);
+          const R=P.lane+P.curb+P.verge+P.walk,B=P.lane+P.apron,margin=WALK_RADIUS;
+          for(let d=0;d<4;d++)if((mask&(1<<d))&&!crossArms.has(d)){
+            const [x,z]=DIRECTIONS[d];
+            let hit=clip(body,x,z,R-P.crossing-margin);hit=clip(hit,-x,-z,-R-margin);
+            hit=clip(hit,-z,x,-B-margin);hit=clip(hit,z,-x,-B-margin);
+            if(hit.length)crossArms.add(d);
+          }
+        }
       }
     }
-    cells.push(occupancy);paths.push({from:a,to:b,kind:path.kind,radius:path.radius,poses:path.poses,conflicts:[]});
+    cells.push(occupancy);paths.push({from:a,to:b,kind:path.kind,radius:path.radius,poses:path.poses,crossArms:[...crossArms].sort((a,b)=>a-b),conflicts:[]});
   }
   for(let i=0;i<paths.length;i++)for(let j=i;j<paths.length;j++){
     let conflict=i===j;

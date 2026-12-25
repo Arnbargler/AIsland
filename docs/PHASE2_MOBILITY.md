@@ -1,6 +1,6 @@
 # Phase 2B — connected street mobility and modular lots
 
-The user approved the 2A visual results and requested the benchmark summary, physical road/sidewalk work and a frame limiter toggle. See [the measured 2A baseline](PHASE2_STREETS.md#colossus-lan-daynight-results--2026-12-25). This builds the geometry and first live pedestrian slice, not a production vehicle controller.
+The user approved the 2A visual results and requested the benchmark summary, physical road/sidewalk work and a frame limiter toggle. See [the measured 2A baseline](PHASE2_STREETS.md#colossus-lan-daynight-results--2026-12-25). This records the geometry and first live pedestrian slice at commit 88b31b7, before the [Phase 2C live test fleet](PHASE2_TRAFFIC.md).
 
 ## Run
 
@@ -8,17 +8,17 @@ The user approved the 2A visual results and requested the benchmark summary, phy
 cd ~/AIsland
 git pull
 npm test
-HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets
+HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --cars=0 --buses=0
 ```
 
-Refresh the browser. Street-mode movers now spawn on and walk along legal sidewalks and crosswalks rather than across grass and roads. G has optional green pedestrian-route and amber vehicle-turn-path overlays; these are debug geometry only, off by default. Lot entrances have short concrete paths. G → Check clearance invariants (host token) checks physical clearance, identity and route state. B reports pedestrian nodes/links and rendering mode. Plain start remains the original unrestricted Phase 1 fixture, with identical physics and config/digest format (verified identical default 1,800-tick state digest before/after the change).
+Refresh the browser. Street-mode movers now spawn on and walk along legal sidewalks and crosswalks rather than across grass and roads. G has optional green pedestrian-route and amber vehicle-turn-path overlays; these are debug geometry only, off by default. Lot entrances have short concrete paths. G → Check clearance invariants (token-free by default since Phase 2C) checks physical clearance, identity and route state. B reports pedestrian nodes/links and rendering mode. Plain start remains the original unrestricted Phase 1 fixture, with identical physics and config/digest format (verified identical default 1,800-tick state digest before/after the change).
 
 ## Road/vehicle geometry
 
 - Still 7 m straight carriageway, two right-hand 3.5 m lanes; 0.22 m curb, 0.8 m furnishing verge and 2.2 m clear walking strip on each side (13.44 m overall). Actual rectangular vehicle sweep testing demonstrated that unmodified square corners cannot accommodate the compact bus safely. A 0.8 m local **junction-only apron** uses the furniture verge, keeps the full clear sidewalk, and flares back to the 7 m road over a 1.5 m taper. Asphalt, curb geometry, crosswalk widths, lane entry/exit and stop-line positions derive from the same profile. No geometry elevation or tunnels.
 - Authored schema remains v2, street profile ID advances to `main-street-v2`; previous draft profile IDs are rejected explicitly rather than silently reinterpreted. Generated road IDs/coordinates remain stable for the same seed; default lot dimensions and IDs/counts can change. No existing editor saves or migration machinery. Very small 120 m street layouts may contain no lots if the standard frontage cannot fit.
 - Provisional rear-axle test vehicle profiles (metres): car width 1.85, wheelbase 2.55, front from axle 3.35, rear 0.9, minimum rear-axle turn radius 3.1; compact shuttle bus width 2.3, wheelbase 3.1, front 4.1, rear 1.0, minimum radius 3.6. These are feasibility envelopes, not final assets or a promise that full-size buses fit. Straight connectors and analytic quarter-circle rear-axle paths (right radius 3.6 m, left 5.08 m) are tested using padded oriented body polygons; path samples are at most 0.08 m apart and 0.12 m padding bounds between-sample translation and rotation. The validator conservatively treats the transition to the narrower road as immediate at the junction boundary (the rendered taper adds space).
-- All 11 supported orthogonal combinations of two, three or four arms validate both vehicles on every legal non-U-turn connector. Directed connectors refer to real incoming/outgoing lane IDs. Vehicle front-stop points derived from actual front overhang plus a 0.2 m buffer. Conservative 0.25 m occupancy-cell conflict tables are compiled once per arm topology, using padded bus rectangles; AABBs can report false positives but do not grant unsafe movements. Oncoming straights and opposing right turns are compatible; crossing straights conflict. Mixed car/bus moving-body regressions cover compatible pairs. No autonomous cars/buses, dynamic reservations, vehicle/pedestrian yielding or traffic signals yet; do not mistake a debug turn line for an actual vehicle. Dead ends, U-turns, curves and other road profiles are deferred.
+- All 11 supported orthogonal combinations of two, three or four arms validate both vehicles on every legal non-U-turn connector. Directed connectors refer to real incoming/outgoing lane IDs. Vehicle front-stop points derived from actual front overhang plus a 0.2 m buffer. Conservative 0.25 m occupancy-cell conflict tables are compiled once per arm topology, using padded bus rectangles; AABBs can report false positives but do not grant unsafe movements. Oncoming straights and opposing right turns are compatible; crossing straights conflict. Mixed car/bus moving-body regressions cover compatible pairs. At 2B there were no autonomous cars/buses, dynamic reservations or vehicle/pedestrian yielding; these arrive in Phase 2C. Traffic signals remain deferred. Dead ends, U-turns, curves and other road profiles are deferred.
 
 ## Pedestrian graph and live movement
 
@@ -45,4 +45,25 @@ Five minutes of simulated time in a raw local replay of production kernel, 1,000
 
 Default local renderer still uses requestAnimationFrame/display sync. G → **Uncap rendering (benchmark)** switches to exactly one continuously scheduled MessageChannel task at a time, yielding between submissions; no application refresh cap, no change to physics/publication cadence. The top bar reads Render/s instead of FPS in this mode. Hidden tabs fall back to display-synchronised scheduling. Browser scheduling, compositor refresh, GPU queue/driver limits still apply, and submissions are not guaranteed completed GPU frames or higher displayed FPS. Uncapped mode may use substantially more CPU/GPU; turn it off for ordinary observation. B and export record rendering mode, camera position/target and night flag per window.
 
-The local Chromium executable remains unavailable, so **2B live WebGL appearance, debug overlay and actual uncapped client performance await user browser verification**. Recommended next check: normal display-sync mode, observe crossings and lot approaches for a minute and run G clearance check; optionally turn on the two route overlays, then try uncapped mode briefly and export B JSON in both modes. No hour-long soak. Before live traffic, test reservation/commitment, mixed vehicle-pedestrian crossing occupancy and vehicle collision/exit capacity; actual building models must honour the compiled frontage and entrance ports.
+## Colossus LAN results — 2026-12-25
+
+Source: user's B-panel export from commit `88b31b7`, Node v22.22.1; street layout, seed 42, 1 km, 1,000 pedestrians, worker, physics/publication 60/30 Hz; daytime, both route overlays enabled, uncapped rendering, AA on, pixel ratio 1, consistent reported camera. No live cars or buses in this measurement. The user confirmed they switched browser tabs, explaining eight render-empty windows. No raw export or credentials committed.
+
+| Observed metric | Result |
+|---|---:|
+| Client windows (nonempty / total) | 49 / 57 |
+| Nonempty-window mean / median / peak render submissions/s | 4,773 / 5,066 / 6,821 |
+| Mean submissions/s including empty windows | 4,103 |
+| Server windows | 56 |
+| Mean physics cadence / received cadence | 60.020 / 30.013 Hz |
+| Mean step / highest recorded window mean | 2.110 / 2.782 ms |
+| Mean step duty at 60 Hz | 12.67% |
+| Recorded late ticks / sequence gaps / owner or client skips | 0 / 0 / 0 |
+| Draw calls / triangles / GPU textures | 15 / 402,056 / 1 |
+| Final tick / arrivals / failed plans | 3,389 / 2,396 / 0 |
+| Blocked entity-steps / longest continuous stop | 87 / 0.083 s |
+| Final moving / blocked | 1,000 / 0 |
+
+G clearance/identity check passed, digest prefix `df024bdfe629`. These rendering counts are submissions, not confirmed GPU-completed or displayed frames; the export stores at most the first 1,200 timing samples per window, so uncapped frame timing percentiles are not exhaustive. Tab switches preclude treating the full capture as uninterrupted foreground rendering. The prior 2A mean physics step was ~0.584 ms, but the exports are not a controlled A/B and 2B includes live street routes. The observed step timing remains comfortably within 16.67 ms at the 60 Hz target. No new long soak needed for this slice.
+
+User approved moving to test vehicles. Live mixed-traffic validation, traffic fairness and final doorway/driveway integration are still open. See [Phase 2C](PHASE2_TRAFFIC.md).

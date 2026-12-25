@@ -2,7 +2,7 @@ import http from 'node:http';
 import {createReadStream,statSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve,dirname} from 'node:path';
-import {randomBytes,timingSafeEqual} from 'node:crypto';
+import {timingSafeEqual} from 'node:crypto';
 import {availableParallelism,cpus,hostname,totalmem} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {Worker} from 'node:worker_threads';
@@ -17,9 +17,9 @@ const hostDefault='127.0.0.1';
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
-  ['/shared/streets.js','src/shared/streets.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/street-view.js','src/client/street-view.js'],
+  ['/shared/streets.js','src/shared/streets.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/street-view.js','src/client/street-view.js'],
   ['/street/manifest.json','assets/textures/street/manifest.json'],['/street/street-atlas.png','assets/textures/street/street-atlas.png'],
-  ['/protocol.js','src/shared/protocol.js'],['/vendor/three.module.js','node_modules/three/build/three.module.js'],
+  ['/protocol.js','src/shared/protocol.js'],['/shared/protocol.js','src/shared/protocol.js'],['/vendor/three.module.js','node_modules/three/build/three.module.js'],
   ['/vendor/three.core.js','node_modules/three/build/three.core.js'],
   ['/vendor/OrbitControls.js','node_modules/three/examples/jsm/controls/OrbitControls.js']
 ]);
@@ -33,14 +33,14 @@ function sameToken(a,b){
   return x.length===y.length&&timingSafeEqual(x,y);
 }
 export async function createService({config=DEFAULT_CONFIG,mode='worker',host=hostDefault,port=8091,
-  token=randomBytes(18).toString('hex'),profile=false,log=console.log}={}){
+  token=null,profile=false,log=console.log}={}){
   config=validateConfig(config);
   if(!['inline','worker'].includes(mode))throw new Error('Mode must be worker or inline');
-  if(typeof token!=='string'||!token.length||token.length>256)throw new Error('Invalid host token');
+  if(token!==null&&(typeof token!=='string'||!token.length||token.length>256))throw new Error('Invalid host token');
   let world=null,last=null,stats=null,owner,closed=false,ownerError=null,requestId=0,pendingReset=null;
   let netWindow=performance.now(),hostELU=performance.eventLoopUtilization();
   const monitor=monitorEventLoopDelay({resolution:20});monitor.enable();
-  const meta={mode,profile,commit:gitInfo(),node:process.version,platform:process.platform,arch:process.arch,
+  const meta={mode,profile,hostTokenRequired:token!==null,commit:gitInfo(),node:process.version,platform:process.platform,arch:process.arch,
     cpu:cpus()[0]?.model,logicalCores:availableParallelism(),totalMemory:totalmem(),server:hostname()};
   const clients=new Map(),pending=new Map();
   const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false,clientTracking:false});
@@ -171,7 +171,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       }else if(m.type==='ping'&&Number.isFinite(m.clientTime)){
         json(ws,{type:'pong',clientTime:m.clientTime,serverTime:Date.now()});
       }else if(m.type==='reset'||m.type==='verify'||m.type==='profile'){
-        if(!sameToken(m.token,token)){json(ws,{type:'control',ok:false,error:'Host token required'},true);return;}
+        if(token!==null&&!sameToken(m.token,token)){json(ws,{type:'control',ok:false,error:'Host token required'},true);return;}
         try{
           if(m.type==='profile'){
             meta.profile=!!m.enabled;owner.command({type:'profile',enabled:meta.profile});
@@ -203,12 +203,12 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
   const config=validateConfig({count:Number(value('count',1000)),hz:Number(value('hz',60)),
-    publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive')});
+    publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive'),...(value('cars',undefined)!==undefined?{cars:Number(value('cars',undefined))}:{}),...(value('buses',undefined)!==undefined?{buses:Number(value('buses',undefined))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');
   return {config,host:value('host',hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};
@@ -217,7 +217,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   try{
     const service=await createService(parseOptions());
     console.log('AIsland listening at http://'+service.address.address+':'+service.address.port+' ('+service.meta.mode+')');
-    console.log('Host settings token (trusted LAN only): '+service.token);
+    console.log(service.token?'Host controls require AISLAND_HOST_TOKEN.':'Host controls open to connected LAN clients (trusted LAN only).');
     for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{await service.close();});
   }catch(e){console.error(e.message);process.exitCode=1;}
 }

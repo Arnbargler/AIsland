@@ -4,7 +4,7 @@ import {generateWorld,compileWorld} from '../src/shared/world.js';
 import {STREET_PROFILE as P,LOT_PROFILES} from '../src/shared/streets.js';
 import {VEHICLE_PROFILES,vehicleBody,vehicleTemplate,inRect,turnPath,WALK_RADIUS} from '../src/shared/mobility.js';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
-const config={...DEFAULT_CONFIG,layout:'streets'};
+const config={...DEFAULT_CONFIG,layout:'streets',cars:0,buses:0};
 const kSize=(size,count)=>new Kernel({...config,size,count});
 function setFixture(k,i,link,x,z){
   k.x[i]=k.prevX[i]=x;k.z[i]=k.prevZ[i]=z;k.walkLink[i]=link;k.grid.move(i,x,z);

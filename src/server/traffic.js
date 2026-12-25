@@ -1,0 +1,257 @@
+import {VEHICLE_PROFILES,WALK_RADIUS,vehicleBody,inRect} from '../shared/mobility.js';
+import {MAX_SNAPSHOT_VEHICLES} from '../shared/protocol.js';
+import {SpatialGrid} from './grid.js';
+import {boundsOf,expand,anyNearby,overlaps,circleOverlaps,sweptBody,segmentRect,walkerHitsVehicle} from './vehicle-collision.js';
+
+export const MAX_VEHICLES=MAX_SNAPSHOT_VEHICLES,DEFAULT_CARS=16,DEFAULT_BUSES=4;
+const SAFE_GAP=1.4,RELEASE_GAP=.25,MAX_SUBSTEP=.08,AXLE_REACH=4.5,EPS=1e-7;
+const SPEED={car:8,bus:6},TURN_SPEED={car:3.5,bus:3},ACCEL={car:2,bus:1.2},BRAKE=3.5;
+
+function lanePose(l,s){return {x:l.from.x+l.dx*s,z:l.from.z+l.dz*s,dx:l.dx,dz:l.dz};}
+function buildMotion(path){
+  const cumulative=[0];for(let i=1;i<path.poses.length;i++){const a=path.poses[i-1],b=path.poses[i];cumulative.push(cumulative.at(-1)+Math.hypot(b.x-a.x,b.z-a.z));}
+  return {poses:path.poses,cumulative,length:cumulative.at(-1)};
+}
+function turnPose(turn,s){
+  const m=turn.motion,cs=m.cumulative;let lo=0,hi=cs.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(cs[mid]<=s)lo=mid;else hi=mid;}
+  const a=m.poses[lo],b=m.poses[hi],t=Math.max(0,Math.min(1,(s-cs[lo])/(cs[hi]-cs[lo])));
+  const dx=a.dx+(b.dx-a.dx)*t,dz=a.dz+(b.dz-a.dz)*t,d=Math.hypot(dx,dz);
+  return {x:turn.junction.x+a.x+(b.x-a.x)*t,z:turn.junction.z+a.z+(b.z-a.z)*t,dx:dx/d,dz:dz/d};
+}
+function axleStop(l,profile){const p=l.stopAxle[profile];return (p.x-l.from.x)*l.dx+(p.z-l.from.z)*l.dz;}
+const axisDist=(l,p)=>Math.hypot(p.x-l.to.x,p.z-l.to.z);
+
+// Small single-writer test fleet. All poses come from the road compiler's
+// lanes and rear-axle connectors. Reservations are held until actual clearance.
+export class Traffic {
+  constructor(kernel,cars,buses){
+    this.k=kernel;const c=kernel.world.streetGeometry;
+    this.randomState=(kernel.config.seed^0xb7d5a829)>>>0;this.vehicles=[];this.junctions=[];this.turns=[];
+    this.lanes=c.lanes.map((l,i)=>{
+      const length=Math.hypot(l.to.x-l.from.x,l.to.z-l.from.z),dx=(l.to.x-l.from.x)/length,dz=(l.to.z-l.from.z)/length;
+      return {...l,i,length,dx,dz,turns:[],occupants:new Set(),stops:{car:axleStop({...l,dx,dz},'car'),bus:axleStop({...l,dx,dz},'bus')}};
+    });
+    const lanesById=new Map(this.lanes.map(l=>[l.id,l]));
+    this.crossings=c.crossings.map((r,i)=>({id:r.id,i,rect:expand(r,WALK_RADIUS+.02),locks:new Set(),requested:false}));
+    const crossingById=new Map(this.crossings.map(c=>[c.id,c]));
+    this.walkCross=new Int32Array(c.pedestrian.links.length).fill(-1);
+    for(const [i,l] of c.pedestrian.links.entries())if(l.kind==='crossing'){
+      const r=crossingById.get(l.id.replace(/:side:(\d)$/,'-cross-$1'));
+      if(!r)throw Error('Crossing has no physical region '+l.id);this.walkCross[i]=r.i;
+    }
+    const motions=new Map();
+    for(const j of c.vehicle.junctions){
+      const junction={id:j.id,x:j.x,z:j.z,grants:new Set(),turns:[]};this.junctions.push(junction);
+      const template=c.vehicle.templates[j.mask];
+      for(const record of j.turns){
+        const p=template.paths[record.index];
+        if(!motions.has(p))motions.set(p,buildMotion(p));
+        const from=lanesById.get(record.fromLane),to=lanesById.get(record.toLane);
+        const turn={id:record.id,index:record.index,junction,from,to,path:p,motion:motions.get(p),
+          crossings:p.crossArms.map(d=>crossingById.get(j.id+'-cross-'+d))};
+        if(turn.crossings.some(x=>!x))throw Error('Unmapped turn crossing '+turn.id);
+        from.turns.push(turn);junction.turns.push(turn);this.turns.push(turn);
+      }
+    }
+    this.grid=new SpatialGrid(kernel.world.bounds,MAX_VEHICLES,12);
+    this.waitingPedIds=new Set();
+    this.statsData={turnsCompleted:0,grants:0,pedestrianYields:0,vehicleYields:0,crossingsCleared:0,compatibleGrants:0,collisionStops:0,exitWaits:0,conflictWaits:0,leaderWaits:0,maxVehicleWaitSeconds:0,maxPedestrianWaitSeconds:0};
+    this.pedWaitRun=new Map();this.pedWaitingNow=0;this.vehicleWaitingNow=0;
+    const total=cars+buses,types=Array.from({length:total},(_,i)=>i<buses?'bus':'car');
+    this.center={x:(kernel.world.bounds.minX+kernel.world.bounds.maxX)/2,z:(kernel.world.bounds.minZ+kernel.world.bounds.maxZ)/2};
+    // Seed around the central several blocks to make the initial experiment
+    // observable. If crowded, extend to the rest of the actual network.
+    const pool=[...this.lanes].sort((a,b)=>axisDist(a,this.center)-axisDist(b,this.center)||a.i-b.i);
+    const preferred=pool.slice(0,Math.min(pool.length,Math.max(12,total*3)));
+    for(const name of types)this.spawn(name,preferred,pool);
+  }
+  random(){
+    let t=this.randomState=(this.randomState+0x6d2b79f5)>>>0;
+    t=Math.imul(t^(t>>>15),1|t);t^=t+Math.imul(t^(t>>>7),61|t);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  }
+  hotBytes(){return this.grid.head.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+this.grid.cell.byteLength+this.walkCross.byteLength;}
+  pose(v){return v.pose;}
+  chooseTurn(v){
+    let choices=v.lane.turns;if(!choices.length)throw Error('Lane has no validated continuation '+v.lane.id);
+    // Test fleet stays broadly around the review area, not a passenger route.
+    if(axisDist(v.lane,this.center)>220){
+      const closer=choices.filter(t=>axisDist(t.to,this.center)<axisDist(v.lane,this.center)-1);
+      if(closer.length)choices=closer;
+    }
+    v.next=choices[Math.floor(this.random()*choices.length)];
+  }
+  spawn(name,preferred,pool=preferred){
+    if(this.vehicles.length>=MAX_VEHICLES)throw Error('Vehicle capacity exhausted');
+    const profile=VEHICLE_PROFILES[name];if(!profile)throw Error('Unknown vehicle profile');
+    for(let i=0;i<1200;i++){
+      const choices=i<600?preferred:pool,l=choices[Math.floor(this.random()*choices.length)];
+      const min=profile.rear+RELEASE_GAP,max=l.stops[name]-.25;if(max<min)continue;
+      const s=min+this.random()*(max-min),p=lanePose(l,s);
+      const body=vehicleBody(p,profile);
+      if(this.bodyBlocked(-1,vehicleBody(p,profile,.25),true))continue;
+      // Reserve a normal rear/front following gap for initial same-lane placement.
+      if([...l.occupants].some(j=>{const v=this.vehicles[j];return s>=v.s?s-profile.rear-v.s-v.profile.front<SAFE_GAP:v.s-v.profile.rear-s-profile.front<SAFE_GAP;}))continue;
+      const slot=this.vehicles.length,v={slot,id:0x80000001+slot,type:name==='car'?1:2,name,profile,lane:l,s,phase:'lane',pose:p,body,speed:0,next:null,grant:null,waitSince:0,waitReason:'',stoppedTicks:0};
+      this.chooseTurn(v);this.vehicles.push(v);l.occupants.add(slot);this.grid.insert(slot,p.x,p.z);return v;
+    }
+    throw Error('Cannot spawn test fleet with clearance; lower car/bus count or increase map size');
+  }
+  beginTick(){
+    for(const c of this.crossings)c.requested=false;
+    this.waitingPedIds.clear();this.pedWaitingNow=0;this.vehicleWaitingNow=0;
+    for(const v of this.vehicles)v.waitReason='';
+  }
+  crossOccupied(c){
+    const k=this.k,r=c.rect;
+    return anyNearby(k.grid,r,i=>inRect(r,k.x[i],k.z[i]));
+  }
+  canWalk(i,x,z,nx,nz){
+    const k=this.k,ci=this.walkCross[k.walkLink[i]];
+    // Noncrossing corridors were compiled wholly outside swept road space.
+    if(ci<0)return true;
+    const c=this.crossings[ci],r=c.rect,enter=!inRect(r,x,z)&&segmentRect(x,z,nx,nz,r);
+    if(enter){
+      c.requested=true;
+      if(c.locks.size){
+        if(!this.waitingPedIds.has(k.id[i])){this.waitingPedIds.add(k.id[i]);this.statsData.pedestrianYields++;this.pedWaitingNow++;}
+        return false;
+      }
+    }
+    const query={minX:Math.min(x,nx)-AXLE_REACH-WALK_RADIUS,maxX:Math.max(x,nx)+AXLE_REACH+WALK_RADIUS,minZ:Math.min(z,nz)-AXLE_REACH-WALK_RADIUS,maxZ:Math.max(z,nz)+AXLE_REACH+WALK_RADIUS};
+    return !anyNearby(this.grid,query,j=>walkerHitsVehicle(x,z,nx,nz,this.vehicles[j].pose,this.vehicles[j].profile));
+  }
+  walkDenied(i){return this.waitingPedIds.has(this.k.id[i]);}
+  bodyBlocked(slot,poly,checkPedestrians=true){
+    const bounds=boundsOf(poly),k=this.k;
+    if(anyNearby(this.grid,expand(bounds,AXLE_REACH),j=>j!==slot&&overlaps(poly,this.vehicles[j].body)))return 'vehicle-clearance';
+    if(checkPedestrians&&anyNearby(k.grid,expand(bounds,WALK_RADIUS),i=>circleOverlaps(poly,k.x[i],k.z[i])))return 'pedestrian-clearance';
+    return '';
+  }
+  exitAvailable(v,t){
+    // A complete rear-clear position plus its front and following gap must fit.
+    const need=v.profile.rear+RELEASE_GAP+v.profile.front+SAFE_GAP;
+    for(const i of t.to.occupants){const o=this.vehicles[i];if(o.s-o.profile.rear<need)return false;}
+    for(const i of t.junction.grants)if(this.vehicles[i].grant?.turn.to===t.to)return false;
+    return t.to.length>=need;
+  }
+  grantReason(v){
+    const t=v.next;
+    for(const c of t.crossings)if(c.requested||this.crossOccupied(c))return 'pedestrian';
+    for(const i of t.junction.grants)if(t.path.conflicts.includes(this.vehicles[i].grant.turn.index))return 'conflict';
+    if(!this.exitAvailable(v,t))return 'exit';
+    return '';
+  }
+  grant(v){
+    const reason=this.grantReason(v);if(reason)return reason;
+    const turn=v.next,j=turn.junction;
+    if(j.grants.size)this.statsData.compatibleGrants++;
+    v.grant={turn,exiting:false};j.grants.add(v.slot);for(const c of turn.crossings)c.locks.add(v.slot);
+    v.waitSince=0;this.statsData.grants++;return '';
+  }
+  release(v){
+    const t=v.grant.turn;t.junction.grants.delete(v.slot);for(const c of t.crossings)c.locks.delete(v.slot);
+    v.grant=null;this.statsData.crossingsCleared++;
+  }
+  wait(v,reason){
+    if(v.waitReason)return;v.waitReason=reason;
+    if(reason==='pedestrian')this.statsData.vehicleYields++;
+    else if(reason==='conflict')this.statsData.conflictWaits++;
+    else if(reason==='exit')this.statsData.exitWaits++;
+    else if(reason==='leader')this.statsData.leaderWaits++;
+    else if(reason.endsWith('clearance'))this.statsData.collisionStops++;
+  }
+  leaderDistance(v){
+    let best=Infinity;
+    for(const i of v.lane.occupants){
+      if(i===v.slot)continue;const o=this.vehicles[i];
+      if(o.s>v.s)best=Math.min(best,o.s-o.profile.rear-v.s-v.profile.front-SAFE_GAP);
+    }
+    return Math.max(0,best);
+  }
+  step(dt){
+    // Oldest *eligible* requests first; independent compatible turns may
+    // proceed together. No time-out grants, forced release or queue skipping.
+    const requests=[];
+    for(const v of this.vehicles)if(v.phase==='lane'&&!v.grant&&v.s>=v.lane.stops[v.name]-EPS){
+      if(!v.waitSince)v.waitSince=this.k.tick;requests.push(v);
+    }
+    requests.sort((a,b)=>a.waitSince-b.waitSince||a.id-b.id);
+    for(const v of requests){const why=this.grant(v);if(why)this.wait(v,why);}
+    const n=this.vehicles.length,start=this.k.tick%n;
+    for(let j=0;j<n;j++)this.advance(this.vehicles[(start+j)%n],dt);
+    // Track actual continuous stopped/waiting durations, not busy attempts.
+    for(const v of this.vehicles){
+      if(v.waitReason&&v.speed<.05){this.vehicleWaitingNow++;v.stoppedTicks++;this.statsData.maxVehicleWaitSeconds=Math.max(this.statsData.maxVehicleWaitSeconds,v.stoppedTicks*dt);}
+      else v.stoppedTicks=0;
+    }
+    // Only crossing waiters need cold duration records. Stable pedestrian IDs
+    // prevent a swapped dense slot from inheriting another person's wait.
+    for(const id of this.waitingPedIds){const n=(this.pedWaitRun.get(id)||0)+1;this.pedWaitRun.set(id,n);this.statsData.maxPedestrianWaitSeconds=Math.max(this.statsData.maxPedestrianWaitSeconds,n*dt);}
+    for(const id of this.pedWaitRun.keys())if(!this.waitingPedIds.has(id))this.pedWaitRun.delete(id);
+  }
+  advance(v,dt){
+    let limit=Infinity,target=SPEED[v.name];
+    if(v.phase==='lane'){
+      const upcoming=!v.grant,enter=v.grant&&!v.grant.exiting;
+      if(upcoming)limit=Math.max(0,v.lane.stops[v.name]-v.s);
+      if(enter)target=TURN_SPEED[v.name];
+      const leader=this.leaderDistance(v);
+      if(leader<limit){limit=leader;if(leader<.15)this.wait(v,'leader');}
+      target=Math.min(target,Math.sqrt(2*BRAKE*limit));
+    }else target=TURN_SPEED[v.name];
+    const before=v.speed;
+    v.speed=target<before?Math.max(target,before-BRAKE*dt):Math.min(target,before+ACCEL[v.name]*dt);
+    let remaining=Math.min(v.speed*dt,limit),travelled=0;
+    // A finite distance budget is consumed in collision-checked microsteps.
+    for(let sub=0;remaining>EPS&&sub<16;sub++){
+      const turn=v.phase==='turn'?v.grant.turn:null,cap=turn?turn.motion.length:v.lane.length;
+      const nextS=Math.min(cap,v.s+Math.min(MAX_SUBSTEP,remaining)),d=nextS-v.s;
+      if(d>EPS){
+        const p=turn?turnPose(turn,nextS):lanePose(v.lane,nextS);
+        const blocked=this.bodyBlocked(v.slot,sweptBody(v.pose,p,v.profile));
+        if(blocked){this.wait(v,blocked);v.speed=0;break;}
+        v.s=nextS;v.pose=p;v.body=vehicleBody(p,v.profile);this.grid.move(v.slot,p.x,p.z);remaining-=d;travelled+=d;
+      }
+      if(v.phase==='lane'&&v.grant?.exiting&&v.s>=v.profile.rear+RELEASE_GAP-EPS)this.release(v);
+      if(v.s>=cap-EPS){
+        if(turn){
+          v.phase='lane';v.lane=turn.to;v.s=0;v.lane.occupants.add(v.slot);v.grant.exiting=true;this.statsData.turnsCompleted++;this.chooseTurn(v);
+        }else if(v.grant&&!v.grant.exiting){
+          v.lane.occupants.delete(v.slot);v.phase='turn';v.s=0;
+        }else{v.speed=0;break;}
+      }else if(d<=EPS)break;
+    }
+    if(travelled+EPS<v.speed*dt)v.speed=travelled/dt;
+    if(v.phase==='lane'&&!v.grant&&v.s>=v.lane.stops[v.name]-EPS){v.speed=0;if(!v.waitSince)v.waitSince=this.k.tick;}
+  }
+  stats(){
+    return {cars:this.vehicles.filter(v=>v.type===1).length,buses:this.vehicles.filter(v=>v.type===2).length,
+      moving:this.vehicles.filter(v=>v.speed>.05).length,waiting:this.vehicleWaitingNow,pedestriansWaiting:this.pedWaitingNow,
+      committed:this.vehicles.filter(v=>v.grant).length,...this.statsData};
+  }
+  digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next.id,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason])];}
+  verify(){
+    const ids=new Set(),k=this.k;
+    for(const v of this.vehicles){
+      if(ids.has(v.id)||!Number.isFinite(v.s)||!Number.isFinite(v.speed)||v.speed<0||!v.next)return false;ids.add(v.id);
+      const t=v.phase==='turn'?v.grant?.turn:null;
+      if(v.phase==='turn'&&(!t||v.grant.exiting))return false;
+      const cap=t?t.motion.length:v.lane.length;
+      if(v.s< -EPS||v.s>cap+EPS||(!t&&!v.lane.occupants.has(v.slot)))return false;
+      const p=t?turnPose(t,v.s):lanePose(v.lane,v.s);
+      if(Math.hypot(v.pose.x-p.x,v.pose.z-p.z)>1e-5||Math.hypot(v.pose.dx-p.dx,v.pose.dz-p.dz)>1e-5)return false;
+      if(this.grid.cell[v.slot]!==this.grid.col(p.x)+this.grid.row(p.z)*this.grid.width||this.bodyBlocked(v.slot,v.body))return false;
+      if(v.grant){
+        const t=v.grant.turn;
+        if(!t.junction.grants.has(v.slot)||t.crossings.some(c=>!c.locks.has(v.slot)||this.crossOccupied(c)))return false;
+        for(const i of t.junction.grants)if(i!==v.slot&&t.path.conflicts.includes(this.vehicles[i].grant.turn.index))return false;
+      }
+    }
+    for(const l of this.lanes)for(const i of l.occupants){const v=this.vehicles[i];if(!v||v.phase!=='lane'||v.lane!==l)return false;}
+    for(const j of this.junctions)for(const i of j.grants)if(this.vehicles[i]?.grant?.turn.junction!==j)return false;
+    for(const c of this.crossings)for(const i of c.locks)if(!this.vehicles[i]?.grant?.turn.crossings.includes(c))return false;
+    return true;
+  }
+}

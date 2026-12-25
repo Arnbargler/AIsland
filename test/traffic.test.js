@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
+import {vehicleBody,VEHICLE_PROFILES,inRect} from '../src/shared/mobility.js';
+import {sweptBody,circleOverlaps,overlaps} from '../src/server/vehicle-collision.js';
+import {encodeSnapshot,decodeSnapshot,readVehiclePose,HEADER,STRIDE,VEHICLE_STRIDE} from '../src/shared/protocol.js';
+import {makeVehicleView} from '../src/client/vehicle-view.js';
+
+const make=(count,cars,buses,size=500)=>new Kernel({...DEFAULT_CONFIG,layout:'streets',size,count,cars,buses});
+const nearCenter=t=>t.junctions.filter(j=>j.turns.length===12).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z))[0];
+const turn=(j,a,b)=>j.turns.find(t=>t.path.from===a&&t.path.to===b);
+function placeVehicle(t,v,l,s,next=l.turns[0]){
+  assert.ok(!v.grant);v.lane.occupants.delete(v.slot);v.lane=l;l.occupants.add(v.slot);v.phase='lane';v.s=s;v.next=next;v.speed=0;
+  v.pose={x:l.from.x+l.dx*s,z:l.from.z+l.dz*s,dx:l.dx,dz:l.dz};v.body=vehicleBody(v.pose,v.profile);t.grid.move(v.slot,v.pose.x,v.pose.z);
+}
+function placePed(k,i,link,x,z,toX=x,toZ=z){
+  k.x[i]=k.prevX[i]=x;k.z[i]=k.prevZ[i]=z;k.walkLink[i]=link;k.grid.move(i,x,z);assert.ok(k.setTarget(k.id[i],toX,toZ));
+}
+function crossingInfo(k,c){
+  const edge=k.traffic.walkCross.findIndex(x=>x===c.i),l=k.street.net.links[edge],a=k.street.net.points[l.a],b=k.street.net.points[l.b];
+  const horizontal=Math.abs(a.x-b.x)>Math.abs(a.z-b.z),mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
+  const high=horizontal?(a.x>b.x?a:b):(a.z>b.z?a:b);
+  const low=horizontal?{x:c.rect.minX-.04,z:mid.z}:{x:mid.x,z:c.rect.minZ-.04};
+  assert.ok(inRect(l.safe,low.x,low.z));return {edge,mid,high,low};
+}
+function parkPedFar(k,j){
+  const l=k.street.net.links.findIndex(l=>l.kind==='entrance'&&Math.hypot(k.street.net.points[l.b].x-j.x,k.street.net.points[l.b].z-j.z)>80);
+  const p=k.street.net.points[k.street.net.links[l].b];placePed(k,0,l,p.x,p.z);k.active[0]=0;
+}
+test('pedestrian already on crossing has priority; a committed vehicle excludes new entry until rear clears',()=>{
+  const k=make(2,1,0),t=k.traffic,j=nearCenter(t),v=t.vehicles[0],p=turn(j,0,2),c=p.crossings.find(c=>c.id===j.id+'-cross-0');
+  const {edge,mid,high,low}=crossingInfo(k,c);
+  placeVehicle(t,v,p.from,p.from.stops.car,p);
+  placePed(k,0,edge,mid.x,mid.z,high.x,high.z);k.active[0]=0;
+  // Keep the second actor away from this crossing until the first grant.
+  const far=k.street.net.links.findIndex(l=>l.kind==='entrance'&&Math.abs(k.street.net.points[l.b].x-j.x)>80),f=k.street.net.points[k.street.net.links[far].b];
+  placePed(k,1,far,f.x,f.z);k.active[1]=0;
+  for(let i=0;i<60;i++)k.step();
+  assert.equal(v.grant,null);assert.equal(v.s,p.from.stops.car);assert.ok(t.statsData.vehicleYields>=60);assert.ok(k.verify());
+  k.active[0]=1;
+  for(let i=0;i<900&&!v.grant;i++)k.step();
+  assert.ok(v.grant);assert.ok(c.locks.has(v.slot));assert.ok(!t.crossOccupied(c));
+  placePed(k,1,edge,low.x,low.z,high.x,high.z);k.active[1]=1;
+  // Approach the expanded curb boundary, then hold once entry is denied.
+  for(let i=0;i<60&&!t.walkDenied(1);i++){k.step();assert.ok(!inRect(c.rect,k.x[1],k.z[1]));}
+  assert.ok(t.walkDenied(1));
+  const start={x:k.x[1],z:k.z[1]};
+  for(let i=0;i<60;i++){k.step();assert.ok(!inRect(c.rect,k.x[1],k.z[1]));assert.ok(k.verify());}
+  assert.ok(Math.hypot(k.x[1]-start.x,k.z[1]-start.z)<.001,'wait at curb instead of oscillating');
+  assert.ok(t.statsData.pedestrianYields>=60);
+  for(let i=0;i<900&&v.grant;i++)k.step();
+  assert.equal(v.grant,null);assert.ok(!c.locks.has(v.slot));assert.ok(v.s>=v.profile.rear);
+  for(let i=0;i<120&&!inRect(c.rect,k.x[1],k.z[1]);i++)k.step();
+  assert.ok(inRect(c.rect,k.x[1],k.z[1]));assert.ok(k.verify());
+});
+test('compatible opposing car/bus turns granted together, perpendicular conflict waits, actual clearance before release',()=>{
+  const k=make(1,2,1),t=k.traffic,j=nearCenter(t);parkPedFar(k,j);
+  const [a,b,c]=t.vehicles,ab=turn(j,0,2),ba=turn(j,2,0),perp=turn(j,1,3);
+  for(const [v,p] of [[a,ab],[b,ba],[c,perp]])placeVehicle(t,v,p.from,p.from.stops[v.name],p);
+  k.step();assert.ok(a.grant&&b.grant);assert.equal(c.grant,null);assert.equal(c.waitReason,'conflict');assert.equal(t.statsData.compatibleGrants,1);
+  assert.ok(k.verify());let third=false;
+  for(let i=0;i<1200;i++){k.step();if(c.grant?.turn===perp)third=true;if(i%30===0)assert.ok(k.verify());if(third&&t.statsData.crossingsCleared>=3)break;}
+  assert.ok(third);assert.ok(t.statsData.turnsCompleted>=3);assert.ok(t.statsData.crossingsCleared>=3);
+});
+test('blocked downstream lane prevents grant and stays behind crossing; swept rectangles reject conflicts',()=>{
+  const k=make(1,2,0),t=k.traffic,j=nearCenter(t),p=turn(j,0,2),[a,b]=t.vehicles;parkPedFar(k,j);
+  placeVehicle(t,a,p.from,p.from.stops.car,p);placeVehicle(t,b,p.to,b.profile.rear+.3);
+  assert.equal(t.grantReason(a),'exit');assert.equal(t.grant(a),'exit');assert.ok(!a.grant);
+  const s=a.s;k.step();assert.equal(a.s,s);assert.ok(!a.grant);
+  placeVehicle(t,b,p.to,Math.min(p.to.stops.car,20));
+  assert.equal(t.grantReason(a),'');k.step();assert.ok(a.grant);assert.ok(k.verify());
+  const pose={x:0,z:0,dx:1,dz:0},next={...pose,x:.08};
+  const hull=sweptBody(pose,next,VEHICLE_PROFILES.car);
+  assert.ok(circleOverlaps(hull,VEHICLE_PROFILES.car.front+.07,0,.01));
+  assert.ok(!circleOverlaps(hull,0,4,.35));
+  assert.ok(overlaps(hull,vehicleBody({x:4.2,z:0,dx:1,dz:0},VEHICLE_PROFILES.car)));
+});
+test('small live fleet and 1,000 pedestrians progress deterministically with no invariant failures',()=>{
+  const a=make(1000,16,4,1000),b=make(1000,16,4,1000);
+  for(let i=0;i<600;i++){a.step();b.step();}assert.equal(a.digest(),b.digest());assert.ok(b.verify());
+  for(let i=600;i<3600;i++){a.step();if(i%120===0)assert.ok(a.verify());}
+  assert.ok(a.verify());assert.ok(a.arrivals>1500);const s=a.traffic.stats();
+  assert.ok(s.turnsCompleted>15&&s.vehicleYields>0&&s.pedestrianYields>0);assert.ok(s.moving>0);
+  assert.ok(s.crossingsCleared<=s.turnsCompleted);
+  assert.throws(()=>validateConfig({...DEFAULT_CONFIG,layout:'streets',cars:64,buses:1}),/vehicle count/);
+  assert.throws(()=>validateConfig({...DEFAULT_CONFIG,cars:1}),/vehicle count/);
+});
+test('mixed binary keyframe round trip, vehicle geometry batch counts and malformed packet rejection',()=>{
+  const k=make(10,2,1),f=decodeSnapshot(encodeSnapshot(k,1,1234));
+  assert.equal(f.count,10);assert.equal(f.vehicleCount,3);assert.equal(f.bytes,HEADER+10*STRIDE+3*VEHICLE_STRIDE);
+  for(let i=0;i<f.vehicleCount;i++){
+    const p=readVehiclePose(f,i),v=k.traffic.vehicles[i];assert.equal(p.id,v.id);assert.equal(p.type,v.type);assert.ok(Math.hypot(p.x-v.pose.x,p.z-v.pose.z)<.001);
+  }
+  const view=makeVehicleView();view.capture(f,false);view.render(1);
+  assert.equal(view.count,3);assert.equal(view.group.children.length,8);
+  assert.equal(view.group.children.reduce((n,m)=>n+m.count,0),21);view.dispose();
+  const b=encodeSnapshot(k,2);new DataView(b).setUint16(36,65,true);assert.throws(()=>decodeSnapshot(b));
+  const c=encodeSnapshot(k,3);new DataView(c).setUint8(HEADER+10*STRIDE+16,99);assert.throws(()=>readVehiclePose(decodeSnapshot(c),0));
+});

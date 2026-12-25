@@ -12,13 +12,14 @@
   <header class="top">
     <div class="brand"><strong>AIsland</strong><span>0.1 · Simulation testbed</span></div>
     <div id="connection" class="status" role="status"><i></i> Connecting</div>
-    <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small id="fpsLabel">FPS</small><strong id="fps">—</strong></div></div>
+    <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div id="fleetSummary" hidden><small>Vehicles</small><strong id="vehicleCount">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small id="fpsLabel">FPS</small><strong id="fps">—</strong></div></div>
     <nav><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
   </header>
   <aside class="panel left" id="statsPanel" hidden>
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
     <p id="runInfo" class="muted">Waiting for server</p>
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
+    <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
     <div class="section-label">Transport</div><dl id="networkStats"></dl>
     <div class="section-label">Browser</div><dl id="browserStats"></dl>
     <p class="muted">Rates and timing describe the latest measured window. Pose age is estimated using clock sync; frame timing includes browser scheduling.</p>
@@ -47,11 +48,14 @@
       <label class="field">Publication Hz <select id="pub"><option>15</option><option selected>30</option><option>60</option></select></label>
       <label class="field">Seed <input id="seed" type="number" min="0" max="4294967295" required value="42"></label>
       <label class="field">Map width (m) <input id="size" type="number" min="40" max="2000" required value="1000"></label>
-      <label class="field">Host token <input id="token" type="password" autocomplete="off" placeholder="From server terminal"></label>
+      <label class="field">Test cars <input id="cars" type="number" min="0" max="64" required value="16"></label>
+      <label class="field">Test buses <input id="buses" type="number" min="0" max="64" required value="4"></label>
+      <p class="muted">Up to 64 vehicles in the street test (cars + buses). Set both to zero for pedestrian-only testing.</p>
+      <label class="field" id="tokenRow" hidden>Host token <input id="token" type="password" autocomplete="off" placeholder="Configured host token"></label>
       <button class="primary" id="reset" type="submit">Reset simulation</button>
       <button id="verify" type="button">Check clearance invariants</button>
       <label class="check"><input id="profile" type="checkbox"> Include detailed step samples</label>
-      <p id="controlResult" class="muted" role="status">Reset replaces the world for all connected browsers. Threading mode is selected at server startup.</p>
+      <p id="controlResult" class="muted" role="status">Reset replaces the world for all connected browsers. Threading mode is selected at server startup. Controls are open on the trusted LAN unless a host token is configured.</p>
     </form>
   </aside>
   <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation</span><span id="stale" role="status"></span></footer>

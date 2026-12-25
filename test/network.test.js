@@ -48,3 +48,20 @@ for(const mode of ['inline','worker'])test(mode+' transport, host authorization,
     assert.equal((await (await fetch('http://127.0.0.1:'+service.address.port+'/health')).json()).world.revision,2);
   }finally{for(const x of [a,b,c])x?.ws.terminate();await service.close();}
 });
+
+test('trusted LAN controls need no token, traffic snapshot and reset-to-zero fleet; foreign browser origin still rejected',async()=>{
+  const service=await createService({config:{...DEFAULT_CONFIG,layout:'streets',count:50,cars:2,buses:1},port:0,log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a,foreign;
+  try{
+    a=eventClient(url);await until(()=>a.frames.length>=3);
+    assert.equal(a.messages.find(m=>m.type==='hello').meta.hostTokenRequired,false);
+    assert.equal(a.frames[0].vehicleCount,3);
+    a.ws.send(JSON.stringify({type:'verify'}));await until(()=>a.messages.some(m=>m.type==='control'&&m.ok&&m.digest));
+    a.ws.send(JSON.stringify({type:'profile',enabled:true}));await until(()=>a.messages.some(m=>m.type==='control'&&m.ok&&m.message?.includes('enabled')));
+    a.ws.send(JSON.stringify({type:'reset',config:{...DEFAULT_CONFIG,layout:'streets',count:40,cars:0,buses:0}}));
+    await until(()=>a.frames.some(f=>f.revision===2));assert.equal(a.frames.find(f=>f.revision===2).vehicleCount,0);
+    assert.ok(a.events.findIndex(e=>e[0]==='world'&&e[1]===2)<a.events.findIndex(e=>e[0]==='frame'&&e[1]===2));
+    foreign=new WebSocket(url,{origin:'http://untrusted.invalid'});let opened=false;foreign.on('open',()=>{opened=true;});foreign.on('error',()=>{});
+    await until(()=>foreign.readyState===WebSocket.CLOSED);assert.equal(opened,false);
+  }finally{a?.ws.terminate();foreign?.terminate();await service.close();}
+});

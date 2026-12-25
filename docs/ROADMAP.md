@@ -1,6 +1,6 @@
 # Roadmap: build a foundation before the town
 
-Advance one measured vertical slice at a time. Phase 1 is implemented and accepted on Colossus as of 2026-12-25 (see [PHASE1](PHASE1.md)); Phase 2A visual slice accepted ([measured baseline](PHASE2_STREETS.md)); [Phase 2B](PHASE2_MOBILITY.md) connects live walkers and validates vehicle/lot geometry; the full Phase 2 gate remains open pending user review and live mixed-traffic validation. This is the proposed order, not approval to implement every later feature without discussing it.
+Advance one measured vertical slice at a time. Phase 1 is implemented and accepted on Colossus as of 2026-12-25 (see [PHASE1](PHASE1.md)); Phase 2A visual slice accepted ([measured baseline](PHASE2_STREETS.md)); [Phase 2B](PHASE2_MOBILITY.md) connects live walkers and validates vehicle/lot geometry; 2B clearance passed on Colossus with no timing/delivery failures in recorded windows. [Phase 2C](PHASE2_TRAFFIC.md) adds test cars and buses, local mixed regressions passed; Phase 2 gate remains open pending real LAN mixed-traffic observation and geometry/entrance review. This is the proposed order, not approval to implement every later feature without discussing it.
 
 | Phase | Build | Gate before expanding |
 |---|---|---|

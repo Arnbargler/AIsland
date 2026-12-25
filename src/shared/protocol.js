@@ -1,27 +1,43 @@
 // Full self-contained little-endian snapshots; no delta baseline to corrupt.
-export const MAGIC=0x4149534c, VERSION=1, HEADER=40, STRIDE=16;
+export const MAGIC=0x4149534c, VERSION=1, VEHICLE_VERSION=2, HEADER=40, STRIDE=16, VEHICLE_STRIDE=20, MAX_SNAPSHOT_VEHICLES=64;
 export function encodeSnapshot(k,sequence,now=Date.now()){
-  const b=new ArrayBuffer(HEADER+k.count*STRIDE),v=new DataView(b);
-  v.setUint32(0,MAGIC,true);v.setUint16(4,VERSION,true);v.setUint16(6,HEADER,true);
+  const cars=k.traffic?.vehicles||[],vehicleCount=cars.length;
+  const b=new ArrayBuffer(HEADER+k.count*STRIDE+vehicleCount*VEHICLE_STRIDE),v=new DataView(b);
+  v.setUint32(0,MAGIC,true);v.setUint16(4,vehicleCount?VEHICLE_VERSION:VERSION,true);v.setUint16(6,HEADER,true);
   v.setUint32(8,k.world.definition.revision,true);v.setUint32(12,sequence,true);
   v.setUint32(16,k.tick,true);v.setUint32(20,k.count,true);v.setFloat64(24,now,true);
   v.setUint16(32,k.config.hz,true);v.setUint16(34,k.config.publishHz,true);
   for(let i=0,o=HEADER;i<k.count;i++,o+=STRIDE){
     v.setUint32(o,k.id[i],true);v.setFloat32(o+4,k.x[i],true);v.setFloat32(o+8,k.z[i],true);v.setFloat32(o+12,k.heading[i],true);
   }
+  if(vehicleCount){
+    v.setUint16(36,vehicleCount,true);
+    for(let i=0,o=HEADER+k.count*STRIDE;i<vehicleCount;i++,o+=VEHICLE_STRIDE){
+      const c=cars[i];v.setUint32(o,c.id,true);v.setFloat32(o+4,c.pose.x,true);v.setFloat32(o+8,c.pose.z,true);
+      v.setFloat32(o+12,Math.atan2(c.pose.dz,c.pose.dx),true);v.setUint8(o+16,c.type);v.setUint8(o+17,c.speed<.05?1:0);
+    }
+  }
   return b;
 }
 export function decodeSnapshot(b){
   if(!(b instanceof ArrayBuffer)||b.byteLength<HEADER)throw new Error('Short snapshot');
-  const v=new DataView(b),count=v.getUint32(20,true);
-  if(v.getUint32(0,true)!==MAGIC||v.getUint16(4,true)!==VERSION||v.getUint16(6,true)!==HEADER||
-     count>10000||b.byteLength!==HEADER+count*STRIDE)throw new Error('Invalid snapshot');
+  const v=new DataView(b),count=v.getUint32(20,true),version=v.getUint16(4,true),vehicleCount=version===VEHICLE_VERSION?v.getUint16(36,true):0;
+  if(v.getUint32(0,true)!==MAGIC||![VERSION,VEHICLE_VERSION].includes(version)||v.getUint16(6,true)!==HEADER||
+     count>10000||(version===VEHICLE_VERSION&&vehicleCount===0)||vehicleCount>MAX_SNAPSHOT_VEHICLES||b.byteLength!==HEADER+count*STRIDE+vehicleCount*VEHICLE_STRIDE)throw new Error('Invalid snapshot');
   const revision=v.getUint32(8,true),sequence=v.getUint32(12,true),tick=v.getUint32(16,true),
     captured=v.getFloat64(24,true),hz=v.getUint16(32,true),publishHz=v.getUint16(34,true);
   if(!revision||!sequence||!Number.isFinite(captured)||![30,60,120].includes(hz)||![15,30,60].includes(publishHz)||publishHz>hz)throw new Error('Invalid snapshot header');
-  return {revision,sequence,tick,count,captured,hz,publishHz,view:v,bytes:b.byteLength};
+  return {revision,sequence,tick,count,vehicleCount,captured,hz,publishHz,view:v,bytes:b.byteLength};
 }
 export function readPose(frame,i){
   const v=frame.view,o=HEADER+i*STRIDE;
   return {id:v.getUint32(o,true),x:v.getFloat32(o+4,true),z:v.getFloat32(o+8,true),heading:v.getFloat32(o+12,true)};
+}
+
+export function readVehiclePose(frame,i){
+  if(!Number.isInteger(i)||i<0||i>=frame.vehicleCount)throw new Error('Vehicle slot outside snapshot');
+  const v=frame.view,o=HEADER+frame.count*STRIDE+i*VEHICLE_STRIDE;
+  const id=v.getUint32(o,true),x=v.getFloat32(o+4,true),z=v.getFloat32(o+8,true),heading=v.getFloat32(o+12,true),type=v.getUint8(o+16),stopped=v.getUint8(o+17);
+  if(!id||![x,z,heading].every(Number.isFinite)||![1,2].includes(type)||stopped>1)throw new Error('Invalid vehicle pose');
+  return {id,x,z,heading,type,stopped:!!stopped};
 }

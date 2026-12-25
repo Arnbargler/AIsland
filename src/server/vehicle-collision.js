@@ -1,0 +1,61 @@
+import {vehicleBody,WALK_RADIUS} from '../shared/mobility.js';
+
+export function boundsOf(poly,pad=0){
+  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+  for(const [x,z] of poly){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
+  return {minX:minX-pad,maxX:maxX+pad,minZ:minZ-pad,maxZ:maxZ+pad};
+}
+export function expand(r,pad){return {minX:r.minX-pad,minZ:r.minZ-pad,maxX:r.maxX+pad,maxZ:r.maxZ+pad};}
+// Visit broad-phase candidates without building temporary arrays.
+export function anyNearby(grid,r,fn){
+  const x0=grid.col(r.minX),x1=grid.col(r.maxX),z0=grid.row(r.minZ),z1=grid.row(r.maxZ);
+  for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)
+    for(let i=grid.head[z*grid.width+x];i!==-1;i=grid.next[i])if(fn(i))return true;
+  return false;
+}
+export function overlaps(a,b){
+  for(const poly of [a,b])for(let i=0;i<poly.length;i++){
+    const p=poly[i],q=poly[(i+1)%poly.length],x=q[1]-p[1],z=p[0]-q[0];
+    let alo=Infinity,ahi=-Infinity,blo=Infinity,bhi=-Infinity;
+    for(const v of a){const d=v[0]*x+v[1]*z;alo=Math.min(alo,d);ahi=Math.max(ahi,d);}
+    for(const v of b){const d=v[0]*x+v[1]*z;blo=Math.min(blo,d);bhi=Math.max(bhi,d);}
+    if(ahi<blo-1e-9||bhi<alo-1e-9)return false;
+  }
+  return true;
+}
+function cross(a,b,c){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);}
+function hull(points){
+  points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const low=[],high=[];
+  for(const p of points){while(low.length>=2&&cross(low.at(-2),low.at(-1),p)<=0)low.pop();low.push(p);}
+  for(let i=points.length-1;i>=0;i--){const p=points[i];while(high.length>=2&&cross(high.at(-2),high.at(-1),p)<=0)high.pop();high.push(p);}
+  low.pop();high.pop();return low.concat(high);
+}
+// A substep is at most .08 m along a validated path. The padded hull of
+// endpoint boxes conservatively covers translation and the small intervening
+// rotation (at radius >=3.6 m the corner chord error is <.001 m).
+export function sweptBody(a,b,v){return hull([...vehicleBody(a,v,.02),...vehicleBody(b,v,.02)]);}
+export function circleOverlaps(poly,x,z,r=WALK_RADIUS){
+  let plus=false,minus=false;
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1],px=x-a[0],pz=z-a[1],c=dx*pz-dz*px;
+    plus||=c>1e-9;minus||=c< -1e-9;
+    const l2=dx*dx+dz*dz,t=l2?Math.max(0,Math.min(1,(px*dx+pz*dz)/l2)):0;
+    if((px-t*dx)**2+(pz-t*dz)**2<=r*r+1e-12)return true;
+  }
+  return !(plus&&minus);
+}
+// Conservative segment-vs-AABB; also used in local vehicle coordinates,
+// expanding by pedestrian radius (square corners are deliberately safe).
+export function segmentRect(x,z,nx,nz,r){
+  let lo=0,hi=1;
+  for(const [p,d,min,max] of [[x,nx-x,r.minX,r.maxX],[z,nz-z,r.minZ,r.maxZ]]){
+    if(Math.abs(d)<1e-12){if(p<min||p>max)return false;}
+    else{const a=(min-p)/d,b=(max-p)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));if(lo>hi)return false;}
+  }
+  return true;
+}
+export function walkerHitsVehicle(x,z,nx,nz,pose,profile){
+  const local=(x,z)=>[(x-pose.x)*pose.dx+(z-pose.z)*pose.dz,-(x-pose.x)*pose.dz+(z-pose.z)*pose.dx];
+  const a=local(x,z),b=local(nx,nz),r=WALK_RADIUS+.02;
+  return segmentRect(...a,...b,{minX:-profile.rear-r,maxX:profile.front+r,minZ:-profile.width/2-r,maxZ:profile.width/2+r});
+}

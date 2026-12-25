@@ -8,7 +8,7 @@ AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a 
 
 The first original implementation is runnable: a deterministic authoritative Node.js simulation, minimal authored flat map, swept collision and local avoidance, binary full snapshots, and a Three.js browser viewer. It starts with **1,000 independently moving entities**; 5,000 and 10,000 are stress presets. No old code or assets were imported.
 
-Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a long-duration crowd blockage despite valid clearance; random destination reflection now corrects the demonstrated artificial corner bias, with 14/14 updated tests passing locally and on Colossus. The earlier Colossus benchmarks are the pre-fix baseline. Post-reflection extended LAN and preliminary concurrent GPT-OSS conversation tests meet timing/delivery/render targets in observed windows. User confirmed the live G clearance/identity check passed (`15a990c59d62`). Phase 1 acceptance complete; The first Phase 2 street slice was visually accepted; the second slice adds a connected live pedestrian network and validated vehicle envelopes. See [Phase 1 results](docs/PHASE1.md).
+Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a long-duration crowd blockage despite valid clearance; random destination reflection now corrects the demonstrated artificial corner bias, with 14/14 updated tests passing locally and on Colossus. The earlier Colossus benchmarks are the pre-fix baseline. Post-reflection extended LAN and preliminary concurrent GPT-OSS conversation tests meet timing/delivery/render targets in observed windows. User confirmed the live G clearance/identity check passed (`15a990c59d62`). Phase 1 acceptance complete; The first Phase 2 street slice was visually accepted; the second slice adds a connected live pedestrian network and validated vehicle envelopes. Phase 2B clearance passed on Colossus; Phase 2C adds a live test fleet and two-way pedestrian crossing arbitration. See [Phase 1 results](docs/PHASE1.md).
 
 ### Run on Colossus (trusted LAN)
 
@@ -22,9 +22,9 @@ npm test
 HOST=0.0.0.0 PORT=8091 npm start
 ```
 
-Open `http://colossus.local:8091/` from a LAN browser (or use the server IP). Port 8091 avoids the earlier AIworld port 8090. By default the service binds to loopback; LAN binding is explicit. Do not expose it to the internet. Copy the host settings token printed in the server terminal into **G** to change population, rates, seed or map size. **B** opens the stats panel and JSON export. Drag to orbit, right-drag to pan, scroll to zoom, WASD to move and Q/E for elevation.
+Open `http://colossus.local:8091/` from a LAN browser (or use the server IP). Port 8091 avoids the earlier AIworld port 8090. By default the service binds to loopback; LAN binding is explicit. Do not expose it to the internet. **G** changes population, rates, seed, map size and fleet counts, resets the simulation and checks clearance without a token by default. All connected trusted-LAN clients can use these controls; optionally set `AISLAND_HOST_TOKEN` at server startup to require a token again. **B** opens the stats panel and JSON export. Drag to orbit, right-drag to pan, scroll to zoom, WASD to move and Q/E for elevation.
 
-To view the street slice with brick paving, marked crossings, standard empty lots, acorn lamps and live sidewalk walkers, start with `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets`. G provides night preview, street close-up, route overlays and an uncapped render-submission benchmark toggle; Fit map shows the whole island. The default start still selects the original benchmark. See [Phase 2 mobility](docs/PHASE2_MOBILITY.md) and the [Phase 2A visual benchmark](docs/PHASE2_STREETS.md).
+To view the street slice with brick paving, marked crossings, standard empty lots, acorn lamps and live sidewalk walkers, start with `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets`. G provides night preview, street close-up, route overlays and an uncapped render-submission benchmark toggle; Fit map shows the whole island. The street layout defaults to 16 cars and 4 compact buses; adjust counts in G or use `--cars=0 --buses=0` for walkers alone. The default plain start still selects the unchanged original benchmark. See [Phase 2 traffic](docs/PHASE2_TRAFFIC.md), [Phase 2 mobility](docs/PHASE2_MOBILITY.md) and the [Phase 2A visual benchmark](docs/PHASE2_STREETS.md).
 
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
@@ -55,6 +55,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Phase 1 testbed](docs/PHASE1.md) | Run instructions, implementation, baseline and acceptance checklist |
 | [Phase 2 streets](docs/PHASE2_STREETS.md) | First shared street compiler, local day/night preview and validation |
 | [Phase 2 mobility](docs/PHASE2_MOBILITY.md) | Connected live pedestrians, validated turns, standard lots and render benchmark toggle |
+| [Phase 2 traffic](docs/PHASE2_TRAFFIC.md) | Live test cars/buses, crossing priority, intersection/exit reservations and mixed tests |
 | [Handoff](docs/HANDOFF.md) | Current status and the next authorized step |
 
 ## Principles
