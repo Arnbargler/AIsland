@@ -1,6 +1,6 @@
 # Phase 1 — simulation testbed (0.1.0)
 
-**Status:** implemented; Colossus pre-reflection automated regression tests, raw/paced scale and rate benchmarks, repeated inline/worker comparison and 30-minute worker loopback soak are complete and all final invariants passed. Dense stress exposed artificial boundary target crowding; the user-approved reflection fix and 3 new regression tests now pass locally and on Colossus (14/14), including deliberate shared-target contention. Physical inspection and extended LAN/inference testing remain. Phase 2 is not started.
+**Status:** implemented; Colossus pre-reflection automated regression tests, raw/paced scale and rate benchmarks, repeated inline/worker comparison and 30-minute worker loopback soak are complete and all final invariants passed. Dense stress exposed artificial boundary target crowding; the user-approved reflection fix and 3 new regression tests now pass locally and on Colossus (14/14), including deliberate shared-target contention. Post-reflection extended LAN / preliminary concurrent inference exports meet timing/delivery/render goals in sampled windows. Physical-scale inspection/G clearance confirmation and user acceptance remain. Phase 2 is not started.
 
 ## Starting and observing
 
@@ -254,7 +254,43 @@ Three new tests in `test/kernel.test.js`:
 - Exact previously failing dense reference seed runs 7800 ticks, samples invariants, detects identical random target coordinates, checks no failed plans, at least 7000 arrivals and no continuous stop ≥10 s. This is a named fixture guard, not a universal service-level guarantee.
 - A deliberately occupied shared target: 16 movers approach the same stationary occupant. The test requires actual blockage, no arrivals through the occupant, unchanged explicit targets and bounded movement with clearance each step. After the fixture explicitly removes the occupant, at least one mover must complete a trip without bypassing collision. This checks a real contention case separately from random destination sampling; it does not guarantee clearance of every jam.
 
-`npm test` on development machine: **14/14 passed** in ~4.0 s; the focused dense regression simulates 130 seconds in ~3.55 s. No new dependencies; no watchdog, no teleportation, no generalized avoidance or queue system. Actual shared-destination capacity/queues, door/portal bottlenecks, starvation/fairness and bounded collision-checked recovery are Phase 3 navigation/interaction regression cases. The user chose to correct the synthetic corner bias now and defer those broader algorithms. Post-change Colossus test suite confirmed by user-provided terminal output (2026-12-25): **14/14 passed, 0 failed**, total 1819.478 ms; dense 7800-tick regression 1503.925 ms; deliberate occupied-target test 14.938 ms. All three new tests passed. The terminal excerpt does not include a separately verified commit hash; it contains the updated test names introduced in 064dfec. No new paced workload timings or soak claims from this output. Inspect live browser clearance next; no repeat of the one-hour suite is warranted for this destination-only change. Extended foreground LAN/inference test and final user review still remain.
+`npm test` on development machine: **14/14 passed** in ~4.0 s; the focused dense regression simulates 130 seconds in ~3.55 s. No new dependencies; no watchdog, no teleportation, no generalized avoidance or queue system. Actual shared-destination capacity/queues, door/portal bottlenecks, starvation/fairness and bounded collision-checked recovery are Phase 3 navigation/interaction regression cases. The user chose to correct the synthetic corner bias now and defer those broader algorithms. Post-change Colossus test suite confirmed by user-provided terminal output (2026-12-25): **14/14 passed, 0 failed**, total 1819.478 ms; dense 7800-tick regression 1503.925 ms; deliberate occupied-target test 14.938 ms. All three new tests passed. The terminal excerpt does not include a separately verified commit hash; it contains the updated test names introduced in 064dfec. No new paced workload timings or soak claims from this output. Inspect live browser clearance next; no repeat of the one-hour suite is warranted for this destination-only change. The subsequent foreground LAN/inference results are recorded below; physical-scale inspection/G check and final user review remain.
+
+## Post-reflection LAN and concurrent inference test — 2026-12-25
+
+Source: the user's two B-panel JSON exports from the actual LAN client (Thinker/Firefox), build `064dfec` with reflection, Node v22.22.1 on Colossus. User identified first as LLM idle and second as chatting with GPT-OSS about quantum mechanics (active conversational inference). Matching world ID/revision 1, seed 42, 1,000 movers, 1 km square, worker mode, detailed profiling off, 60 Hz kernel / 30 Hz publication, one connected client, same reported graphics configuration (marker scale 3, interpolation/AA/grid enabled, pixel ratio 1). No raw logs, prompts, private addresses or host tokens committed.
+
+Both exports contain 60 one-second reporting windows with nonempty client frame samples. Idle timestamps 17:50:55–17:51:54 UTC; active 17:56:59–17:57:58 UTC. Latest server ticks 41,583 and 63,407 imply about 11m33s and 17m37s of simulation elapsed since reset; same revision and advancing tick/trip counters are consistent with one ongoing run. The export is rolling, not a complete minute-by-minute recording of the whole session. LLM generation duty cycle, token rate, model GPU utilization, actual CPU clocks and exact camera equality were not measured; active label is user-reported conversational use, not an uninterrupted saturation workload.
+
+| Metric | Idle | Active conversation |
+|---|---:|---:|
+| Valid server / client windows | 60 / 60 | 60 / 60 |
+| Mean kernel step (ms) | 0.687 | 0.484 |
+| Median window step p95 (ms) | 0.741 | 0.540 |
+| Median window step p99 (ms) | 0.773 | 0.580 |
+| Worst recorded step (ms) | 0.857 | 1.245 |
+| Mean kernel tick rate (Hz) | 60.04 | 60.03 |
+| Mean step duty (%) | 4.12 | 2.90 |
+| Late / catch-up ticks | 0 / 0 | 0 / 0 |
+| Max sampled scheduler debt (ms) | 0.128 | 0.088 |
+| Mean owner publication rate (Hz) | 30.01 | 30.01 |
+| Mean client receive rate (Hz) | 30.01 | 30.01 |
+| Median / worst window inter-arrival p95 (ms) | 37 / 42 | 37 / 46 |
+| Longest reported inter-arrival (ms) | 68 | 67 |
+| Client sequence gaps / owner skips / transport skips | 0 / 0 / 0 | 0 / 0 / 0 |
+| Maximum sampled outstanding ACKs / socket buffered bytes | 2 / 0 | 1 / 0 |
+| Median client FPS | 60 | 60 |
+| Median window frame p95 (ms) | 17.18 | 17.12 |
+| Draw calls / triangles | 8 / 108,062 | 8 / 108,062 |
+| Median whole AIsland process RSS (MiB) | 117.66 | 102.96 |
+| Median owner heap used (MiB) | 10.66 | 5.35 |
+| Final cumulative trips since reset | 36,618 | 56,148 |
+| Final moved / blocked now | 1,000 / 0 | 1,000 / 0 |
+| Cumulative blocked entity-steps / failed plans since reset | 0 / 0 | 0 / 0 |
+
+Method: unweighted means or medians across per-window summaries. Median p95/p99 is **not** pooled percentile; maxima are max recorded per-window maxima. Memory is AIsland whole process RSS/owner heap, not machine totals or LLM memory. Final cumulative counts are from latest snapshot, not sums of windows. Client frame samples exist in all 120 windows, unlike the earlier preliminary 1k LAN run. All 1000 movers moved in every sampled tick. The two final tick counts differ by 21,824 (~364 simulated seconds) with 19,530 additional trips; cumulative no blocked steps or failed plans reported. These counters do not independently verify physical clearance; G invariant output is not part of these exports.
+
+**Result:** observed real LAN service meets the proposed 1k timing, delivery and rendering targets in both conditions. No observed degradation from representative conversational LLM use; the active mean step was lower, but the sequential single-pair measurements cannot establish a causal speedup (clock behaviour, scheduling, workload and memory reclamation may differ). No timing/network/memory changes justified. No full-window GPU/CPU contention or production LLM-saturation capacity claim. Retain 60/30 Hz worker baseline. For Phase 1, accept the sampled extended LAN and preliminary concurrent-inference measurements; additional long soak is not warranted. Remaining physical-scale visual inspection/G invariant confirmation and user approval to begin Phase 2 only; a brief multi-client smoke can be deferred until multiplayer/transport changes warrant it.
 
 ## Acceptance gate still pending on Colossus
 
@@ -266,7 +302,7 @@ Three new tests in `test/kernel.test.js`:
 - [x] Short LAN 1k baseline: ~60 kernel ticks/s, step p95/p99 below proposed timing targets, no recorded late steps.
 - [x] Controlled repeated 1k loopback tests and 30-minute worker loopback soak: timing/cadence passed, no owner skips or recorded late ticks, maximum measured debt <0.19 ms on soak.
 - [x] Short LAN 1k baseline: ~30 delivered snapshots/s, window inter-arrival p95 below 50 ms, no observed growing backlog, median client ~60 FPS.
-- [ ] Confirm sustained foreground rendering and delivery during extended LAN test.
+- [x] Confirm sustained foreground rendering and delivery in the sampled extended LAN windows after reflection (60/60 windows with frames in each export; rolling history caveat).
 - [x] Short 5k/10k stress and dense 1k LAN exports recorded; 10k delivery pressure noted.
 - [x] Repeat representative raw, paced stress and dense tests under controlled conditions; larger counts not required to pass the 1k budget.
 - [x] Review dense-crowd progress limitation with user; implement approved boundary target reflection and separate dense/shared-target regressions. Local verification and focused raw comparisons passed. Broader navigation/queue handling remains Phase 3.
@@ -274,6 +310,6 @@ Three new tests in `test/kernel.test.js`:
 - [x] Test 30/60/120 rates at comparable workload; revisit threading with heavier workloads. Retain 60/30 Hz worker baseline and inline fallback.
 - [x] 30-minute 1k worker loopback soak: no sequence gaps, ongoing trips, final invariant check passes.
 - [x] Inspect full soak JSON memory and queue trend: bounded observed buffers/ACK backlog and no obvious runaway memory leak, with benchmark retention caveat.
-- [ ] Repeat with actual LAN browser and inference idle/busy as appropriate.
+- [x] Repeat with actual LAN browser and representative inference idle/busy conversational workload; no observed degradation (not a saturation benchmark).
 
 Report outcomes and tradeoffs before proceeding to Phase 2.
