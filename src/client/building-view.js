@@ -20,8 +20,34 @@ function quad(batch,b,points,normal,uv){
   }
   batch.indices.push(base,base+1,base+2,base,base+2,base+3);
 }
+// A pitched roof uses only two slope quads and two end triangles.
+// Winding is oriented by the intended outward normal before batching.
+function polygon(batch,b,points,out,uv){
+  const [a,c,d]=points,v=c.map((n,i)=>n-a[i]),w=d.map((n,i)=>n-a[i]);
+  let n=[v[1]*w[2]-v[2]*w[1],v[2]*w[0]-v[0]*w[2],v[0]*w[1]-v[1]*w[0]];
+  if(n.reduce((sum,x,i)=>sum+x*out[i],0)<0){points=[...points].reverse();n=n.map(x=>-x);}
+  const len=Math.hypot(...n);n=n.map(x=>x/len);
+  if(points.length===4){quad(batch,b,points,n,uv);return;}
+  const base=batch.positions.length/3;
+  for(const p of points){const q=transformPoint(b,p[0],p[2]);batch.positions.push(q.x,p[1],q.z);
+    batch.normals.push(n[0]*b.right.x+n[2]*b.front.x,n[1],n[0]*b.right.z+n[2]*b.front.z);batch.uv.push(...uv(p));}
+  batch.indices.push(base,base+1,base+2);
+}
 function addPart(batch,b,p){
   const {minX:a,minY:c,minZ:e,maxX:d,maxY:f,maxZ:g}=p;
+  if(p.kind==='gable'||p.kind==='gable-end'){
+    const mx=(a+d)/2,mz=(e+g)/2,alongZ=p.axis==='z';
+    const lowA=alongZ?[[a,c,e],[a,c,g]]:[[a,c,e],[d,c,e]];
+    const lowB=alongZ?[[d,c,e],[d,c,g]]:[[a,c,g],[d,c,g]];
+    const ridge=alongZ?[[mx,f,e],[mx,f,g]]:[[a,f,mz],[d,f,mz]];
+    if(p.kind==='gable'){
+      for(const edge of [lowA,lowB])polygon(batch,b,[edge[0],edge[1],ridge[1],ridge[0]],[0,1,0],([x,,z])=>[x,z]);
+    }else{
+      const i=p.end===1?1:0;
+      polygon(batch,b,[lowA[i],lowB[i],ridge[i]],alongZ?[0,0,p.end]:[p.end,0,0],([x,y,z])=>[alongZ?x:z,y]);
+    }
+    return;
+  }
   const front=[[a,c,g],[d,c,g],[d,f,g],[a,f,g]];
   if(p.kind==='sign'){quad(batch,b,front,[0,0,1],([x,y])=>[x-a,y-c]);return;}
   if(p.kind==='top'){quad(batch,b,[[a,f,g],[d,f,g],[d,f,e],[a,f,e]],[0,1,0],([x,,z])=>[x,z]);return;}
@@ -37,7 +63,18 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],furnitureBatches=new Map(),furnitureInstances=new Map();
   let disposed=false;
   function material(id){
-    if(!materials.has(id))materials.set(id,new THREE.MeshLambertMaterial({color:BUILDING_MATERIALS[id]??FURNITURE_MATERIALS[id]}));
+    if(!materials.has(id)){
+      const m=new THREE.MeshLambertMaterial({color:BUILDING_MATERIALS[id]??FURNITURE_MATERIALS[id]});
+      // Analytic siding lines fade at distance; no individual planks/texture.
+      if(id==='house-siding'){
+        m.onBeforeCompile=shader=>{
+          shader.vertexShader='varying float sidingHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsidingHeight = position.y;');
+          shader.fragmentShader='varying float sidingHeight;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat board = sidingHeight / 0.18; float footprint = fwidth(board); float seam = 1.0-smoothstep(0.02,0.08+footprint,abs(fract(board+0.5)-0.5)); diffuseColor.rgb *= 1.0-0.16*seam*(1.0-smoothstep(0.1,0.7,footprint));');
+        };
+        m.customProgramCacheKey=()=> 'house-siding-v1';
+      }
+      materials.set(id,m);
+    }
     return materials.get(id);
   }
   function geometry(batch){

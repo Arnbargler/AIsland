@@ -46,3 +46,8 @@ The project remains browser-first with Node.js and Three.js. Phase 1 has been ac
 ## First shop design (approved)
 
 User chose option 1 from the [four storefront concepts](PHASE3_SHOP.md): red brick masonry, cream stone trim and dark green GROCER storefront. The initial low-poly prototype implements these materials, a simple open entrance and textured sign; the concept sheet is a reference only.
+
+
+## First home designs (approved)
+
+User selected original 1950s brick bungalow (#1) and Cape Cod cottage (#2) with a shared single-storey two-bedroom floor plan. See [Phase 3D](PHASE3_HOMES.md). Simple pitched roofs, brick or cream siding, restrained trim/green shutters, one at-grade driveway and a separate path. Keep compatible lots compact and flexible, rather than standardizing the entire city on one lot dimension. Concept references are not literal construction plans; implementation adapts the room layout to safe measured apertures, eliminates entrance steps, and uses reusable original mesh parts.

@@ -3,7 +3,7 @@ import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../s
 import {SpatialGrid} from './grid.js';
 import {StreetWalking} from './street-walking.js';
 import {Activities} from './activities.js';
-import {MAX_TEST_SHOPS} from '../shared/buildings.js';
+import {MAX_TEST_SHOPS,MAX_TEST_HOMES} from '../shared/buildings.js';
 import {Traffic,MAX_VEHICLES_PER_TYPE,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
 const ANGLES=[Math.PI/4,Math.PI/2,3*Math.PI/4];
@@ -18,12 +18,13 @@ export function validateConfig(c) {
   const streets=c.layout==="streets",cars=c.cars??(streets?DEFAULT_CARS:0),buses=c.buses??(streets?DEFAULT_BUSES:0);
   if(!num(cars,0,MAX_VEHICLES_PER_TYPE)||!num(buses,0,MAX_VEHICLES_PER_TYPE)||(!streets&&(cars||buses)))throw new Error('Invalid vehicle count (0–1000 of each type, streets only)');
   const shops=c.shops??0;if(!num(shops,0,MAX_TEST_SHOPS)||(!streets&&shops))throw Error('Invalid test shop count (0–64, streets only)');
+  const homes=c.homes??0;if(!num(homes,0,MAX_TEST_HOMES)||(!streets&&homes))throw Error('Invalid test home count (0–64, streets only)');
   const activities=c.activities??false;
   if(typeof activities!=='boolean'||(activities&&(!streets||!shops)))throw Error('Live activities require test shops');
   const trafficDistribution=c.trafficDistribution===undefined?'centralized':c.trafficDistribution;
   if(!['centralized','distributed'].includes(trafficDistribution)||(!streets&&trafficDistribution==='distributed'))throw Error('Invalid traffic distribution (centralized or distributed; distributed requires streets)');
   // Omit the default to preserve earlier canonical configs and replay digests.
-  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(activities?{activities:true}:{})}:{})};
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(activities?{activities:true}:{})}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {
@@ -43,8 +44,11 @@ export class Kernel {
     this.spawnState=(this.config.seed^0xa9d38e51)>>>0;
     for(let i=0;i<config.count;i++) this.spawn();
     this.activities=this.config.activities?new Activities(this):null;
-    if(this.activities)this.activities.seed();
-    else if(this.street?.hasBuildings)this.street.seedShopVisits(this.world.streetGeometry.buildings);
+    // Reserve nearby existing walkers for the new residential inspection
+    // before the commercial test recruits its own movers. No new actors.
+    const homeVisitors=this.config.homes?this.street.seedHomeVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='home')):undefined;
+    if(this.activities)this.activities.seed(homeVisitors?new Set([...homeVisitors].map(i=>this.id[i])):undefined);
+    else if(this.street?.hasBuildings)this.street.seedShopVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='shop'),homeVisitors);
     this.traffic=this.street&&(this.config.cars+this.config.buses)>0?new Traffic(this,this.config.cars,this.config.buses):null;
   }
   randomFor(i){

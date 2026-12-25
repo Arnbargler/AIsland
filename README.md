@@ -28,6 +28,8 @@ To view the street slice with brick paving, marked crossings, standard empty lot
 
 To inspect our first furnished modular grocery shop in the city, use `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --shops=6`. G has test shop count, Shop close-up, Shop interior, Hide shop roofs and clearance; B shows actual doorway crossings, parking spaces and furniture/use positions. See [Phase 3A shop](docs/PHASE3_SHOP.md) and [Phase 3B furnishing](docs/PHASE3_FURNISHING.md). Add `--activities=1` (or enable Live shop activities in G and reset) to test autonomous browsing, wandering, scripted social encounters and departures. **N** opens the read-only Sim inspector. See [Phase 3C activities](docs/PHASE3_ACTIVITIES.md).
 
+For the first residential recipes, add `--homes=12` (or Test homes in G). Brick bungalow and Cape Cod cottage alternate, each with a flexible compatible lot, one driveway, two bedrooms and shared reusable furnishings. Home design / Home close-up / Home interior inspect either prototype. See [Phase 3D homes](docs/PHASE3_HOMES.md).
+
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
 The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.
@@ -61,6 +63,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Phase 3A shop](docs/PHASE3_SHOP.md) | First modular commercial storefront, physically connected entrance, original building/sign atlas and tests |
 | [Phase 3B furnishing](docs/PHASE3_FURNISHING.md) | Compact front parking, reusable furniture catalogue, produce textures and reachable shop use positions |
 | [Phase 3C activities](docs/PHASE3_ACTIVITIES.md) | Optional live interactions, event-driven dwell, personality, shop visits, claims and N inspector |
+| [Phase 3D homes](docs/PHASE3_HOMES.md) | Two original housing recipes, flexible plot fit, parking, furnishings and access tests |
 | [Handoff](docs/HANDOFF.md) | Current status and the next authorized step |
 
 ## Principles

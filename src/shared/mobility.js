@@ -49,7 +49,7 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[]){
       const at=add(l.id+':walk',l.sidewalkPort.x,l.sidewalkPort.z),door=add(l.id+':entrance',entry.x,entry.z);
       link(e.id+':walk:'+side+':'+seq++,prev,at,'sidewalk',P.walk,true);
       const approach=link(l.id+':approach',at,door,'entrance',P.lotApproach);prev=at;
-      if(building)links[approach].shopApproach=building.id;
+      if(building)links[approach][building.kind==='home'?'homeApproach':'shopApproach']=building.id;
       if(building){
         const nav=building.navigation,inside=add(building.id+':inside',nav.inside.x,nav.inside.z);
         const portal=link(building.id+':doorway',door,inside,'doorway',nav.portalWidth);

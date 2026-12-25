@@ -7,7 +7,7 @@ const other=(l,n)=>l.a===n?l.b:l.a;
 // convex centre-safe corridor, and transitions only occur in shared pockets.
 export class StreetWalking {
   constructor(kernel,network){
-    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.entries=0;this.exits=0;this.initialVisits=0;this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
+    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.entries=0;this.exits=0;this.initialVisits=0;this.initialHomeVisits=0;this.homeEntries=0;this.homeExits=0;this.homes=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').length;this.bedSlots=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;this.homeIds=new Set(kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').map(b=>b.id));this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
   }
   spawn(random){
     const n=this.net,at=random()*n.spawnLength;
@@ -20,10 +20,10 @@ export class StreetWalking {
     const l=this.net.links[this.k.walkLink[i]];
     return !!l&&inRect(l.safe,x,z)&&inRect(l.safe,nx,nz);
   }
-  seedShopVisits(buildings){
+  seedShopVisits(buildings,used=new Set()){
     // Explicit test destinations, assigned once to existing nearby walkers.
     // No spawn repositioning or special movement. Normal local trips resume.
-    const k=this.k,used=new Set();
+    const k=this.k;
     for(const b of buildings){
       const order=Array.from({length:k.count},(_,i)=>i).filter(i=>!used.has(i)).sort((i,j)=>{
         const d=i=>(k.x[i]-b.origin.x)**2+(k.z[i]-b.origin.z)**2;
@@ -35,19 +35,35 @@ export class StreetWalking {
         if(this.plan(i,p.x,p.z)){used.add(i);this.initialVisits++;}
       }
     }
+    return used;
+  }
+  seedHomeVisits(buildings,used=new Set()){
+    // Only ordinary test visits, not ownership or scripted domestic schedules.
+    const k=this.k;
+    for(const b of buildings){
+      const order=Array.from({length:k.count},(_,i)=>i).filter(i=>!used.has(i)&&!k.activities?.active.has(k.id[i])).sort((i,j)=>{
+        const d=i=>(k.x[i]-b.origin.x)**2+(k.z[i]-b.origin.z)**2;
+        return d(i)-d(j)||k.id[i]-k.id[j];
+      });
+      const targets=b.slots.filter(s=>s.role==='sleep').map(s=>s.position);
+      for(const [n,i] of order.slice(0,2).entries())if(targets.length&&this.plan(i,targets[n%targets.length].x,targets[n%targets.length].z)){
+        used.add(i);this.initialHomeVisits++;
+      }
+    }
+    return used;
   }
   recordThreshold(i,x,z,nx,nz){
-    const t=this.net.links[this.k.walkLink[i]]?.threshold;if(!t)return;
+    const l=this.net.links[this.k.walkLink[i]],t=l?.threshold;if(!t)return;
     const d=(x,z)=>(x-t.x)*t.front.x+(z-t.z)*t.front.z;
-    const a=d(x,z)<0,b=d(nx,nz)<0;if(!a&&b)this.entries++;if(a&&!b)this.exits++;
+    const a=d(x,z)<0,b=d(nx,nz)<0;if(!a&&b){this.entries++;if(this.homes&&this.homeIds.has(l.building))this.homeEntries++;}if(a&&!b){this.exits++;if(this.homes&&this.homeIds.has(l.building))this.homeExits++;}
   }
   buildingStats(){
-    let inside=0;const k=this.k;
+    let inside=0,homeInside=0;const k=this.k;
     for(let i=0;i<k.count;i++){
       const l=this.net.links[k.walkLink[i]],t=l.threshold;
-      if(l.kind==='interior'||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0))inside++;
+      if(l.kind==='interior'||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0)){inside++;if(this.homes&&this.homeIds.has(l.building))homeInside++;}
     }
-    return {shops:k.world.streetGeometry.buildings.length,inside,entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
+    return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
   }
   remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;}
   assign(i,steps){

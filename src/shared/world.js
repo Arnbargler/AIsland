@@ -15,10 +15,10 @@ export function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function generateWorld({seed = 42, size = 1000, revision = 1, layout = 'primitive', shops = 0} = {}) {
+export function generateWorld({seed = 42, size = 1000, revision = 1, layout = 'primitive', shops = 0, homes = 0} = {}) {
   const random = rng(seed ^ 0x45abcd13);
   const h = size / 2;
-  if(layout==='streets')return {schemaVersion:2,id:'street-island',revision,seed,bounds:{minX:-h,maxX:h,minZ:-h,maxZ:h},terrain:{type:'flat',y:0},obstacles:[],streets:generateStreets(size,random,shops)};
+  if(layout==='streets')return {schemaVersion:2,id:'street-island',revision,seed,bounds:{minX:-h,maxX:h,minZ:-h,maxZ:h},terrain:{type:'flat',y:0},obstacles:[],streets:generateStreets(size,random,shops,homes)};
   const obstacles = [
     [-.17, -.13, .10, .045], [.12, .16, .045, .13],
     [.19, -.20, .10, .05], [-.20, .20, .08, .05],

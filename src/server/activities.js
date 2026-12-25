@@ -16,6 +16,7 @@ export class Activities {
     this.people=new Map();this.active=new Set();this.claims=new Map();this.events=new Map();this.venues=new Map();this.near=new Map();
     this.counters={decisions:0,visits:0,departures:0,browses:0,wanders:0,chats:0,clerkChats:0,shopperChats:0,completed:0,planFailures:0};
     for(const b of k.world.streetGeometry.buildings){
+      if(b.kind==='home')continue;
       const links=this.net.links.map((l,i)=>l.building===b.id&&l.kind==='interior'?i:-1).filter(i=>i>=0);
       const approach=this.net.links.findIndex(l=>l.shopApproach===b.id);
       if(approach<0)continue;
@@ -126,9 +127,9 @@ export class Activities {
     if(entering){this.endVisit(r,false);return this.street.choose(i);}
     return this.leave(i,r,v);
   }
-  seed(){
+  seed(used=new Set()){
     // Nearby existing movers only; no extra spawns or artificial poses.
-    const k=this.k,used=new Set();
+    const k=this.k;
     for(const v of this.venues.values()){
       const work=v.slots.find(s=>s.role==='work'),first=v.slots.find(s=>s.role==='browse');
       const p=work?.position??first?.position;if(!p)continue;

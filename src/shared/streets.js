@@ -1,4 +1,4 @@
-import {compileBuildings,selectShopPlacements} from './buildings.js';
+import {compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
 import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES,WALK_RADIUS} from './mobility.js';
 // First street compiler: one flat, orthogonal profile. All rectangles use metres.
 // Authored edges are logical connections, not rendering subdivisions.
@@ -20,7 +20,7 @@ function local(e,s,t,u,v){return rect(e.a.x+e.dx*s-e.dz*t,e.a.z+e.dz*s+e.dx*t,e.
 function point(e,s,t){return {x:e.a.x+e.dx*s-e.dz*t,z:e.a.z+e.dz*s+e.dx*t};}
 const nodeRect=(n,x,z,u,v)=>rect(n.x+x,n.z+z,n.x+u,n.z+v);
 const inset=(r,m)=>rect(r.minX+m,r.minZ+m,r.maxX-m,r.maxZ-m);
-export function generateStreets(size,random,shops=0){
+export function generateStreets(size,random,shops=0,homes=0){
   if(size<120)error('street maps require at least 120 m');
   const margin=R+18+4,n=Math.max(2,Math.floor((size-2*margin)/115)+1);
   const axis=()=>Array.from({length:n},(_,i)=>Math.round((-size/2+margin+i*(size-2*margin)/(n-1)+(i>0&&i<n-1?(random()-.5)*12:0))*100)/100);
@@ -43,7 +43,7 @@ export function generateStreets(size,random,shops=0){
       choices.forEach((p,i)=>{lots.push({id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start:at,width:p.width,depth:p.depth});at+=p.width+gap;});
     }
   }
-  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops);return result;
+  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings)];return result;
 }
 
 export function compileStreets(streets,bounds){
@@ -112,8 +112,11 @@ export function compileStreets(streets,bounds){
         rearAxle:{x:stall.center.x-stall.front.x*shift,z:stall.center.z-stall.front.z*shift}});
       surface('asphalt',local(e,s0,R*l.side,s1,(R+setback)*l.side));
       const near=R+setback-stall.local.maxZ,far=R+setback-stall.local.minZ;
-      for(const x of [s0+.06,s1-.14])mark('parking',local(e,x,near*l.side,x+.08,far*l.side));
-      mark('parking',local(e,s0+.06,(far-.08)*l.side,s1-.06,far*l.side));
+      // Residential driveways are ordinary pads, not striped shop bays.
+      if(b.kind!=='home'){
+        for(const x of [s0+.06,s1-.14])mark('parking',local(e,x,near*l.side,x+.08,far*l.side));
+        mark('parking',local(e,s0+.06,(far-.08)*l.side,s1-.06,far*l.side));
+      }
     }
   }
   for(const drives of driveByRoad.values())drives.sort((a,b)=>a.s0-b.s0);

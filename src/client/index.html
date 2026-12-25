@@ -20,7 +20,7 @@
     <p id="runInfo" class="muted">Waiting for server</p>
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
     <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
-    <div id="buildingPanel" hidden><div class="section-label">Test shops</div><dl id="buildingStats"></dl></div>
+    <div id="buildingPanel" hidden><div class="section-label">Test buildings</div><dl id="buildingStats"></dl></div>
     <div id="activitiesPanel" hidden><div class="section-label">Live activities</div><dl id="activitiesStats"></dl></div>
     <div class="section-label">Transport</div><dl id="networkStats"></dl>
     <div class="section-label">Browser</div><dl id="browserStats"></dl>
@@ -32,7 +32,10 @@
     <button id="streetClose" type="button" hidden>Street close-up</button>
     <button id="shopClose" type="button" hidden>Shop close-up</button>
     <button id="shopInterior" type="button" hidden>Shop interior</button>
-    <label class="check" id="roofRow" hidden><input id="hideRoofs" type="checkbox"> Hide shop roofs (inspection)</label>
+    <label class="field" id="homeStyleRow" hidden>Home design <select id="homeStyle"><option value="brick-bungalow-v1">Brick bungalow</option><option value="cape-cod-v1">Cape Cod cottage</option></select></label>
+    <button id="homeClose" type="button" hidden>Home close-up</button>
+    <button id="homeInterior" type="button" hidden>Home interior</button>
+    <label class="check" id="roofRow" hidden><input id="hideRoofs" type="checkbox"> Hide building roofs (inspection)</label>
     <p id="buildingTextureStatus" class="muted" role="status" hidden></p>
     <label class="check"><input id="night" type="checkbox" disabled> Night preview</label>
     <label class="check"><input id="walkDebug" type="checkbox" disabled> Show pedestrian routes</label>
@@ -55,6 +58,7 @@
       <label class="field">Seed <input id="seed" type="number" min="0" max="4294967295" required value="42"></label>
       <label class="field">Map width (m) <input id="size" type="number" min="40" max="2000" required value="1000"></label>
       <label class="field">Test shops <input id="shops" type="number" min="0" max="64" required value="0"></label>
+      <label class="field">Test homes <input id="homes" type="number" min="0" max="64" required value="0"></label>
       <label class="check"><input id="activities" type="checkbox"> Live shop activities (experimental)</label>
       <label class="field">Test cars <input id="cars" type="number" min="0" max="1000" required value="16"></label>
       <label class="field">Test buses <input id="buses" type="number" min="0" max="1000" required value="4"></label>

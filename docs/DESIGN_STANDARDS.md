@@ -48,3 +48,8 @@ See [Phase 2B](PHASE2_MOBILITY.md) for measured/validated geometry: 7 m straight
 ## Compact front parking prototype
 
 [Phase 3B](PHASE3_FURNISHING.md) uses the same nominal 12 × 18 m lot, now 8 × 10.5 m shop shell at 5.5 m front setback, two 2.9 × 5.2 m parking bays and a separate central 2 m pedestrian approach. Derive at-grade driveway ports, curb cuts, preserved brick pedestrian crossing, bay targets and visual markings from the same lot transform. No drive-through traffic is permitted until swept maneuvers, pedestrian arbitration and capacity reservations have their own tests. Future building recipes should accommodate compact parking where physically compatible; no fake ornamental spaces.
+
+
+## First residential lot compatibility
+
+User explicitly prefers flexible plot dimensions over universal standard lots. [Phase 3D](PHASE3_HOMES.md) validates the bungalow/cottage's 8 × 10.5 m shell against its own 5.5 m front, 1 m side and 0.75 m rear clearance, minimum 10 × 16.75 m plot. Any larger compatible authored plot is allowed, including fractional dimensions. Generated homes use varied compact plots while retaining road frontage midpoints; the shop-specific 12 × 18 m prototype does not define an island-wide standard. Maintain independent driveway and walkway geometry and reject physical fit failures rather than shrinking a building or parking space to force a placement.

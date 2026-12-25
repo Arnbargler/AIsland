@@ -49,3 +49,8 @@ Schema v2 optionally authors `streets.buildings` as an array of `{id,lot,recipe}
 ## Phase 3B implemented subset
 
 The new shop recipe adds optional explicit authored `furniture` per building placement, with stable local ID, versioned model, local X/Z pose, quarter-turn rotation and permitted stock variation. Shared catalogue and compiler derive transformed render instances, solid footprints and use positions, reject overlaps and require the positions to remain on reachable aisles. Valid pose edits round trip under the existing world definition. Parking bay and driveway geometry derives from lot/frontage and recipe. No live move command or editor UI yet; the future editor uses the same validation. See [Phase 3B](PHASE3_FURNISHING.md).
+
+
+### Residential compatibility (Phase 3D)
+
+The same building placement schema now supports two home recipes and their independently posed furniture. A home declares its minimum physical plot envelope, not a required named lot profile. The editor must accept fractional and larger suitable plots and validate clearance/approach/parking in the shared compiler. Procedural generation may shrink selected vacant envelopes to varied compact residential dimensions without moving street frontage midpoints. Shop and home placements share the same one-per-lot rule and collision/navigation/render pipeline. See [Phase 3D](PHASE3_HOMES.md).

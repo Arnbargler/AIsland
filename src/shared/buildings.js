@@ -1,3 +1,5 @@
+import {BUNGALOW_RECIPE,COTTAGE_RECIPE,HOME_RECIPES,HOME_FIT,MAX_TEST_HOMES,houseRecipe} from './houses.js';
+export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the at-grade doorway plane.
@@ -7,7 +9,7 @@ export const LEGACY_SHOP_RECIPE='main-street-shop-v1';
 export const SHOP_RECIPE='main-street-shop-v2';
 export const BUILDING_MATERIALS=Object.freeze({
   'wall-brick':0x97513d,'cream-stone':0xd5bd96,'shop-green':0x284a42,'glass':0x49616a,
-  'shop-floor':0xa49d8d,'roof':0x555655,'grocer-sign':0x294b3e
+  'shop-floor':0xa49d8d,'roof':0x555655,'grocer-sign':0x294b3e,'house-siding':0xddd0af,'house-trim':0xe5dfce,'interior-wall':0xe1d8c5
 });
 const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
 function mainStreet(furnished=false){
@@ -78,7 +80,7 @@ function mainStreet(furnished=false){
       {id:'cold-b',model:'cold-case-v1',x:1.45,z:-9.65,rotation:0}
     ]:[],parts};
 }
-export const BUILDING_CATALOG=freeze({[LEGACY_SHOP_RECIPE]:mainStreet(),[SHOP_RECIPE]:mainStreet(true)});
+export const BUILDING_CATALOG=freeze({[LEGACY_SHOP_RECIPE]:mainStreet(),[SHOP_RECIPE]:mainStreet(true),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
 const fits=(r,b)=>r.minX>=b.minX-1e-6&&r.maxX<=b.maxX+1e-6&&r.minZ>=b.minZ-1e-6&&r.maxZ<=b.maxZ+1e-6;
 export const transformPoint=(b,x,z)=>({x:b.origin.x+b.right.x*x+b.front.x*z,z:b.origin.z+b.right.z*x+b.front.z*z});
 function worldRect(b,p){
@@ -88,18 +90,26 @@ function worldRect(b,p){
 // Authored placements are catalogue IDs on authored lots. Generated and
 // manually authored placements compile identically, no renderer dependency.
 export function compileBuildings(placements,lots,ids){
-  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS)fail('placement count');
-  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];
+  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_HOMES)fail('placement count');
+  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,shops=0;
   for(const p of placements){
     if(!p||(Object.keys(p).length!==(Object.hasOwn(p,'furniture')?4:3)||!['id','lot','recipe'].every(k=>Object.hasOwn(p,k)))||typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||
        !Object.hasOwn(BUILDING_CATALOG,p.recipe)||!byLot.has(p.lot)||used.has(p.lot))fail('placement/lot/recipe '+p?.id);
     ids.add(p.id);used.add(p.lot);
     const lot=byLot.get(p.lot),recipe=BUILDING_CATALOG[p.recipe];
+    if(recipe.kind==='home'?++homes>MAX_TEST_HOMES:++shops>MAX_TEST_SHOPS)fail('placement count by type');
     const dx=lot.sidewalkPort.x-lot.entrance.x,dz=lot.sidewalkPort.z-lot.entrance.z;
     const front={x:Math.sign(dx),z:Math.sign(dz)},right={x:front.z,z:-front.x};
     if(Math.abs(front.x)+Math.abs(front.z)!==1)fail('nonorthogonal frontage');
-    const b={id:p.id,lot:p.lot,recipe:p.recipe,origin:{x:lot.entrance.x-front.x*(recipe.frontSetback-2),z:lot.entrance.z-front.z*(recipe.frontSetback-2)},front,right,parts:recipe.parts};
+    const b={id:p.id,lot:p.lot,recipe:p.recipe,kind:recipe.kind??'shop',origin:{x:lot.entrance.x-front.x*(recipe.frontSetback-2),z:lot.entrance.z-front.z*(recipe.frontSetback-2)},front,right,parts:recipe.parts};
     b.bounds=worldRect(b,{minX:-recipe.width/2,maxX:recipe.width/2,minZ:-recipe.depth,maxZ:0});
+    // House-specific clearance, not the legacy shop's fixed 2m inset.
+    if(recipe.fit){
+      const w=Math.abs(right.x)*(lot.bounds.maxX-lot.bounds.minX)+Math.abs(right.z)*(lot.bounds.maxZ-lot.bounds.minZ);
+      const d=Math.abs(front.x)*(lot.bounds.maxX-lot.bounds.minX)+Math.abs(front.z)*(lot.bounds.maxZ-lot.bounds.minZ);
+      if(w<recipe.fit.width-1e-6||d<recipe.fit.depth-1e-6)fail('home lot too small '+p.id);
+      lot.footprint=worldRect(b,{minX:-w/2+recipe.fit.side,maxX:w/2-recipe.fit.side,minZ:-(d-recipe.frontSetback-recipe.fit.back),maxZ:0});
+    }
     if(!fits(b.bounds,lot.footprint))fail('shell outside lot footprint '+p.id);
     b.walls=[];
     for(const part of recipe.parts){
@@ -132,4 +142,24 @@ export function selectShopPlacements(streets,count){
   }).sort((a,b)=>Number(b.small)-Number(a.small)||a.d-b.d||(a.l.id<b.l.id?-1:a.l.id>b.l.id?1:0));
   if(candidates.length<count)fail('not enough compatible lots; reduce test shops or enlarge map');
   return candidates.slice(0,count).map(({l})=>({id:'shop-'+l.id,lot:l.id,recipe:SHOP_RECIPE,furniture:BUILDING_CATALOG[SHOP_RECIPE].furniture.map(p=>({...p}))}));
+}
+
+// Procedural lots are merely a starting envelope. Shrink selected residential
+// plots around the same frontage midpoint; manual authoring can choose any
+// dimensions that pass the identical compiler fit/clearance test.
+export function selectHomePlacements(streets,count,occupied=[]){
+  if(!Number.isInteger(count)||count<0||count>MAX_TEST_HOMES)fail('home count');
+  if(!count)return [];
+  const reserved=new Set(occupied.map(p=>p.lot)),nodes=new Map(streets.nodes.map(n=>[n.id,n])),roads=new Map(streets.edges.map(e=>[e.id,e]));
+  const candidates=streets.lots.filter(l=>!reserved.has(l.id)&&l.width>=HOME_FIT.width&&l.depth>=HOME_FIT.depth).map(l=>{
+    const e=roads.get(l.road),a=nodes.get(e.a),b=nodes.get(e.b),length=Math.hypot(b.x-a.x,b.z-a.z),s=l.start+l.width/2;
+    return {l,d:Math.hypot(a.x+(b.x-a.x)*s/length,a.z+(b.z-a.z)*s/length)};
+  }).sort((a,b)=>a.d-b.d||(a.l.id<b.l.id?-1:a.l.id>b.l.id?1:0));
+  if(candidates.length<count)fail('not enough compatible lots; reduce test homes or enlarge map');
+  return candidates.slice(0,count).map(({l},i)=>{
+    const width=Math.min(l.width,10+i%3),depth=Math.min(l.depth,17+(i%3)*.5);
+    l.start+=(l.width-width)/2;l.width=width;l.depth=depth;
+    const recipe=HOME_RECIPES[i%HOME_RECIPES.length];
+    return {id:'home-'+l.id,lot:l.id,recipe,furniture:BUILDING_CATALOG[recipe].furniture.map(p=>({...p}))};
+  });
 }
