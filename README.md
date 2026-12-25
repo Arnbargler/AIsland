@@ -4,11 +4,11 @@ A browser-first living island simulation, built from a clean slate with Node.js 
 
 AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a town; this project is our opportunity to design the engine, world and assets together. The [original project](https://github.com/Arnbargler/AIworld) remains the playable prototype and historical reference. **No old implementation code, models, textures or other assets are being imported.**
 
-## Current milestone: 1 — moving-entity testbed
+## Phase 1 complete — moving-entity testbed
 
 The first original implementation is runnable: a deterministic authoritative Node.js simulation, minimal authored flat map, swept collision and local avoidance, binary full snapshots, and a Three.js browser viewer. It starts with **1,000 independently moving entities**; 5,000 and 10,000 are stress presets. No old code or assets were imported.
 
-Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a long-duration crowd blockage despite valid clearance; random destination reflection now corrects the demonstrated artificial corner bias, with 14/14 updated tests passing locally and on Colossus. The earlier Colossus benchmarks are the pre-fix baseline. Post-reflection extended LAN and preliminary concurrent GPT-OSS conversation tests meet timing/delivery/render targets in observed windows. Physical-scale inspection/G clearance confirmation and user approval remain before Phase 2. See [Phase 1 results](docs/PHASE1.md).
+Phase 1 implementation and Colossus automated benchmarks are complete: **11/11 regression tests, 36/36 valid final benchmark states and no recorded late ticks or sequence gaps in the final 27 paced runs**. Short LAN results and 30-minute loopback soak are recorded. Repeated dense stress revealed a long-duration crowd blockage despite valid clearance; random destination reflection now corrects the demonstrated artificial corner bias, with 14/14 updated tests passing locally and on Colossus. The earlier Colossus benchmarks are the pre-fix baseline. Post-reflection extended LAN and preliminary concurrent GPT-OSS conversation tests meet timing/delivery/render targets in observed windows. User confirmed the live G clearance/identity check passed (`15a990c59d62`). Phase 1 acceptance complete; Phase 2 is ready for world geometry. See [Phase 1 results](docs/PHASE1.md).
 
 ### Run on Colossus (trusted LAN)
 
