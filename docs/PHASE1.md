@@ -1,6 +1,6 @@
 # Phase 1 — simulation testbed (0.1.0)
 
-**Status:** implemented; development-machine smoke tests pass and short Colossus LAN tests at 1k/5k/10k plus a dense 1k fixture are recorded below. Repeated controlled two-minute samples, extended LAN acceptance and 30-minute soak remain pending. Phase 2 is not started.
+**Status:** implemented; short Colossus LAN tests, repeated two-minute inline/worker comparison and 30-minute worker loopback soak are recorded below. The measured loopback cadence/delivery and final invariants passed. Full memory-trend review, extended LAN/dense tests and remaining acceptance items are pending. Phase 2 is not started.
 
 ## Starting and observing
 
@@ -107,7 +107,49 @@ Findings:
 - Dense fixture handled vastly more candidate checks with short stops and no failed target plans. Its lower average step time does not prove density makes the kernel cheaper (smaller grid locality, workload/runtime differences are possible). No long-run crowd or physical invariant claim from these exports alone.
 - Eight draw calls throughout is the instanced renderer working as intended. Keep this baseline; no immediate architecture rewrite or new dependencies justified.
 
-Next: stop the normal server for an isolated loopback benchmark, run the 30-minute worker soak and three repeated 120-second inline/worker samples using the commands above, upload the resulting summary JSON privately for review. Verify final invariants, repeat dense test for at least two minutes, and perform a longer real-browser LAN run with stable camera/graphics settings. Compare controlled threading results before deciding the default. Browser exports alone do not establish final clearance invariants; use the G check outside the measuring window. 
+Next: the 30-minute worker soak and three-repeat inline/worker benchmark are completed below. Repeat dense test for at least two minutes and perform a longer actual LAN browser run with stable camera/graphics settings. Browser exports alone do not establish final clearance invariants; use the G check outside the measuring window. 
+
+## Colossus loopback soak and threading comparison — 2026-12-25
+
+Source: user-provided terminal summaries from the benchmark commands above, tested commit c32ef9a, Node v22.22.1, Colossus Ryzen AI 9 HX PRO 370. 1,000 movers, seed 42, 1 km map, 60 Hz kernel / 30 Hz publication, profile enabled as part of benchmark. These are real-time loopback WebSocket tests with acknowledgements (not actual LAN/WebGL tests). Warm-up 10 seconds each. No inference-load assertion. Detailed per-window memory/queue series were not provided; request the full soak JSON to verify long-term RSS/heap trend before marking that part of acceptance.
+
+### 30-minute worker soak
+
+| Metric | Result |
+|---|---:|
+| Measured elapsed time | 1800.001 s |
+| Snapshots received | 54,000 |
+| Receive rate | 29.99998 Hz |
+| Kernel rate (complete measured windows) | 60.021 Hz |
+| Measured step samples | 107,939 |
+| Step mean / p95 / p99 / max | 0.692 / 0.758 / 0.830 / 1.749 ms |
+| Inter-arrival mean / p95 / max | 33.333 / 34.816 / 37.327 ms |
+| Pose age mean / p95 / max (loopback) | 0.791 / 1 / 3 ms |
+| Owner skips / sequence gaps / late ticks | 0 / 0 / 0 |
+| Maximum measured scheduler debt | 0.188 ms |
+| Bytes/s (snapshot payload) | 481,200 |
+| Final invariant check | valid: true |
+
+Last stats sample (tick 108545, includes warm-up): 97,014 trips, 86 cumulative blocked steps, 0 blocked at sample, longest stop 0.117 s, zero failed plans; all 1,000 moved in sampled tick. Process RSS ~123.2 MiB and owner heap ~8.39 MiB in last stats window. Last received tick 108600. This establishes a stable measured cadence, delivery and valid final state for the 30-minute loopback soak, but last-memory observation alone does not prove absence of a leak.
+
+### Inline vs worker (three 120-second measured runs each)
+
+| Metric | Inline 1 | Inline 2 | Inline 3 | Worker 1 | Worker 2 | Worker 3 |
+|---|---:|---:|---:|---:|---:|---:|
+| Mean step (ms) | 0.699 | 0.695 | 0.691 | 0.697 | 0.709 | 0.700 |
+| Step p95 (ms) | 0.766 | 0.765 | 0.750 | 0.768 | 0.782 | 0.770 |
+| Step p99 (ms) | 0.799 | 0.810 | 0.784 | 0.808 | 0.817 | 0.812 |
+| Worst step (ms) | 1.923 | 1.466 | 1.055 | 1.090 | 1.091 | 1.044 |
+| Arrival p95 (ms) | 34.67 | 34.69 | 34.72 | 34.67 | 34.62 | 34.68 |
+| Frames received | 3600 | 3600 | 3600 | 3600 | 3600 | 3600 |
+| Owner skips / client gaps / late ticks | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 |
+| Final verification | pass | pass | pass | pass | pass | pass |
+
+Medians across three runs per mode: mean step 0.695/0.700 ms, step p95 0.765/0.770 ms, step p99 0.799/0.812 ms, mean pose age 0.529/0.765 ms (inline/worker, respectively). Worst observed step across each mode was 1.923/1.091 ms; not enough runs to infer a general causal tail advantage. Each delivered exactly 3600 snapshots over its measured 120 seconds and ~60 ticks/s. Median last-window handoff p95 0.266/0.613 ms and process RSS 92.3/141.5 MiB. Worker CPU metric is only the owner thread; inline CPU measures a different mix of work, so not total process CPU comparison. Memory snapshots are from the ends of sequential runs, not whole-run memory distributions.
+
+Determinism check: all six last received poses are tick 7800. Five verification digests matched 7e2dc0ebe706531ab76f735f19a0d4df860ec050a57d64e1e64bc54a30f1b5a4; inline repeat 1 returned 3390a05a6225cf2b5d23ff3dfd8b2f89bca9f4a9d936782e6c24b6ff3052d6ef. Verification is a live owner request after measurement stops and can execute one tick later. A deterministic local replay of the same kernel/config reproduced those exact digests at ticks 7800 and 7801, respectively. This is consistent with identical simulated state at the same tick, not divergence. For future benchmark output, include actual verification tick alongside digest rather than equating it with last received tick.
+
+**Decision for Phase 1:** retain worker as default and inline as measurable fallback. At 1k the step-cost difference is negligible (median mean ~0.005 ms); worker has some extra memory, handoff and latency cost, while separating simulation from network/HTTP work. No evidence of a speedup from parallel physics, and no statistically robust winner on throughput. Test again at representative heavier loads or when new features justify changing boundaries. Do not add more workers just to use all cores.
 
 ## Acceptance gate still pending on Colossus
 
@@ -116,12 +158,14 @@ Next: stop the normal server for an isolated loopback benchmark, run the 30-minu
 - [x] Live LAN browser with 1k/5k/10k moving entities; obtain B exports, observe dense 1k fixture.
 - [ ] Inspect physical clearance and verify invariants outside the measured window.
 - [x] Short LAN 1k baseline: ~60 kernel ticks/s, step p95/p99 below proposed timing targets, no recorded late steps.
-- [ ] Confirm timing and absence of growing debt in controlled repeated and long-running tests.
+- [x] Controlled repeated 1k loopback tests and 30-minute worker loopback soak: timing/cadence passed, no owner skips or recorded late ticks, maximum measured debt <0.19 ms on soak.
 - [x] Short LAN 1k baseline: ~30 delivered snapshots/s, window inter-arrival p95 below 50 ms, no observed growing backlog, median client ~60 FPS.
 - [ ] Confirm sustained foreground rendering and delivery during extended LAN test.
 - [x] Short 5k/10k stress and dense 1k LAN exports recorded; 10k delivery pressure noted.
 - [ ] Repeat representative stress and dense tests under controlled conditions; larger counts not required to pass the 1k budget.
-- [ ] Compare inline/worker, select default with actual cost/delivery data. Test 30/60/120 rates at comparable fidelity.
-- [ ] 30-minute 1k soak; stable memory, no growing queues, ongoing trips, invariant check passes. Repeat with real LAN browser and inference idle/busy as appropriate.
+- [x] Compare inline/worker at 1k; retain worker as default, inline as comparison mode.
+- [ ] Test 30/60/120 rates at comparable fidelity; revisit threading with heavier workloads.
+- [x] 30-minute 1k worker loopback soak: no sequence gaps, ongoing trips, final invariant check passes.
+- [ ] Inspect full soak JSON memory and queue trend (terminal summary provides final RSS only); repeat with real LAN browser and inference idle/busy as appropriate.
 
 Report outcomes and tradeoffs before proceeding to Phase 2.
