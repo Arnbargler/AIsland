@@ -1,0 +1,34 @@
+# Geometry, roads, lots and building standards
+
+These are design contracts for original assets and geometry, not an attempt to freeze dimensions before the road/asset feasibility tests. The notation is metres; Y up, X/Z horizontal, local building origin on a declared ground/slab datum; define local frontage direction (+Z proposed) and pivot once and document transformations/rotation. All geometry, collision, slots and anchors use the same local-to-world transform (including rotations, offsets and resizing).
+
+## Choose road profiles with vehicle envelope FIRST
+
+Old 6 m roads and long buses caused right-turn/same-corner deadlocks; narrowing/shortening buses and chamfering helped. Do not design a bus that only fits rendered straight lanes. Proposed starting experiment: two right-hand-running lanes, test 3.0/3.25/3.5 m lane widths, continuous ~1.5 m or wider **clear** sidewalks plus a separate pole/furniture verge where needed. Select the narrowest practical profile that passes mixed-vehicle turning and passing tests. Profile values, curb height, corner radii, slopes, driveway openings, stop line offsets, signal/furniture clearance and allowable vehicle envelopes live in one data schema. No scattered offsets or per-model exceptions. Validate curves, short bends, T intersections, four-way, acute angles and turnarounds using actual vehicle dimensions, wheelbase, overhang and swept oriented body. Require at least oncoming cars and buses to pass on straights and compatible turns without entering inappropriate opposing lanes. Drawn asphalt/curbs and physical travel surface must match.
+
+Crosswalks only at actual road crossings and inline with the corner sidewalk connections; no paint spanning an unrelated bend. Stop lines before crossing using vehicle front envelope, not centre. Signals near-side facing the incoming lane, outside usable sidewalk clear width and asphalt, derived from real geometry; include T junctions. Avoid lamp/tree/stop conflicts and inaccessible corners. Signals, lanes and sidewalk graphs are built from the same compiler. See [Navigation](NAVIGATION.md).
+
+## Lot and frontage contract
+
+Define each lot type with a compact polygon/envelope, footprint of shell(s), permitted height/slope, front/back/side clearances and explicit ports. Do not use a huge bounding circle or decorative empty tarmac as the lot. Allow a catalogue of small/medium/large lot profiles compatible with several buildings, corner plots and side parking where needed. A model declares its minimum usable frontage width/depth; generator/editor choose the same compatible lot, not arbitrary scaling or silent collision tolerance.
+
+Per-placement metadata (conceptual; schema to implement when needed):
+- ground datum, local pivot/front vector, full legal plot bounds, actual shell bounds including protrusions, outdoor yard/parking/pad/driveway and separate approach corridors;
+- pedestrian entrance portal(s) and exterior sidewalk port(s), slope/reachable path, driveway/parking port(s) and continuous curb support; turn/pull-in clearance;
+- crosswalk exclusion area and required roadside clear buffer; bus shelter boarding alignment/accessible forecourt;
+- enclosed room/storey volumes and public/private/secure/sheltered/outdoor regions distinct from plot bounds;
+- capacity derived from validated seat/bed/work/student slots, not the building category label.
+
+Keep houses/shops close to the road without wasting land; setbacks determined per profile, not one arbitrary large empty pad. Test frontage along curves/chords; ensure support along the whole driveway edge. Corner plots respect junction clearance. Larger civic lots can have explicit parking or apparatus lanes, not a single fake footprint. Map editor displays all envelopes before confirming placements. Reject or revise invalid lots early; no residents spawn at unreachable doorsteps.
+
+## Modular building geometry
+
+Start with an original small set of wall/window/door/roof/floor/stair/foundation modules. Propose a practical modular grid (e.g. 0.25 or 0.5 m horizontal, nominal 3 m storey) to be ratified by the first prototype kit; permit architectural variety and exact dimensions from a coherent shared scale. Standard module connector planes, wall thickness, openings and supported spans, floor/ceiling/roof junctions and stair step height/rise/run; avoid z-fighting, visual gaps, light leaks, inaccessible stair surfaces and overlapping geometry. Wall openings and window/glass collision should follow the visual assembly. Model render surfaces with correct faces/normals; classify opaque/translucent and emissive parts. Prefer data-configured variants using the same construction modules rather than one building class per design.
+
+## Furniture, people and public service envelopes
+
+Interaction slots are explicit stable IDs with contact anchor, facing/pose, body clearance, approach/exit positions and actions. A 3-seat bench means three independent reservations and clear approaches; a bed's get-up foot exit must be physically reachable. Verify aisle width, multiple occupied seats, door open/swing, movable furnishings and all floor transitions using real collision and route planner. Only assign homes from actual usable bed slots; capacity counts include children/employment/shelter rules separately. See [Assets](ASSET_PIPELINE.md).
+
+Bus stop: compact road-facing footprint with a safe boarding port on the served curb, sign, benches (two three-seat benches as a useful design goal), real standing/waiting area and unobstructed aisle. Shelter waiting counts as safe off-road occupancy, not a person blocking an intersection (boarding and actual roadway still detected). Bus design: small single-door shuttle, drive and turn envelope first; driver seat and compact passenger layout (nine is a useful initial goal, not a binding dimension). Prefer real walking into/out of bus using the same interaction/portal system where affordable; passenger state relative to vehicle while aboard. Decide final seating after clearance tests.
+
+No detailed art until moving-entity milestone passes. Then use simple placeholder geometry to validate roads and lots; first detailed original models only after geometry contracts stabilize.

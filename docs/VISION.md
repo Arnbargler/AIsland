@@ -1,0 +1,30 @@
+# Vision and scope
+
+## Agreed direction (2026-12-25)
+
+AIsland is a finite low-poly island that feels inhabited. Start with desktop browser controls, local LAN multiplayer, a Node.js authoritative server on Colossus and Three.js on the user's client. The island can mix countryside, settlements, coast and water; a modern but visually varied town (including Art Deco and modest period-inspired buildings) is welcome. A provisional world scale is roughly 1 km across, not an infinite streaming world. Exact extent, geometry resolution and road profiles are subject to the foundation benchmarks.
+
+The project is a simulation sandbox rather than a quest-driven game. Residents have individual traits, schedules, needs, relationships and meaningful activities. Let their interactions produce surprising but plausible behaviour; e.g., two people meet on a walk or a resident takes a safe alternative around an obstruction. Do not script every anecdote.
+
+## Priority order
+
+1. A correct, observable, efficient simulation engine that can move 1,000 simple entities without detailed assets. Scale to larger synthetic cases to find the cliff; base intended capacity on measurements.
+2. Shared editable world model, roads/lot fit, navigation and asset contracts. The editor itself comes later.
+3. Original modular low-poly architecture, furniture, people, animals, vehicles and scenery.
+4. Daily living, housing and employment, need-driven free time, local encounters and transport; one mechanic at a time.
+5. Richer social systems, economy, public services and the eventual autonomous Boss.
+
+## Reference scope, not a promise to rebuild everything
+
+AIworld's capabilities and desired concepts provide a catalogue of future possibilities: small and medium homes, apartments, eateries/pubs, offices, schools, churches, parks and gym, shelter, hospital, police, fire station, prison, furniture store, bus stops; realistic walk cycles; furniture and working doors/windows/curtains, occupancy lights; personal schedules and shift coverage, lunch, free time, unhoused people, pets; nearby text chats, memories, commands; player travel by walking and aircraft, public transport.
+
+All assets are redesigned from scratch. The original arrangements and numerical settings are not AIsland constraints. Choose designs with the user when their milestone arrives. See [Design standards](DESIGN_STANDARDS.md).
+
+## Important distinctions
+
+- Prototype stress cars are **test workload**, not a permanent 1,000-car city. The intended traffic is primarily public buses and player vehicles; possible heliport/other transport later.
+- 5,000/10,000 entities are stress targets, not a commitment to 10,000 fully detailed, thinking residents. 1,000 is the initial moving-entity and eventual resident target.
+- No one LLM call per resident/tick. Most choices are cheap seeded scripted behaviours; dialogue may use Colossus asynchronously. One special autonomous resident can eventually choose intentions with a read-only world view and validated actions, live ordinary routines/sleep and initially believe the world is real. No actual OS access or unrestricted code execution.
+- Editor-ready does not mean building the editor now. Do not delay the first moving-entity experiment for a large editor or production asset collection.
+
+Keep deliberate scope boundaries to prevent the new engine developing the same accumulated patches as the prototype.
