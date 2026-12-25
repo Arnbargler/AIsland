@@ -2,7 +2,7 @@
 
 ## Agreed direction (2026-12-25)
 
-AIsland is a finite low-poly island that feels inhabited. Start with desktop browser controls, local LAN multiplayer, a Node.js authoritative server on Colossus and Three.js on the user's client. The island can mix countryside, settlements, coast and water; a modern but visually varied town (including Art Deco and modest period-inspired buildings) is welcome. A provisional world scale is roughly 1 km across, not an infinite streaming world. Exact extent, geometry resolution and road profiles are subject to the foundation benchmarks.
+AIsland is a finite low-poly island that feels inhabited. Start with desktop browser controls, local LAN multiplayer, a Node.js authoritative server on Colossus and Three.js on the user's client. The island can mix countryside, settlements, coast and water; the city takes its visual inspiration from a 1950s North American metropolis, combining Streamline Moderne, traditional commercial Main Street and International Style architecture. See [the approved concept reference](VISUAL_DIRECTION.md). This is a visual direction rather than a commitment to historical simulation mechanics. The initial target city scale is roughly 1 km × 1 km, not an infinite streaming world. Roads and sidewalks remain simple and at grade; no elevated roads or subways. Exact extent, geometry resolution and road profiles are subject to the foundation benchmarks.
 
 The project is a simulation sandbox rather than a quest-driven game. Residents have individual traits, schedules, needs, relationships and meaningful activities. Let their interactions produce surprising but plausible behaviour; e.g., two people meet on a walk or a resident takes a safe alternative around an obstruction. Do not script every anecdote.
 

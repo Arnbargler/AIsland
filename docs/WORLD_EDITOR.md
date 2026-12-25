@@ -14,7 +14,7 @@ IDs are stable strings (or equivalent persistent IDs) for authored nodes, segmen
 ## Roads before buildings, and one shared compiler
 
 Proposed ordered stages:
-1. Normalize versioned terrain + road graph, explicit intersections (T, four-way, grade-separated if ever supported), straight or curved logical segments and connection topology. Tessellation points are not logical intersections. Validate geometry and bounds, no zero-length links.
+1. Normalize versioned terrain + road graph, explicit at-grade intersections (e.g. T and four-way), straight or curved logical segments and connection topology. Tessellation points are not logical intersections. Validate geometry and bounds, no zero-length links.
 2. Compile shared road profiles into lane/curb/sidewalk polygons and complete junction joins. Use consistent curve tangents and bounded miters/bevels; avoid cracks, overlaps, inverted or sharp impossible turns. Derive crossings, stop positions, turning paths and roadside service zones.
 3. Validate grading/terrain support, water exclusion and slope constraints using the exact terrain triangle sampling. Reserve full road/junction envelopes before lots.
 4. Reserve plot envelopes along proven continuous frontage (including offsets and both approach corridors). Validate rotated footprints against road polygons and other lots, terrain, access and visibility/clearance. Keep intersections/driveways/boarding clear. Honor manual placements exactly or reject with useful reasons; don't silently substitute/prune them.

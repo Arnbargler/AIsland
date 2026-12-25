@@ -28,6 +28,10 @@ For reproducible benchmarks, threading modes, protocol details and known limits,
 
 The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.
 
+## Visual direction
+
+A 1950s North American metropolis: a mix of Streamline Moderne, traditional commercial Main Street and International Style buildings, using one optimized modular low-poly asset kit and simple at-grade streets. See the [approved concept image and visual direction](docs/VISUAL_DIRECTION.md). This is a design decision, not an implemented city.
+
 ## Start here
 
 | Document | Purpose |
@@ -37,6 +41,7 @@ The future island editor is a first-class architectural constraint, not a first-
 | [Lessons learned](docs/LESSONS_LEARNED.md) | Audit of AIworld and evidence from its experiments |
 | [Architecture](docs/ARCHITECTURE.md) | Entity data, clocks, phases, workers and networking |
 | [World and map editor](docs/WORLD_EDITOR.md) | Canonical editable map schema and generation/compiler pipeline |
+| [Visual direction](docs/VISUAL_DIRECTION.md) | Approved 1950s metropolis concept sheet, style mix and art constraints |
 | [Design standards](docs/DESIGN_STANDARDS.md) | Road, lot, building, vehicle and interaction contracts |
 | [Modular asset pipeline](docs/ASSET_PIPELINE.md) | Reusable parts, manifests, validation and rendering |
 | [Navigation](docs/NAVIGATION.md) | Routes, portals, local avoidance, traffic and transit |

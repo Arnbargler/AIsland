@@ -8,13 +8,15 @@ The new repository now contains a Node.js single-writer typed-array kernel, gene
 
 The user explicitly chose a complete restart with Node.js and Three.js, efficient/multithread-ready/event-driven architecture, modular original designs and a world model ready for a later map editor. The first implementation goal agreed in discussion is 1,000 simple moving entities before a detailed house is created. Do not mistake traffic stress tests for final game scope: primarily buses/player travel, not necessarily autonomous car traffic.
 
+The user has also selected the 1950s North American metropolis visual direction: a mix of concept options 1 (Streamline Moderne), 2 (Commercial Main Street) and 4 (International Style). Option 3 (Googie City) is not selected. See [Visual direction](VISUAL_DIRECTION.md) for the original image and design constraints. Streets/sidewalks stay simple and at grade, with no elevated roads or subways. This is a documentation/design decision only; Phase 1 acceptance and the development sequence are unchanged.
+
 ## Read in this order
 
 1. Root [AGENTS.md](../AGENTS.md) and [README.md](../README.md).
 2. [Lessons learned](LESSONS_LEARNED.md), [Vision](VISION.md), [Architecture](ARCHITECTURE.md).
 3. [World/editor](WORLD_EDITOR.md) and [Design standards](DESIGN_STANDARDS.md), before choosing geometry/layout or data shapes.
 4. [Performance](PERFORMANCE.md), [Testing](TESTING.md) and [Roadmap](ROADMAP.md).
-5. Domain design docs as required: [assets](ASSET_PIPELINE.md), [navigation](NAVIGATION.md), [NPC behaviour](NPC_BEHAVIOUR.md).
+5. Domain design docs as required: [visual direction](VISUAL_DIRECTION.md), [assets](ASSET_PIPELINE.md), [navigation](NAVIGATION.md), [NPC behaviour](NPC_BEHAVIOUR.md).
 
 ## Next authorized step
 

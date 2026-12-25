@@ -14,7 +14,7 @@ Each versioned definition declares a stable ID, category, compatibility with lot
 | Vehicle | common seats, doors, wheels, lamp modules, original car and compact bus bodies |
 | Character | original humanoid skeleton/mesh variants, palette/hair/clothing, reusable animation tracks, separate animal rigs when needed |
 
-Specify opening width/height and thickness, connector plane/orientation, usable clearance and semantic anchors. Match modules with exact transforms and verify contact; avoid stretched doors or double geometry. Material/colour/profile changes generate variety without multiplying shader/material count. Exterior style can vary (including Art Deco), assembled from the same kit whenever practical.
+Specify opening width/height and thickness, connector plane/orientation, usable clearance and semantic anchors. Match modules with exact transforms and verify contact; avoid stretched doors or double geometry. Material/colour/profile changes generate variety without multiplying shader/material count. Exterior style follows the [approved 1950s metropolis direction](VISUAL_DIRECTION.md): Streamline Moderne, traditional commercial Main Street and International Style, assembled from the same reusable kit whenever practical. Aim for comparable render cost at equivalent size and functional capacity across styles; validate with measured fixtures.
 
 ## Collision and affordances
 
@@ -30,4 +30,4 @@ Use animation based on actual velocity and distance travelled, lifted feet, natu
 
 At night, visible warm whitish-yellow streetlamp points should remain visible from the sky; local light spill fades in smoothly near the viewer. Reduce distant porch/shop ground spill, not the point sources. Prefer inexpensive emissive geometry/point impostors and bounded local light budgets over individual shadowed lights. Building interior visibility must preserve visible windows, doors and nearby floors/objects. Lighting uses authored fixtures and occupancy events, not a full per-frame building scan.
 
-Start with primitive placeholders. No legacy assets are copied. Final dimensions and appearance are chosen after the movement and world-geometry milestones.
+Start with primitive placeholders. No legacy assets are copied. The overall visual direction is agreed; final dimensions and individual designs are chosen after the movement and world-geometry milestones.
