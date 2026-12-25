@@ -125,3 +125,34 @@ test('inspector records leader wait and bounded reason history without mutating 
   const digest=k.digest();for(let i=0;i<5;i++)t.inspect(a.id);assert.equal(k.digest(),digest);
   assert.throws(()=>t.inspect(123),/not found/);
 });
+
+test('traffic distribution validates and preserves the legacy centralized config',()=>{
+  const c={...DEFAULT_CONFIG,layout:'streets'};
+  assert.deepEqual(validateConfig({...c,trafficDistribution:'centralized'}),validateConfig(c));
+  assert.equal(validateConfig({...c,trafficDistribution:'distributed'}).trafficDistribution,'distributed');
+  assert.throws(()=>validateConfig({...c,trafficDistribution:'unknown'}),/traffic distribution/);
+  assert.throws(()=>validateConfig({...c,trafficDistribution:null}),/traffic distribution/);
+  assert.throws(()=>validateConfig({...DEFAULT_CONFIG,trafficDistribution:'distributed'}),/requires streets/);
+});
+
+test('distributed fleet spawns across the city and may turn away from the center deterministically',()=>{
+  const c={...DEFAULT_CONFIG,layout:'streets',count:100,cars:16,buses:4};
+  const legacy=new Kernel(c),central=new Kernel({...c,trafficDistribution:'centralized'});
+  const a=new Kernel({...c,trafficDistribution:'distributed'}),b=new Kernel({...c,trafficDistribution:'distributed'});
+  assert.equal(central.digest(),legacy.digest());
+  const t=a.traffic,dist=l=>Math.hypot(l.to.x-t.center.x,l.to.z-t.center.z);
+  assert.ok(t.stats().centerVehicles<central.traffic.stats().centerVehicles);
+  assert.ok(t.vehicles.some(v=>dist(v.lane)>400));
+  // A lane beyond the old review radius has both inward and outward choices.
+  const l=t.lanes.find(l=>dist(l)>220&&l.turns.some(p=>dist(p.to)<dist(l)-1)&&l.turns.some(p=>dist(p.to)>dist(l)+1));
+  assert.ok(l);
+  const outward=l.turns.findIndex(p=>dist(p.to)>dist(l)+1),fraction=(outward+.5)/l.turns.length;
+  const probe={lane:l},originalRandom=t.random;t.random=()=>fraction;
+  t.chooseTurn(probe);assert.equal(probe.next,l.turns[outward]);t.random=originalRandom;
+  const ct=central.traffic,cl=ct.lanes[l.i],cp={lane:cl};ct.random=()=>fraction;
+  ct.chooseTurn(cp);assert.ok(dist(cp.next.to)<dist(cl)-1);
+  assert.equal(a.digest(),b.digest());
+  for(let i=0;i<1800;i++){a.step();b.step();if(i%300===0)assert.ok(a.verify());}
+  assert.ok(a.verify()&&b.verify());assert.equal(a.digest(),b.digest());
+  assert.ok(t.stats().turnsCompleted>0);assert.equal(t.stats().collisionStops,0);
+});

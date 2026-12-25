@@ -5,6 +5,7 @@ import {boundsOf,expand,anyNearby,overlaps,circleOverlaps,sweptBody,segmentRect,
 
 export {MAX_VEHICLES_PER_TYPE};
 export const MAX_VEHICLES=MAX_SNAPSHOT_VEHICLES,DEFAULT_CARS=16,DEFAULT_BUSES=4;
+const REVIEW_RADIUS=220;
 const SAFE_GAP=1.4,RELEASE_GAP=.25,MAX_SUBSTEP=.08,AXLE_REACH=4.5,EPS=1e-7;
 const WAIT_REASONS=['pedestrian','conflict','exit','leader','vehicle-clearance','pedestrian-clearance'];
 const SPEED={car:8,bus:6},TURN_SPEED={car:3.5,bus:3},ACCEL={car:2,bus:1.2},BRAKE=3.5;
@@ -62,10 +63,11 @@ export class Traffic {
     this.pedWaitRun=new Map();this.pedWaitingNow=0;this.vehicleWaitingNow=0;
     const total=cars+buses,types=Array.from({length:total},(_,i)=>i<buses?'bus':'car');
     this.center={x:(kernel.world.bounds.minX+kernel.world.bounds.maxX)/2,z:(kernel.world.bounds.minZ+kernel.world.bounds.maxZ)/2};
-    // Seed around the central several blocks to make the initial experiment
-    // observable. If crowded, extend to the rest of the actual network.
+    this.distribution=kernel.config.trafficDistribution??'centralized';
+    // Centralized preserves the original seeded stress experiment. Distributed
+    // samples the entire lane network even for a small fleet.
     const pool=[...this.lanes].sort((a,b)=>axisDist(a,this.center)-axisDist(b,this.center)||a.i-b.i);
-    const preferred=pool.slice(0,Math.min(pool.length,Math.max(12,total*3)));
+    const preferred=this.distribution==='distributed'?pool:pool.slice(0,Math.min(pool.length,Math.max(12,total*3)));
     for(const name of types)this.spawn(name,preferred,pool);
   }
   random(){
@@ -78,7 +80,7 @@ export class Traffic {
   chooseTurn(v){
     let choices=v.lane.turns;if(!choices.length)throw Error('Lane has no validated continuation '+v.lane.id);
     // Test fleet stays broadly around the review area, not a passenger route.
-    if(axisDist(v.lane,this.center)>220){
+    if(this.distribution==='centralized'&&axisDist(v.lane,this.center)>REVIEW_RADIUS){
       const closer=choices.filter(t=>axisDist(t.to,this.center)<axisDist(v.lane,this.center)-1);
       if(closer.length)choices=closer;
     }
@@ -282,7 +284,9 @@ export class Traffic {
     return {tick,revision:this.k.world.definition.revision,total:this.vehicles.length,waitingCount:waiting.length,waiting:waiting.slice(0,20).map(summary),longest:peaks.slice(0,5).map(summary),selected,chain,cycle,chainTruncated};
   }
   stats(){
-    return {cars:this.vehicles.filter(v=>v.type===1).length,buses:this.vehicles.filter(v=>v.type===2).length,
+    // Sample current rear-axle locations for diagnostics, not on every tick.
+    const centerVehicles=this.vehicles.filter(v=>(v.pose.x-this.center.x)**2+(v.pose.z-this.center.z)**2<=REVIEW_RADIUS**2).length;
+    return {distribution:this.distribution,centerVehicles,cars:this.vehicles.filter(v=>v.type===1).length,buses:this.vehicles.filter(v=>v.type===2).length,
       moving:this.vehicles.filter(v=>v.speed>.05).length,waiting:this.vehicleWaitingNow,pedestriansWaiting:this.pedWaitingNow,
       committed:this.vehicles.filter(v=>v.grant).length,...this.statsData};
   }

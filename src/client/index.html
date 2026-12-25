@@ -58,6 +58,7 @@
       <label class="check"><input id="activities" type="checkbox"> Live shop activities (experimental)</label>
       <label class="field">Test cars <input id="cars" type="number" min="0" max="1000" required value="16"></label>
       <label class="field">Test buses <input id="buses" type="number" min="0" max="1000" required value="4"></label>
+      <label class="field">Traffic distribution <select id="trafficDistribution"><option value="centralized">Centralized (stress test)</option><option value="distributed">Distributed (citywide)</option></select></label>
       <p class="muted">Up to 1,000 cars and 1,000 buses (stress test; map space and performance may limit counts). Set both to zero for pedestrian-only testing.</p>
       <label class="field" id="tokenRow" hidden>Host token <input id="token" type="password" autocomplete="off" placeholder="Configured host token"></label>
       <button class="primary" id="reset" type="submit">Reset simulation</button>

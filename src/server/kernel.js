@@ -20,7 +20,10 @@ export function validateConfig(c) {
   const shops=c.shops??0;if(!num(shops,0,MAX_TEST_SHOPS)||(!streets&&shops))throw Error('Invalid test shop count (0–64, streets only)');
   const activities=c.activities??false;
   if(typeof activities!=='boolean'||(activities&&(!streets||!shops)))throw Error('Live activities require test shops');
-  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(shops?{shops}:{}),...(activities?{activities:true}:{})}:{})};
+  const trafficDistribution=c.trafficDistribution===undefined?'centralized':c.trafficDistribution;
+  if(!['centralized','distributed'].includes(trafficDistribution)||(!streets&&trafficDistribution==='distributed'))throw Error('Invalid traffic distribution (centralized or distributed; distributed requires streets)');
+  // Omit the default to preserve earlier canonical configs and replay digests.
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(activities?{activities:true}:{})}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {

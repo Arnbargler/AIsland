@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
-import {createService} from '../src/server/index.js';
+import {createService,parseOptions} from '../src/server/index.js';
 import {DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {decodeSnapshot} from '../src/shared/protocol.js';
 
@@ -104,6 +104,36 @@ for(const mode of ['inline','worker'])test(mode+' bounded revisioned Sim inspect
     await until(()=>a.frames.some(f=>f.revision===2));
     await new Promise(r=>setTimeout(r,500));send(4,1,1);await until(()=>result(4));assert.equal(result(4).ok,false);assert.match(result(4).error,/World changed/);
     await new Promise(r=>setTimeout(r,500));send(5,0,2);await until(()=>result(5));assert.equal(result(5).ok,false);assert.match(result(5).error,/disabled/);
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();await service.close();}
+});
+
+test('CLI traffic distribution and environment option are validated',()=>{
+  assert.equal(parseOptions(['--layout=streets','--traffic-distribution=distributed'],{}).config.trafficDistribution,'distributed');
+  assert.equal(parseOptions([],{LAYOUT:'streets',TRAFFIC_DISTRIBUTION:'distributed'}).config.trafficDistribution,'distributed');
+  assert.equal(parseOptions(['--layout=streets','--traffic-distribution=centralized'],{}).config.trafficDistribution,undefined);
+  assert.throws(()=>parseOptions(['--layout=streets','--traffic-distribution=invalid'],{}),/traffic distribution/);
+});
+
+for(const mode of ['inline','worker'])test(mode+' traffic distribution reset round trip and invalid choice rejection',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',count:20,cars:3,buses:2};
+  const service=await createService({config,port:0,mode,log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a;
+  try{
+    a=eventClient(url);await until(()=>a.frames.length>=2);
+    const world=rev=>a.messages.find(m=>m.type==='world'&&m.definition.revision===rev);
+    const reset=trafficDistribution=>a.ws.send(JSON.stringify({type:'reset',config:{...config,trafficDistribution}}));
+    reset('distributed');await until(()=>a.frames.some(f=>f.revision===2));
+    assert.equal(world(2).config.trafficDistribution,'distributed');
+    assert.equal(a.frames.find(f=>f.revision===2).vehicleCount,5);
+    await until(()=>a.messages.some(m=>m.type==='stats'&&m.stats.revision===2));
+    assert.equal(a.messages.find(m=>m.type==='stats'&&m.stats.revision===2).stats.traffic.distribution,'distributed');
+    assert.ok((await service.command('verify')).ok);
+    reset('unknown');await until(()=>a.messages.some(m=>m.type==='control'&&!m.ok));
+    assert.equal(world(3),undefined);
+    reset('centralized');await until(()=>a.frames.some(f=>f.revision===3));
+    assert.equal(world(3).config.trafficDistribution,undefined);
+    assert.equal(a.frames.find(f=>f.revision===3).vehicleCount,5);
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();await service.close();}
 });

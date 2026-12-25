@@ -218,13 +218,13 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','activities','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','activities','traffic-distribution','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
   const activityOption=String(value('activities','0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
   const config=validateConfig({activities:activityOption==='1',count:Number(value('count',1000)),hz:Number(value('hz',60)),
-    publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive'),...(value('cars',undefined)!==undefined?{cars:Number(value('cars',undefined))}:{}),...(value('buses',undefined)!==undefined?{buses:Number(value('buses',undefined))}:{}),...(value('shops',undefined)!==undefined?{shops:Number(value('shops',undefined))}:{})});
+    publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive'),trafficDistribution:value('traffic-distribution','centralized'),...(value('cars',undefined)!==undefined?{cars:Number(value('cars',undefined))}:{}),...(value('buses',undefined)!==undefined?{buses:Number(value('buses',undefined))}:{}),...(value('shops',undefined)!==undefined?{shops:Number(value('shops',undefined))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');
   return {config,host:value('host',hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};
