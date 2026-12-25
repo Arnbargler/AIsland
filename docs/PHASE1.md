@@ -1,6 +1,6 @@
 # Phase 1 — simulation testbed (0.1.0)
 
-**Status:** implemented; Colossus pre-reflection automated regression tests, raw/paced scale and rate benchmarks, repeated inline/worker comparison and 30-minute worker loopback soak are complete and all final invariants passed. Dense stress exposed artificial boundary target crowding; the user-approved reflection fix and 3 new regression tests now pass locally (14/14), including deliberate shared-target contention. Short post-change Colossus tests, physical inspection and extended LAN/inference testing remain. Phase 2 is not started.
+**Status:** implemented; Colossus pre-reflection automated regression tests, raw/paced scale and rate benchmarks, repeated inline/worker comparison and 30-minute worker loopback soak are complete and all final invariants passed. Dense stress exposed artificial boundary target crowding; the user-approved reflection fix and 3 new regression tests now pass locally and on Colossus (14/14), including deliberate shared-target contention. Physical inspection and extended LAN/inference testing remain. Phase 2 is not started.
 
 ## Starting and observing
 
@@ -254,13 +254,13 @@ Three new tests in `test/kernel.test.js`:
 - Exact previously failing dense reference seed runs 7800 ticks, samples invariants, detects identical random target coordinates, checks no failed plans, at least 7000 arrivals and no continuous stop ≥10 s. This is a named fixture guard, not a universal service-level guarantee.
 - A deliberately occupied shared target: 16 movers approach the same stationary occupant. The test requires actual blockage, no arrivals through the occupant, unchanged explicit targets and bounded movement with clearance each step. After the fixture explicitly removes the occupant, at least one mover must complete a trip without bypassing collision. This checks a real contention case separately from random destination sampling; it does not guarantee clearance of every jam.
 
-`npm test` on development machine: **14/14 passed** in ~4.0 s; the focused dense regression simulates 130 seconds in ~3.55 s. No new dependencies; no watchdog, no teleportation, no generalized avoidance or queue system. Actual shared-destination capacity/queues, door/portal bottlenecks, starvation/fairness and bounded collision-checked recovery are Phase 3 navigation/interaction regression cases. The user chose to correct the synthetic corner bias now and defer those broader algorithms. Run the short post-change test suite on Colossus and inspect live browser clearance; no repeat of the one-hour suite is warranted for this destination-only change. Extended foreground LAN/inference test and final user review still remain.
+`npm test` on development machine: **14/14 passed** in ~4.0 s; the focused dense regression simulates 130 seconds in ~3.55 s. No new dependencies; no watchdog, no teleportation, no generalized avoidance or queue system. Actual shared-destination capacity/queues, door/portal bottlenecks, starvation/fairness and bounded collision-checked recovery are Phase 3 navigation/interaction regression cases. The user chose to correct the synthetic corner bias now and defer those broader algorithms. Post-change Colossus test suite confirmed by user-provided terminal output (2026-12-25): **14/14 passed, 0 failed**, total 1819.478 ms; dense 7800-tick regression 1503.925 ms; deliberate occupied-target test 14.938 ms. All three new tests passed. The terminal excerpt does not include a separately verified commit hash; it contains the updated test names introduced in 064dfec. No new paced workload timings or soak claims from this output. Inspect live browser clearance next; no repeat of the one-hour suite is warranted for this destination-only change. Extended foreground LAN/inference test and final user review still remain.
 
 ## Acceptance gate still pending on Colossus
 
 - [x] Install with npm ci and launch successfully on Colossus.
 - [x] Confirm pre-reflection npm test on Colossus (11/11).
-- [ ] Confirm updated npm test on Colossus (14/14 locally).
+- [x] Confirm updated npm test on Colossus (14/14 passed, ~1.82 s total).
 - [x] Live LAN browser with 1k/5k/10k moving entities; obtain B exports, observe dense 1k fixture.
 - [ ] Inspect physical-scale browser clearance and run G invariant check outside the measured window (automated final clearance verified in all 36 new runs).
 - [x] Short LAN 1k baseline: ~60 kernel ticks/s, step p95/p99 below proposed timing targets, no recorded late steps.
