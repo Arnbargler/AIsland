@@ -1,6 +1,6 @@
 # Navigation, movement and traffic
 
-Design a coherent hierarchy, not an expensive path search every time an actor moves. This is the domain design. Phase 1 implements broad-phase movement; [Phase 2B](PHASE2_MOBILITY.md) implements the first live outdoor pedestrian corridor graph and compiled static vehicle turns/conflicts. [Phase 2C](PHASE2_TRAFFIC.md) implements a small live fleet with physical crossing priority, lane following, conflict/exit reservations and swept clearance checks. Production traffic control, signals, transit, interiors and general portal reservations remain future work.
+Design a coherent hierarchy, not an expensive path search every time an actor moves. This is the domain design. Phase 1 implements broad-phase movement; [Phase 2B](PHASE2_MOBILITY.md) implements the first live outdoor pedestrian corridor graph and compiled static vehicle turns/conflicts. [Phase 2C](PHASE2_TRAFFIC.md) implements a small live fleet with physical crossing priority, lane following, conflict/exit reservations and swept clearance checks. The V inspector samples the latest primary blocking decisions, bounded chains and continuous/longest wait breakdowns read-only from the kernel. Production traffic control, signals, transit, interiors and general portal reservations remain future work.
 
 ## Route hierarchy
 

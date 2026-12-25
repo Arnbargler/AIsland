@@ -1,5 +1,5 @@
 // Full self-contained little-endian snapshots; no delta baseline to corrupt.
-export const MAGIC=0x4149534c, VERSION=1, VEHICLE_VERSION=2, HEADER=40, STRIDE=16, VEHICLE_STRIDE=20, MAX_SNAPSHOT_VEHICLES=64;
+export const MAGIC=0x4149534c, VERSION=1, VEHICLE_VERSION=2, HEADER=40, STRIDE=16, VEHICLE_STRIDE=20, MAX_VEHICLES_PER_TYPE=1000, MAX_SNAPSHOT_VEHICLES=2*MAX_VEHICLES_PER_TYPE;
 export function encodeSnapshot(k,sequence,now=Date.now()){
   const cars=k.traffic?.vehicles||[],vehicleCount=cars.length;
   const b=new ArrayBuffer(HEADER+k.count*STRIDE+vehicleCount*VEHICLE_STRIDE),v=new DataView(b);

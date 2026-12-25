@@ -65,3 +65,22 @@ test('trusted LAN controls need no token, traffic snapshot and reset-to-zero fle
     await until(()=>foreign.readyState===WebSocket.CLOSED);assert.equal(opened,false);
   }finally{a?.ws.terminate();foreign?.terminate();await service.close();}
 });
+
+for(const mode of ['inline','worker'])test(mode+' read-only revisioned vehicle inspection, rate bound, reset and invalid ID',async()=>{
+  const service=await createService({config:{...DEFAULT_CONFIG,layout:'streets',count:20,cars:3,buses:2},port:0,mode,token:'private-test',log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a;
+  try{
+    a=eventClient(url);await until(()=>a.frames.length>=2);
+    const send=(request,vehicleId=0,revision=1)=>a.ws.send(JSON.stringify({type:'inspect-traffic',request,revision,vehicleId}));
+    const result=n=>a.messages.find(m=>m.type==='traffic-inspection'&&m.request===n);
+    send(1,0x80000001);await until(()=>result(1));
+    assert.ok(result(1).ok);const i=result(1).inspection;assert.equal(i.revision,1);assert.equal(i.total,5);assert.equal(i.selected.id,0x80000001);assert.ok(i.tick>0);
+    send(2);await until(()=>result(2));assert.equal(result(2).ok,false);assert.match(result(2).error,/busy/);
+    await new Promise(r=>setTimeout(r,500));send(3,123);await until(()=>result(3));assert.equal(result(3).ok,false);assert.match(result(3).error,/not found/);
+    a.ws.send(JSON.stringify({type:'reset',token:'private-test',config:{...DEFAULT_CONFIG,layout:'streets',count:20,cars:0,buses:0}}));
+    await until(()=>a.frames.some(f=>f.revision===2));
+    await new Promise(r=>setTimeout(r,500));send(4,0x80000001,1);await until(()=>result(4));assert.equal(result(4).ok,false);assert.match(result(4).error,/World changed/);
+    await new Promise(r=>setTimeout(r,500));send(5,0,2);await until(()=>result(5));assert.equal(result(5).ok,false);assert.match(result(5).error,/No test vehicles/);
+    assert.ok(a.frames.filter(f=>f.revision===2).every(f=>f.vehicleCount===0));
+  }finally{a?.ws.terminate();await service.close();}
+});

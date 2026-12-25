@@ -4,6 +4,7 @@ import {decodeSnapshot,HEADER,STRIDE} from '/protocol.js';
 import {makeStreetView} from '/street-view.js';
 import {createRenderLoop} from '/render-loop.js';
 import {makeVehicleView} from '/vehicle-view.js';
+import {createTrafficInspector} from '/traffic-inspector.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
 let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
@@ -65,7 +66,7 @@ function setWorld(m){
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
   if(world.schemaVersion===2){
     streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;});scene.add(streetView.group);
-    if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView();scene.add(vehicleView.group);}
+    if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);}
     if(first){$('grid').checked=false;$('markerScale').value='1';markerScale=1;}
     $('textureStatus').textContent='Loading street atlas…';
   }else {
@@ -84,6 +85,7 @@ function setWorld(m){
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
+  inspector.reset(!!vehicleView);
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
 const cap=(a,v)=>{if(a.length<1200)a.push(v);};
@@ -129,7 +131,7 @@ function connect(){
   clearTimeout(reconnectTimer);connection('Connecting');offset=null;bestRtt=Infinity;
   socket=new WebSocket('ws://'+location.host+'/ws');socket.binaryType='arraybuffer';
   socket.onopen=()=>{connection('Connected','online');ping();};
-  socket.onclose=()=>{$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
+  socket.onclose=()=>{inspector.disconnect();$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
   socket.onerror=()=>connection('Connection error','offline');
   socket.onmessage=e=>{
     try{
@@ -139,6 +141,7 @@ function connect(){
         case 'hello':meta=m.meta;$('profile').checked=!!meta.profile;$('tokenRow').hidden=!meta.hostTokenRequired;break;
         case 'world':setWorld(m);break;
         case 'stats':serverStats=m.stats;transport=m.transport;break;
+        case 'traffic-inspection':inspector.receive(m);break;
         case 'pong':{
           const now=Date.now(),rtt=now-m.clientTime;
           if(rtt>=0&&rtt<=bestRtt+5){bestRtt=Math.min(bestRtt,rtt);offset=m.serverTime-(now+m.clientTime)/2;}break;
@@ -175,17 +178,42 @@ $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
 $('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
-function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));}
+function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));if(panel==='settingsPanel'&&!p.hidden)inspector.close();}
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
 addEventListener('keydown',e=>{
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
   const key=e.key.toLowerCase();
   if(!e.repeat&&key==='b')toggle('statsPanel','statsButton');
   if(!e.repeat&&key==='g')toggle('settingsPanel','settingsButton');
+  if(!e.repeat&&key==='v')inspector.toggle();
   if('wasdqe'.includes(key)&&key.length===1){keys.add(key);e.preventDefault();}
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+const inspector=createTrafficInspector({
+  send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
+  view:()=>vehicleView,
+  revision:()=>world?.revision,
+  metadata:()=>({commit:meta?.commit,config,revision:world?.revision}),
+  changed:()=>{dirty=true;},
+  closeSettings:()=>{$('settingsPanel').hidden=true;$('settingsButton').setAttribute('aria-expanded','false');},
+  focus:id=>{
+    const p=vehicleView?.pose(id);if(!p)return;
+    controls.target.set(p.x,0,p.z);camera.position.set(p.x+15,12,p.z+17);controls.update();
+  }
+});
+const picker=new THREE.Raycaster(),cursor=new THREE.Vector2();
+let clickStart=null;
+$('viewport').addEventListener('pointerdown',e=>{clickStart=e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;});
+$('viewport').addEventListener('pointercancel',()=>{clickStart=null;});
+$('viewport').addEventListener('pointerup',e=>{
+  const start=clickStart;clickStart=null;
+  if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5||!vehicleView||!haveFrame)return;
+  const rect=renderer.domElement.getBoundingClientRect();
+  cursor.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
+  camera.updateMatrixWorld();picker.setFromCamera(cursor,camera);
+  const id=vehicleView.pick(picker.ray);if(id)inspector.select(id);
+});
 function render(now){
   const dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000));if(frames)cap(frameTimes,now-lastFrame);lastFrame=now;frames++;
   if(keys.size){

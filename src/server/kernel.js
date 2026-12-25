@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
 import {StreetWalking} from './street-walking.js';
-import {Traffic,MAX_VEHICLES,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
+import {Traffic,MAX_VEHICLES_PER_TYPE,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
 const ANGLES=[Math.PI/4,Math.PI/2,3*Math.PI/4];
 const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
@@ -14,7 +14,7 @@ export function validateConfig(c) {
      ![15,30,60].includes(c.publishHz)||c.publishHz>c.hz||
      !num(c.seed,0,0xffffffff)||!num(c.size,40,2000)|| (c.layout!==undefined&&!["primitive","streets"].includes(c.layout)) || (c.layout==="streets"&&c.size<120)) throw new Error('Invalid simulation configuration');
   const streets=c.layout==="streets",cars=c.cars??(streets?DEFAULT_CARS:0),buses=c.buses??(streets?DEFAULT_BUSES:0);
-  if(!num(cars,0,MAX_VEHICLES)||!num(buses,0,MAX_VEHICLES)||cars+buses>MAX_VEHICLES||(!streets&&(cars||buses)))throw new Error('Invalid vehicle count (0–64 total, streets only)');
+  if(!num(cars,0,MAX_VEHICLES_PER_TYPE)||!num(buses,0,MAX_VEHICLES_PER_TYPE)||(!streets&&(cars||buses)))throw new Error('Invalid vehicle count (0–1000 of each type, streets only)');
   return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});

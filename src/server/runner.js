@@ -77,6 +77,13 @@ export class Runner {
     if(msg.type==='reset'){
       try {this.replace(msg.config,this.kernel.world.definition.revision+1);this.emit({type:'result',requestId:msg.requestId,ok:true});}
       catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
+    }else if(msg.type==='inspect-traffic'){
+      try{
+        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; select again');
+        const traffic=this.kernel.traffic;
+        if(!traffic)throw Error('No test vehicles in current world');
+        this.emit({type:'result',requestId:msg.requestId,ok:true,inspection:traffic.inspect(msg.vehicleId)});
+      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='verify'){
       this.emit({type:'result',requestId:msg.requestId,ok:this.kernel.verify(),digest:this.kernel.digest()});
     }

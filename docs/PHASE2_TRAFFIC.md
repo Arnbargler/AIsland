@@ -11,7 +11,7 @@ npm test
 HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets
 ```
 
-Default street world: 1,000 pedestrians, 16 cars, 4 buses, 1 km, seed 42, 60 Hz kernel, 30 Hz publication, worker mode. Fleet counts are independently adjustable in G then Reset simulation, or at startup with e.g. `--cars=8 --buses=2` (also CARS/BUSES environment variables). Limit is 64 total; zero cars and buses restores walking-only mode. Plain start still selects the original primitive benchmark, without a fleet.
+Default street world: 1,000 pedestrians, 16 cars, 4 buses, 1 km, seed 42, 60 Hz kernel, 30 Hz publication, worker mode. Fleet counts are independently adjustable in G then Reset simulation, or at startup with e.g. `--cars=8 --buses=2` (also CARS/BUSES environment variables). Original 2C limit was 64 total. Following user request, the current limit is **1,000 cars + 1,000 buses** independently (2,000 total); this is a stress setting, not a real-time capacity promise. Zero cars and buses restores walking-only mode. Invalid or physically unspawnable configurations fail clearly, retaining the current world on reset. Plain start still selects the original primitive benchmark, without a fleet.
 
 **Trusted-LAN controls:** user requested no secret code. Reset, clearance checks and detailed profiling are token-free by default; they affect the shared server/world, so every connected client can use them. Loopback remains the default binding. Explicit 0.0.0.0 is for a trusted LAN only: do not forward the port or expose publicly. To restore authorization, configure `AISLAND_HOST_TOKEN` at startup and enter that value in G. The server no longer randomly generates/logs a token. Validation, origin checks, rate limits and bounded queues remain; this is not a public authentication system.
 
@@ -21,7 +21,7 @@ Default street world: 1,000 pedestrians, 16 cars, 4 buses, 1 km, seed 42, 60 Hz 
 - Seeded spawn/turn choices bias the fleet toward the central review area; lanes farther out remain available, and routes are loops/trips through connected streets, not fixed passenger routes. Provisional speeds: car 8 m/s, bus 6 m/s, turns 3.5/3 m/s respectively; acceleration and braking with fixed-tick elapsed time. Rear/front lane gaps (1.4 m desired), vehicle-specific stop axle position and available exit space constrain movement.
 - Pedestrians use the actual crossing regions from the compiler, expanded by the pedestrian radius + 0.02 m. The turn compiler records which crossings the padded swept vehicle envelope intersects. Each tick pedestrians move first; actual crossing occupants and requests for entry block a new conflicting turn grant. Once a vehicle commits, pedestrians wait outside its reserved crossing areas; no detour oscillation while denied. Reservations stay until the vehicle actually moves beyond the connector and the rear axle has carried the rear overhang fully onto the exit lane with 0.25 m margin. No forced expiry or teleport.
 - Intersection arbitration grants oldest eligible requests, allows prevalidated compatible maneuvers concurrently, rejects conflicting turn envelopes and reserves a usable downstream rear-clear position before entry. The conservative crossing reservation spans the maneuver, including approach and actual rear clearance; it is not a traffic signal. Sustained pedestrian demand can produce lengthy vehicle queues; fairness/starvation is not proven, and must be observed rather than hidden with a watchdog.
-- Vehicle motion uses <=0.08 m substeps and conservative padded swept oriented footprints against spatially nearby pedestrians/vehicles. Crossing pedestrian sweeps check expanded current vehicle bodies. The pedestrian corridor geometry, swept circle checks and fixed-order single-writer ownership remain. No per-tick graph search for the fleet; turn paths/conflict metadata are built once. Current small fleet uses object records and bounded spatial queries; profile before adding larger fleet counts or lower-rate controls.
+- Vehicle motion uses <=0.08 m substeps and conservative padded swept oriented footprints against spatially nearby pedestrians/vehicles. Crossing pedestrian sweeps check expanded current vehicle bodies. The pedestrian corridor geometry, swept circle checks and fixed-order single-writer ownership remain. No per-tick graph search for the fleet; turn paths/conflict metadata are built once. The fleet uses object records and bounded spatial queries. The expanded capacity is a stress setting; profile before claiming sustained rates or changing control cadence.
 - Binary snapshot v2 appends 20-byte records (ID, rear axle x/z, heading, type, stopped bit) to the original 40-byte header + 16-byte pedestrian records; version 1 remains byte-compatible for no-fleet snapshots. Twenty vehicles add 400 bytes/keyframe (about 12 kB/s at 30 Hz, payload only). Matching-ID client interpolation uses shortest yaw delta. B records counts, turn grants/completions, yielding/wait counters and longest waits, plus visibility state in each reporting sample. Yield counters are cumulative **actor-ticks**, not unique vehicles or people.
 
 ## Local verification
@@ -45,8 +45,54 @@ Production kernel raw local replay: seed 42, 1 km, 1,000 walkers, 16 cars + 4 bu
 
 The raw wall timing includes periodic checks on the development host, not paced Colossus or hardware-accelerated browser performance. The 41 s vehicle wait is a real result, not evidence the fairness policy is solved. Checks are sampled for the replay; swept collision vetoes are checked during motion. The Phase 1 1,800-tick default digest stays exactly `bd690988f5b7449be10eb4db07e1ac4aa0fd22aefa0d6cd2b662b1aec5326ed3`, and its final clearance check passed.
 
+## Colossus LAN result — 2026-12-25
+
+Source: user's 60-window B export from actual LAN browser on build `968e7cc`, Node v22.22.1, seed 42, 1 km, 1,000 pedestrians, **14 cars and 50 buses** (the original 64-vehicle maximum), worker mode, 60 Hz kernel/30 Hz publication, daytime, display sync, AA and interpolation enabled, pixel ratio 1, route overlays and grid off. Consistent reported camera. User confirmed traffic looks pretty good and G clearance/identity passed, digest prefix `976481ed59d8`. No raw export or private logs committed.
+
+| Observed metric | Result |
+|---|---:|
+| Server / client windows | 60 / 60 |
+| Client render-empty windows | 13 |
+| Median nonempty-window FPS | 60.02 |
+| Mean physics / received cadence | 60.012 / 30.023 Hz |
+| Mean step / maximum individual sampled step | 2.728 / 3.539 ms |
+| Mean step duty | 16.37% |
+| Mean received payload | 520.0 kB/s |
+| Late ticks / sequence gaps / owner skips / client skips | 0 / 0 / 0 / 0 |
+| Draw calls / triangles / GPU textures | 21 / 414,600 / 1 |
+| Final tick (~94.83 s since reset) / arrivals / failed plans | 5,690 / 4,296 / 0 |
+| Completed turns / rear-clear releases / grants | 168 / 168 / 181 |
+| Vehicle-yield / pedestrian-yield actor-ticks | 67,807 / 32,584 |
+| Exit / conflict / leader wait actor-ticks | 1,811 / 16,307 / 9,767 |
+| Collision-clearance vetoes | 0 |
+| Longest vehicle / pedestrian wait | 45.93 / 8.20 s |
+| Final moving / waiting vehicles | 43 / 21 |
+| Final moving / blocked pedestrians | 997 / 3 |
+
+Visibility changed (47 visible and 13 hidden samples, 13 zero-render windows overall); sample visibility is not a full-window guarantee. Nonempty FPS mean 59.11, with partial transition windows; normal foreground cadence is near 60. Not a controlled A/B against 2B (different graphics modes/overlays and fleet). The recorded server timing and delivery are healthy; a maximum wait is not a fairness guarantee.
+
+## Vehicle inspector and expanded fleet limit
+
+Press **V** or click a car/bus without dragging. The inspector shows the 20 longest *current* stopped waits and five longest waits this run; select a row/vehicle or enter its full ID. Selected vehicle has a yellow ground outline; Center on vehicle moves the camera, not the actor. B and G remain separate; opening V closes G and vice versa. Closing V stops inspection polling. Export JSON includes the most recent 120 inspector samples (up to about one minute at 2 Hz), config, revision and commit, with no host token. Reset/reconnect clears the selection/history so IDs from earlier revisions cannot be confused.
+
+- Selected vehicle: exact ID, type, speed, movement phase, lane, junction, turn, exit lane, stop-line distance, request age and current continuous stopped time; active crossing reservations.
+- Actual primary decision reason from the last tick: pedestrian occupancy/request, conflicting reserved turn, occupied/reserved/too-short exit, following gap, or swept physical clearance; a recorded representative blocker ID/location, including crossing reservation holder when a pedestrian requested entry during a lock. If a vehicle is still moving, a reported reason can be a tentative restriction, not a stopped wait.
+- Counts per reason during a continuous stopped episode; retain the longest completed episode for each vehicle. Pedestrian request time is a subset of pedestrian priority; remaining time means occupied crossing. Blocker changes count primary ID/location/kind transitions, not distinct people. Historical location is the junction ahead when waiting began. Sort the historical list by duration, with dominant cause; the ongoing episode is shown separately. No forced movement or fairness change.
+- Follow actual recorded vehicle-to-vehicle blocker links up to 12 edges; flag a sampled cycle, not a proven persistent deadlock. The primary pedestrian ID is representative, not an exhaustive occupant list. Diagnostics record decisions in serial tick order, so the blocker may have moved by the time the browser receives the sample.
+- Read-only revision-fenced owner request, no host token required; capped at two client requests/s, one in flight per client and existing bounded owner mailbox. No periodic expanded fleet data without a request. Per-vehicle six counters and a bounded longest-completed record plus blocker fields; no full per-tick trace or unbounded server history. Existing v1 and v2 wire layouts unchanged; v2 16-bit count already fits 2,000. Instanced batches sized to actual configured counts, with one additional outline draw only when selected. A 2,000-vehicle keyframe adds 40,000 payload bytes (~1.2 MB/s at 30 Hz) to pedestrian state.
+
+### Deterministic replay finding
+
+Replayed the exact Colossus workload through tick 5,690, reproducing the exported arrivals, 168 turns, waits and clearance counters. The worst wait was Bus #3, ID 2147483651, at junction `n-3-6`: 2,756 stopped ticks (45.93 s), all pedestrian priority. A targeted local trace identified **eight distinct representative pedestrians across three relevant crossings**; 2,731 ticks were occupied crossing, 25 were entry requests. The active primary blocker ID changed 18 times; it was not just one pedestrian stuck for 46 seconds. Bus #39 (ID 2147483687) remained stopped at `n-2-2` for 41.47 s at the final tick, also entirely pedestrian priority, with eight representative pedestrian IDs. It is a conservative multi-crossing admission rule with genuine contention, not a collided or failed route. This tracing is a matching deterministic development replay, not an instrumented capture of the earlier browser session. User should observe further before deciding between a fairer phase/priority policy or more granular crossing reservations; do not force cars through pedestrians.
+
+### Capacity verification
+
+40/40 automated tests pass, including actual blocker identity and wait history regressions, leader chains, selectable instanced geometry (ray hit and selection outline), inline/worker read-only inspector request, rate/revision fencing, invalid ID and zero-vehicle reset, and max-size 1,000 car + 1,000 bus spawn/movement/snapshot/render-capacity test. 20-vehicle 7,200-tick replay digest remains `9a60c3d6574e3234a6d9295c1efe00e78e99e5318c04749ad69fcf62ee66457c`; primitive 1,800-tick digest likewise unchanged. These are movement digests, excluding observational data.
+
+A short 900-tick test of 2,000 vehicles and 1,000 walkers (1 km, seed 42, 60 Hz, raw kernel) successfully spawned all actors and passed sampled clearance at 300-tick intervals plus final. At 15 simulated seconds: 130 completed turns, 121 rear-clear releases, 395 moving and 1,605 waiting vehicles, 986 moving pedestrians, 298 arrivals, zero failed plans or clearance vetoes. Approximate raw wall step 10.69 ms on development host while other test processes were active; not a paced Colossus/LAN/GPU measurement. This illustrates severe congestion and increased work, not a guarantee of sustained 60 Hz or production capacity. Smaller maps may be unable to spawn large fleets safely. The default 16/4 counts and traffic logic remain unchanged.
+
 ## Next review
 
-Run the default fleet on Colossus and observe a central junction for 2–3 minutes on Thinker at normal display-sync rendering: vehicles stop behind the crossing, walkers already crossing clear first, new walkers wait for a committed movement, and both resume. Watch queues and note any starvation, visually clipped bodies or unexpected stops. Use G clearance check and send one B JSON export with the browser visible. If useful, compare with 0/0 vehicles using the same seed/size/camera and settings; no long soak required for this first review. User-facing WebGL mixed-fleet appearance is not yet verified (development Chromium binary unavailable).
+Use V on Colossus/Thinker with a normal or 64-vehicle run, inspect the longest waiting buses, center on them, and export inspector JSON. Check current/completed cause breakdown against observed crossings. Small tests first, then increase fleet progressively when exploring congestion. 2C fleet visual appearance was approved by user; the inspector UI itself awaits actual WebGL validation (development Chromium binary unavailable). Do not require a long soak for this diagnostic change.
 
-No production traffic lights, parking, overtaking, lane changes, U-turns, bus stops, boarding, passengers, schedules or building assets yet. Use observations to decide whether fairness needs revision and before expanding the fleet or asset catalogue.
+No production traffic lights, parking, overtaking, lane changes, U-turns, bus stops, boarding, passengers, schedules or building assets yet. Decide whether fairness needs revision before expanding the asset catalogue.

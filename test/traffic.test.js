@@ -4,6 +4,7 @@ import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
 import {vehicleBody,VEHICLE_PROFILES,inRect} from '../src/shared/mobility.js';
 import {sweptBody,circleOverlaps,overlaps} from '../src/server/vehicle-collision.js';
 import {encodeSnapshot,decodeSnapshot,readVehiclePose,HEADER,STRIDE,VEHICLE_STRIDE} from '../src/shared/protocol.js';
+import * as THREE from 'three';
 import {makeVehicleView} from '../src/client/vehicle-view.js';
 
 const make=(count,cars,buses,size=500)=>new Kernel({...DEFAULT_CONFIG,layout:'streets',size,count,cars,buses});
@@ -37,9 +38,12 @@ test('pedestrian already on crossing has priority; a committed vehicle excludes 
   placePed(k,1,far,f.x,f.z);k.active[1]=0;
   for(let i=0;i<60;i++)k.step();
   assert.equal(v.grant,null);assert.equal(v.s,p.from.stops.car);assert.ok(t.statsData.vehicleYields>=60);assert.ok(k.verify());
+  const before=t.inspect(v.id);assert.equal(before.selected.blocker.kind,'pedestrian');assert.equal(before.selected.blocker.id,k.id[0]);assert.equal(before.selected.blocker.detail,'crossing-occupied');assert.equal(before.selected.waitSeconds,1);assert.equal(before.selected.waitReasons.pedestrian,1);
+  assert.equal(before.waiting[0].id,v.id);assert.equal(before.selected.junction,j.id);
   k.active[0]=1;
   for(let i=0;i<900&&!v.grant;i++)k.step();
   assert.ok(v.grant);assert.ok(c.locks.has(v.slot));assert.ok(!t.crossOccupied(c));
+  assert.ok(t.inspect(v.id).selected.longestCompleted.seconds>=1);
   placePed(k,1,edge,low.x,low.z,high.x,high.z);k.active[1]=1;
   // Approach the expanded curb boundary, then hold once entry is denied.
   for(let i=0;i<60&&!t.walkDenied(1);i++){k.step();assert.ok(!inRect(c.rect,k.x[1],k.z[1]));}
@@ -58,6 +62,7 @@ test('compatible opposing car/bus turns granted together, perpendicular conflict
   const [a,b,c]=t.vehicles,ab=turn(j,0,2),ba=turn(j,2,0),perp=turn(j,1,3);
   for(const [v,p] of [[a,ab],[b,ba],[c,perp]])placeVehicle(t,v,p.from,p.from.stops[v.name],p);
   k.step();assert.ok(a.grant&&b.grant);assert.equal(c.grant,null);assert.equal(c.waitReason,'conflict');assert.equal(t.statsData.compatibleGrants,1);
+  const inspect=t.inspect(c.id);assert.equal(inspect.selected.blocker.detail,'conflicting-turn');assert.ok([a.id,b.id].includes(inspect.selected.blocker.id));assert.equal(inspect.chain[0].id,inspect.selected.blocker.id);
   assert.ok(k.verify());let third=false;
   for(let i=0;i<1200;i++){k.step();if(c.grant?.turn===perp)third=true;if(i%30===0)assert.ok(k.verify());if(third&&t.statsData.crossingsCleared>=3)break;}
   assert.ok(third);assert.ok(t.statsData.turnsCompleted>=3);assert.ok(t.statsData.crossingsCleared>=3);
@@ -67,6 +72,7 @@ test('blocked downstream lane prevents grant and stays behind crossing; swept re
   placeVehicle(t,a,p.from,p.from.stops.car,p);placeVehicle(t,b,p.to,b.profile.rear+.3);
   assert.equal(t.grantReason(a),'exit');assert.equal(t.grant(a),'exit');assert.ok(!a.grant);
   const s=a.s;k.step();assert.equal(a.s,s);assert.ok(!a.grant);
+  const info=t.inspect(a.id);assert.equal(info.selected.blocker.detail,'exit-occupied');assert.equal(info.selected.blocker.id,b.id);assert.equal(info.chain[0].id,b.id);
   placeVehicle(t,b,p.to,Math.min(p.to.stops.car,20));
   assert.equal(t.grantReason(a),'');k.step();assert.ok(a.grant);assert.ok(k.verify());
   const pose={x:0,z:0,dx:1,dz:0},next={...pose,x:.08};
@@ -82,7 +88,7 @@ test('small live fleet and 1,000 pedestrians progress deterministically with no 
   assert.ok(a.verify());assert.ok(a.arrivals>1500);const s=a.traffic.stats();
   assert.ok(s.turnsCompleted>15&&s.vehicleYields>0&&s.pedestrianYields>0);assert.ok(s.moving>0);
   assert.ok(s.crossingsCleared<=s.turnsCompleted);
-  assert.throws(()=>validateConfig({...DEFAULT_CONFIG,layout:'streets',cars:64,buses:1}),/vehicle count/);
+  assert.throws(()=>validateConfig({...DEFAULT_CONFIG,layout:'streets',cars:1001,buses:1}),/vehicle count/);
   assert.throws(()=>validateConfig({...DEFAULT_CONFIG,cars:1}),/vehicle count/);
 });
 test('mixed binary keyframe round trip, vehicle geometry batch counts and malformed packet rejection',()=>{
@@ -92,8 +98,30 @@ test('mixed binary keyframe round trip, vehicle geometry batch counts and malfor
     const p=readVehiclePose(f,i),v=k.traffic.vehicles[i];assert.equal(p.id,v.id);assert.equal(p.type,v.type);assert.ok(Math.hypot(p.x-v.pose.x,p.z-v.pose.z)<.001);
   }
   const view=makeVehicleView();view.capture(f,false);view.render(1);
-  assert.equal(view.count,3);assert.equal(view.group.children.length,8);
-  assert.equal(view.group.children.reduce((n,m)=>n+m.count,0),21);view.dispose();
-  const b=encodeSnapshot(k,2);new DataView(b).setUint16(36,65,true);assert.throws(()=>decodeSnapshot(b));
+  assert.equal(view.count,3);assert.equal(view.group.children.filter(m=>m.isInstancedMesh).length,8);
+  assert.equal(view.group.children.filter(m=>m.isInstancedMesh).reduce((n,m)=>n+m.count,0),21);const chosen=k.traffic.vehicles[0];const ray=new THREE.Ray(new THREE.Vector3(chosen.pose.x,10,chosen.pose.z),new THREE.Vector3(0,-1,0));
+  assert.equal(view.pick(ray),chosen.id);view.select(chosen.id);view.render(1);assert.ok(view.group.children.find(m=>m.isLineLoop).visible);view.select(0);assert.ok(!view.group.children.find(m=>m.isLineLoop).visible);view.dispose();
+  const b=encodeSnapshot(k,2);new DataView(b).setUint16(36,2001,true);assert.throws(()=>decodeSnapshot(b));
   const c=encodeSnapshot(k,3);new DataView(c).setUint8(HEADER+10*STRIDE+16,99);assert.throws(()=>readVehiclePose(decodeSnapshot(c),0));
+});
+
+test('2,000 vehicle stress configuration spawns, moves and encodes without overlap or render overflow',()=>{
+  const k=make(1000,1000,1000,1000),t=k.traffic;
+  assert.ok(k.verify());for(let i=0;i<120;i++)k.step();assert.ok(k.verify());
+  assert.equal(t.vehicles.length,2000);assert.equal(t.stats().cars,1000);assert.equal(t.stats().buses,1000);
+  const digest=k.digest(),i=t.inspect(t.vehicles[1999].id);assert.equal(i.total,2000);assert.ok(i.waiting.length<=20&&i.longest.length<=5);assert.equal(k.digest(),digest);
+  const f=decodeSnapshot(encodeSnapshot(k,1));assert.equal(f.vehicleCount,2000);assert.equal(f.bytes,HEADER+1000*STRIDE+2000*VEHICLE_STRIDE);
+  const view=makeVehicleView(1000,1000);view.capture(f,false);view.render(1);assert.equal(view.count,2000);
+  assert.equal(view.group.children.filter(m=>m.isInstancedMesh).reduce((n,m)=>n+m.count,0),14000);view.dispose();
+  assert.throws(()=>validateConfig({...DEFAULT_CONFIG,layout:'streets',cars:1,buses:1001}),/vehicle count/);
+});
+test('inspector records leader wait and bounded reason history without mutating motion',()=>{
+  const k=make(1,2,0),t=k.traffic,j=nearCenter(t),p=turn(j,0,2),[a,b]=t.vehicles;parkPedFar(k,j);
+  placeVehicle(t,b,p.from,p.from.stops.car,p);placeVehicle(t,a,p.from,b.s-b.profile.rear-a.profile.front-1.4,p);
+  // Hold the leader with a real pedestrian in the crossing.
+  const c=p.crossings[0],{edge,mid,high}=crossingInfo(k,c);placePed(k,0,edge,mid.x,mid.z,high.x,high.z);k.active[0]=0;
+  for(let i=0;i<120;i++)k.step();assert.equal(a.waitReason,'leader');
+  let x=t.inspect(a.id);assert.equal(x.selected.blocker.id,b.id);assert.equal(x.selected.blocker.detail,'following-gap');assert.equal(x.chain[0].id,b.id);assert.equal(x.chain[0].reason,'pedestrian');assert.equal(x.selected.waitReasons.leader,2);assert.ok(k.verify());
+  const digest=k.digest();for(let i=0;i<5;i++)t.inspect(a.id);assert.equal(k.digest(),digest);
+  assert.throws(()=>t.inspect(123),/not found/);
 });
