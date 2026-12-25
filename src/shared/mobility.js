@@ -1,0 +1,162 @@
+// Renderer-independent street mobility geometry. X/Z metres, right-hand traffic.
+export const WALK_RADIUS=.35;
+export const VEHICLE_PROFILES=Object.freeze({
+  car:Object.freeze({width:1.85,wheelbase:2.55,front:3.35,rear:.9,minRadius:3.1}),
+  bus:Object.freeze({width:2.3,wheelbase:3.1,front:4.1,rear:1.0,minRadius:3.6})
+});
+export const DIRECTIONS=Object.freeze([[1,0],[0,1],[-1,0],[0,-1]].map(Object.freeze));
+const EPS=1e-7;
+export const inRect=(r,x,z)=>x>=r.minX-EPS&&x<=r.maxX+EPS&&z>=r.minZ-EPS&&z<=r.maxZ+EPS;
+const sorted=items=>[...items].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+const point=(n,x,z)=>({x:n.x+x,z:n.z+z});
+export function compileWalkNetwork(nodes,edges,lots,P){
+  const A=P.lane,R=A+P.curb+P.verge+P.walk,W=R-P.walk/2;
+  const points=[],links=[],adj=[],byId=new Map(),spawnLinks=[],spawnOffsets=[];let spawnLength=0;
+  function add(id,x,z){
+    if(byId.has(id))throw Error('Duplicate pedestrian node '+id);
+    const i=points.length;points.push({id,x,z});adj.push([]);byId.set(id,i);return i;
+  }
+  const corner=(n,sx,sz)=>byId.get(n.id+':corner:'+sx+':'+sz);
+  function link(id,a,b,kind,width=P.walk,spawn=false){
+    const p=points[a],q=points[b],length=Math.hypot(q.x-p.x,q.z-p.z);
+    if(length<EPS||Math.abs(p.x-q.x)>EPS&&Math.abs(p.z-q.z)>EPS)throw Error('Invalid pedestrian link '+id);
+    const half=width/2,clear=half-WALK_RADIUS;
+    const bounds={minX:Math.min(p.x,q.x)-half,maxX:Math.max(p.x,q.x)+half,minZ:Math.min(p.z,q.z)-half,maxZ:Math.max(p.z,q.z)+half};
+    const safe={minX:Math.min(p.x,q.x)-clear,maxX:Math.max(p.x,q.x)+clear,minZ:Math.min(p.z,q.z)-clear,maxZ:Math.max(p.z,q.z)+clear};
+    const i=links.length;links.push({id,a,b,kind,width,length,bounds,safe});adj[a].push(i);adj[b].push(i);
+    if(spawn){spawnLength+=length;spawnLinks.push(i);spawnOffsets.push(spawnLength);}
+    return i;
+  }
+  // Each corner is a shared, full-width square. Crossing strips line up
+  // exactly with the marked road portion; unused arms are entirely paving.
+  for(const n of sorted(nodes.values())){
+    for(const sx of [-1,1])for(const sz of [-1,1])add(n.id+':corner:'+sx+':'+sz,n.x+sx*W,n.z+sz*W);
+    for(let d=0;d<4;d++){
+      const [x,z]=DIRECTIONS[d],a=corner(n,x-z,z+x),b=corner(n,x+z,z-x);
+      link(n.id+':side:'+d,a,b,n.arms.has(d)?'crossing':'corner');
+    }
+  }
+  const lotsByRoad=new Map();
+  for(const l of lots){if(!lotsByRoad.has(l.road))lotsByRoad.set(l.road,[]);lotsByRoad.get(l.road).push(l);}
+  for(const e of sorted(edges.values()))for(const side of [-1,1]){
+    const offsetX=-e.dz*side,offsetZ=e.dx*side;
+    let prev=corner(e.a,e.dx+offsetX,e.dz+offsetZ),seq=0;
+    const end=corner(e.b,-e.dx+offsetX,-e.dz+offsetZ);
+    const these=(lotsByRoad.get(e.id)||[]).filter(l=>l.side===side).sort((a,b)=>a.frontageDistance-b.frontageDistance||(a.id<b.id?-1:a.id>b.id?1:0));
+    for(const l of these){
+      const at=add(l.id+':walk',l.sidewalkPort.x,l.sidewalkPort.z),door=add(l.id+':entrance',l.entrance.x,l.entrance.z);
+      link(e.id+':walk:'+side+':'+seq++,prev,at,'sidewalk',P.walk,true);
+      link(l.id+':approach',at,door,'entrance',P.lotApproach);prev=at;
+    }
+    link(e.id+':walk:'+side+':'+seq,prev,end,'sidewalk',P.walk,true);
+  }
+  // A single connected walk graph, including every lot entrance.
+  const seen=new Set([0]),queue=[0];
+  for(let i=0;i<queue.length;i++)for(const k of adj[queue[i]]){
+    const l=links[k],n=l.a===queue[i]?l.b:l.a;if(!seen.has(n)){seen.add(n);queue.push(n);}
+  }
+  if(seen.size!==points.length)throw Error('Disconnected pedestrian network');
+  return {points,links,adj,spawnLinks,spawnOffsets,spawnLength};
+}
+
+// Sample analytic rear-axle paths. MAX_STEP and PAD bound unsampled body
+// movement between poses (translation plus rotation of furthest body corner).
+const MAX_STEP=.08,PAD=.12;
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+const right=([x,z])=>[-z,x];
+function sampleStraight(out,a,b,dx,dz){
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]),count=Math.max(1,Math.ceil(length/MAX_STEP));
+  for(let i=out.length?1:0;i<=count;i++){const t=i/count;out.push({x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t,dx,dz});}
+}
+export function turnPath(from,to,P){
+  const u=DIRECTIONS[from],v=DIRECTIONS[to],f=[-u[0],-u[1]],ri=right(f),ro=right(v),A=P.lane,R=A+P.curb+P.verge+P.walk;
+  const a=[u[0]*R+ri[0]*A/2,u[1]*R+ri[1]*A/2],b=[v[0]*R+ro[0]*A/2,v[1]*R+ro[1]*A/2],poses=[];
+  if(dot(u,v)===-1){sampleStraight(poses,a,b,...f);return {kind:'straight',radius:null,poses};}
+  if(from===to)throw Error('U-turn not supported');
+  const kind=dot(ri,v)>0?'right':'left',r=kind==='right'?P.rightTurnRadius:P.leftTurnRadius;
+  const I=[ri[0]*A/2+u[0]*dot(ro,u)*A/2,ri[1]*A/2+u[1]*dot(ro,u)*A/2];
+  const start=[I[0]+u[0]*r,I[1]+u[1]*r],end=[I[0]+v[0]*r,I[1]+v[1]*r];
+  if(dot(start,u)>R||dot(end,v)>R)throw Error('Turn tangent outside junction');
+  const C=[I[0]+(u[0]+v[0])*r,I[1]+(u[1]+v[1])*r];
+  sampleStraight(poses,a,start,...f);
+  const count=Math.ceil(r*Math.PI/2/MAX_STEP);
+  for(let i=1;i<=count;i++){
+    const t=i/count*Math.PI/2,c=Math.cos(t),s=Math.sin(t);
+    poses.push({x:C[0]-v[0]*r*c-u[0]*r*s,z:C[1]-v[1]*r*c-u[1]*r*s,dx:v[0]*s-u[0]*c,dz:v[1]*s-u[1]*c});
+  }
+  sampleStraight(poses,end,b,...v);return {kind,radius:r,poses};
+}
+export function vehicleBody(p,profile,pad=0){
+  const w=profile.width/2+pad,f=profile.front+pad,r=profile.rear+pad;
+  return [[f,w],[f,-w],[-r,-w],[-r,w]].map(([a,b])=>[p.x+a*p.dx-b*p.dz,p.z+a*p.dz+b*p.dx]);
+}
+// Convex polygon clipping to a halfplane. Touching forbidden space fails.
+function clip(poly,a,b,c){
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+    const p=poly[i],q=poly[(i+1)%poly.length],v=a*p[0]+b*p[1]-c,w=a*q[0]+b*q[1]-c;
+    if(v>=-EPS)out.push(p);
+    if((v>=-EPS)!==(w>=-EPS)){const t=v/(v-w);out.push([p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])]);}
+  }
+  return out;
+}
+function bodyOnRoad(polygon,mask,P){
+  const A=P.lane,B=A+P.apron,R=A+P.curb+P.verge+P.walk;
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    if(clip(clip(polygon,sx,0,B),0,sz,B).length)return false;
+  }
+  for(let d=0;d<4;d++){
+    const [x,z]=DIRECTIONS[d];
+    if(!(mask&(1<<d))){if(clip(polygon,x,z,B).length)return false;continue;}
+    const beyond=clip(polygon,x,z,R);
+    for(const side of [-1,1])if(clip(beyond,-z*side,x*side,A).length)return false;
+  }
+  return true;
+}
+function envelopeCells(poly,cells){
+  // Conservative AABB raster, used only to classify possible conflicts.
+  const size=.25,xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]);
+  for(let x=Math.floor(Math.min(...xs)/size);x<=Math.floor(Math.max(...xs)/size);x++)
+    for(let z=Math.floor(Math.min(...zs)/size);z<=Math.floor(Math.max(...zs)/size);z++)cells.add(x+':'+z);
+}
+const cache=new Map();
+export function vehicleTemplate(mask,P){
+  const key=mask+':'+JSON.stringify(P);
+  if(cache.has(key))return cache.get(key);
+  const paths=[],cells=[];
+  for(let a=0;a<4;a++)if(mask&(1<<a))for(let b=0;b<4;b++)if(a!==b&&(mask&(1<<b))){
+    const path=turnPath(a,b,P),occupancy=new Set();
+    for(const [name,v] of Object.entries(VEHICLE_PROFILES)){
+      if(path.radius!==null&&path.radius<v.minRadius)throw Error('Turn radius too tight for '+name);
+      for(const p of path.poses){
+        const body=vehicleBody(p,v,PAD);
+        if(!bodyOnRoad(body,mask,P))throw Error('Vehicle '+name+' cannot clear junction '+mask+' '+a+'→'+b);
+        if(name==='bus')envelopeCells(body,occupancy);
+      }
+    }
+    cells.push(occupancy);paths.push({from:a,to:b,kind:path.kind,radius:path.radius,poses:path.poses,conflicts:[]});
+  }
+  for(let i=0;i<paths.length;i++)for(let j=i;j<paths.length;j++){
+    let conflict=i===j;
+    if(!conflict)for(const cell of cells[i])if(cells[j].has(cell)){conflict=true;break;}
+    if(conflict){paths[i].conflicts.push(j);if(i!==j)paths[j].conflicts.push(i);}
+  }
+  const result={mask,paths};deepFreeze(result);
+  // Bounded cache: profile is constant in the current schema.
+  if(cache.size>=24)cache.clear();cache.set(key,result);return result;
+}
+function deepFreeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))deepFreeze(v);Object.freeze(o);}return o;}
+export function compileVehicleNetwork(nodes,P){
+  const junctions=[],templates={};
+  for(const n of sorted(nodes.values())){
+    let mask=0;for(const d of n.arms.keys())mask|=1<<d;
+    const template=vehicleTemplate(mask,P);templates[mask]=template;
+    const turns=template.paths.map((p,index)=>{
+      const a=n.arms.get(p.from),b=n.arms.get(p.to);
+      return {id:n.id+':turn:'+p.from+':'+p.to,index,
+        fromLane:a.id+'-lane-'+(a.b===n?1:-1),toLane:b.id+'-lane-'+(b.a===n?1:-1)};
+    });
+    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns});
+  }
+  return {templates,junctions};
+}

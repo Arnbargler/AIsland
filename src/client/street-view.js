@@ -48,7 +48,7 @@ function atlasMaterial(material,atlas,id){
   };
   material.customProgramCacheKey=()=> 'street-atlas-v1';material.needsUpdate=true;
 }
-function quads(rects,y,material,layer=0){
+function quads(rects,y,material,layer=0,triangles=[]){
   if(layer){material.polygonOffset=true;material.polygonOffsetFactor=-layer;material.polygonOffsetUnits=-layer;}
   const positions=[],uv=[],indices=[],normals=[];
   for(const r of rects){
@@ -57,6 +57,12 @@ function quads(rects,y,material,layer=0){
       positions.push(x,y,z);uv.push(x,z);normals.push(0,1,0);
     }
     indices.push(base,base+1,base+2,base,base+2,base+3);
+  }
+  for(const tri of triangles){
+    const base=positions.length/3,[a,b,c]=tri.points;
+    const order=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z)>0?[a,b,c]:[a,c,b];
+    for(const p of order){positions.push(p.x,y,p.z);uv.push(p.x,p.z);normals.push(0,1,0);}
+    indices.push(base,base+1,base+2);
   }
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);
@@ -73,10 +79,10 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const c=compileStreets(world.streets,world.bounds),group=new THREE.Group(),materials=new Map();
   let disposed=false;
   function surface(id,rects,y){
-    const mat=new THREE.MeshLambertMaterial({color:fallback[id]});materials.set(id,mat);group.add(quads(rects,y,mat,id==='grass'?0:id==='curb-concrete'?4:2));
+    const mat=new THREE.MeshLambertMaterial({color:fallback[id]});materials.set(id,mat);group.add(quads(rects,y,mat,id==='grass'?0:id==='curb-concrete'?4:id==='asphalt'?3:2,c.cornerTriangles.filter(t=>t.material===id)));
   }
   surface('grass',[world.bounds],-.012);
-  for(const id of ['asphalt','sidewalk-brick','curb-concrete'])surface(id,c.surfaces.filter(r=>r.material===id),id==='curb-concrete'?.009:0);
+  for(const id of ['asphalt','sidewalk-brick','curb-concrete'])surface(id,[...c.surfaces.filter(r=>r.material===id),...(id==='curb-concrete'?c.approaches:[])],id==='curb-concrete'?.009:0);
   for(const kind of ['centre','stop','crossing'])group.add(quads(c.markings.filter(r=>r.kind===kind),.015,new THREE.MeshLambertMaterial({color:painted[kind]}),6));
   // Empty parcels: visible boundary and future building footprint, not buildings or collision.
   group.add(quads(c.lots.flatMap(l=>patches(l.bounds,.12)),.003,new THREE.MeshLambertMaterial({color:0xaaa08a}),4));
@@ -97,8 +103,22 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const dots=new THREE.Points(dotsG,new THREE.PointsMaterial({color:0xffd18b,size:1.6,sizeAttenuation:false}));group.add(dots);
   function night(enabled){light.emissiveIntensity=enabled?1.7:0;pools.visible=enabled;dots.visible=enabled;}
   night(false);
+  function lines(positions,color){
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    const o=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color,depthTest:false,transparent:true,opacity:.85}));
+    o.visible=false;o.renderOrder=5;group.add(o);return o;
+  }
+  const walkLines=[],vehicleLines=[];
+  const segment=(arr,a,b,y,ox=0,oz=0)=>arr.push(a.x+ox,y,a.z+oz,b.x+ox,y,b.z+oz);
+  for(const l of c.pedestrian.links)segment(walkLines,c.pedestrian.points[l.a],c.pedestrian.points[l.b],.06);
+  for(const l of c.lanes)segment(vehicleLines,l.from,l.to,.07);
+  for(const j of c.vehicle.junctions)for(const t of c.vehicle.templates[j.mask].paths)
+    for(let i=0;i<t.poses.length-1;i+=8)segment(vehicleLines,t.poses[i],t.poses[Math.min(i+8,t.poses.length-1)],.07,j.x,j.z);
+  const walkDebug=lines(walkLines,0x66e9b1),vehicleDebug=lines(vehicleLines,0xffb456);
+  function debug(walk,vehicle){walkDebug.visible=walk;vehicleDebug.visible=vehicle;}
+
   atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,atlas,id);onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
   function dispose(){disposed=true;const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,night,dispose};
+  return {group,compiled:c,night,debug,dispose};
 }

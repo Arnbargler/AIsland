@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
+import {StreetWalking} from './street-walking.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
 const ANGLES=[Math.PI/4,Math.PI/2,3*Math.PI/4];
 const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
@@ -23,7 +24,9 @@ export class Kernel {
     for(const key of ['id','random','detourUntil','blocked'])this.fields[key]=new Uint32Array(MAX_POPULATION);
     for(const key of ['corner','exit'])this.fields[key]=new Int16Array(MAX_POPULATION);
     this.fields.active=new Uint8Array(MAX_POPULATION);
+    if(this.world.streetGeometry){this.fields.walkLink=new Int32Array(MAX_POPULATION);this.fields.walkCursor=new Uint16Array(MAX_POPULATION);}
     Object.assign(this,this.fields);
+    this.street=this.world.streetGeometry?new StreetWalking(this,this.world.streetGeometry.pedestrian):null;
     this.grid=new SpatialGrid(this.world.bounds,MAX_POPULATION);
     this.arrivals=0;this.failedPlans=0;this.blockedSteps=0;this.blockedNow=0;this.maxStopped=0;this.moved=0;
     this.spawnState=(this.config.seed^0xa9d38e51)>>>0;
@@ -44,14 +47,15 @@ export class Kernel {
     const i=this.count, b=this.world.bounds;
     // Bounded rejection sampling; impossible dense configurations fail rather than overlap.
     for(let attempt=0;attempt<2000;attempt++){
-      const x=b.minX+RADIUS+this.spawnRandom()*(b.maxX-b.minX-2*RADIUS);
-      const z=b.minZ+RADIUS+this.spawnRandom()*(b.maxZ-b.minZ-2*RADIUS);
+      const onStreet=this.street?.spawn(()=>this.spawnRandom());
+      const x=onStreet?onStreet.x:b.minX+RADIUS+this.spawnRandom()*(b.maxX-b.minX-2*RADIUS);
+      const z=onStreet?onStreet.z:b.minZ+RADIUS+this.spawnRandom()*(b.maxZ-b.minZ-2*RADIUS);
       if(!staticClear(this.world,x,z,x,z)||!this.grid.clear(i,x,z,x,z,this.x,this.z,DIAMETER))continue;
       for(const a of Object.values(this.fields))a[i]=0;
       this.id[i]=this.nextId++;this.slots.set(this.id[i],i);
       this.random[i]=(Math.imul(this.id[i],0x9e3779b1)^this.config.seed)>>>0;
       this.x[i]=this.prevX[i]=x;this.z[i]=this.prevZ[i]=z;this.speed[i]=1.05+this.randomFor(i)*.65;
-      this.corner[i]=this.exit[i]=-1;this.grid.insert(i,x,z);this.count++;
+      this.corner[i]=this.exit[i]=-1;if(onStreet)this.walkLink[i]=onStreet.link;this.grid.insert(i,x,z);this.count++;
       this.chooseTarget(i);return this.id[i];
     }
     throw new Error('Cannot spawn population with clearance in this map; increase map size or lower count');
@@ -64,10 +68,11 @@ export class Kernel {
       for(const a of Object.values(this.fields))a[i]=a[last];
       this.slots.set(this.id[i],i);this.grid.insert(i,this.x[i],this.z[i]);
     }
-    this.count--;return true;
+    this.street?.remove(i,last);this.count--;return true;
   }
   // Target decisions occur only at spawn/arrival (or explicit command), not every tick.
   chooseTarget(i){
+    if(this.street)return this.street.choose(i);
     const b=this.world.bounds;
     // Local destinations, frequent trips even on a kilometre-wide map.
     const maxTrip=Math.min(45,(b.maxX-b.minX)/3,(b.maxZ-b.minZ)/3);
@@ -84,6 +89,7 @@ export class Kernel {
     return false;
   }
   plan(i,x,z){
+    if(this.street)return this.street.plan(i,x,z);
     const w=this.world, sx=this.x[i], sz=this.z[i], n=w.corners.length;
     if(!staticClear(w,x,z,x,z,RADIUS+.04))return false;
     if(staticClear(w,sx,sz,x,z,RADIUS)){
@@ -110,7 +116,7 @@ export class Kernel {
   }
   tryMove(i,angle,step){
     const x=this.x[i],z=this.z[i],nx=x+Math.cos(angle)*step,nz=z+Math.sin(angle)*step;
-    if(!staticClear(this.world,x,z,nx,nz)||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER))return false;
+    if((this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER))return false;
     this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);return true;
   }
   step(){
@@ -121,25 +127,32 @@ export class Kernel {
       const i=(start+k)%n;
       this.prevX[i]=this.x[i];this.prevZ[i]=this.z[i];
       if(!this.active[i])continue;
-      let c=this.corner[i], p=c<0?null:this.world.corners[c];
-      let dx=(p?p.x:this.tx[i])-this.x[i],dz=(p?p.z:this.tz[i])-this.z[i], distance=Math.hypot(dx,dz);
-      if(distance<=ARRIVAL){
-        if(c>=0){
-          this.corner[i]=c===this.exit[i]?-1:this.world.next[c*this.world.corners.length+this.exit[i]];
-          this.detourUntil[i]=0;
-        }else {
-          this.arrivals++;if(!this.chooseTarget(i))continue;
+      let dx,dz,distance;
+      if(this.street){
+        const p=this.street.waypoint(i);if(!p)continue;
+        dx=p.x-this.x[i];dz=p.z-this.z[i];distance=Math.hypot(dx,dz);
+        if(distance<=1e-8)continue;
+      }else{
+        let c=this.corner[i], p=c<0?null:this.world.corners[c];
+        dx=(p?p.x:this.tx[i])-this.x[i],dz=(p?p.z:this.tz[i])-this.z[i], distance=Math.hypot(dx,dz);
+        if(distance<=ARRIVAL){
+          if(c>=0){
+            this.corner[i]=c===this.exit[i]?-1:this.world.next[c*this.world.corners.length+this.exit[i]];
+            this.detourUntil[i]=0;
+          }else {
+            this.arrivals++;if(!this.chooseTarget(i))continue;
+          }
+          c=this.corner[i];p=c<0?null:this.world.corners[c];
+          dx=(p?p.x:this.tx[i])-this.x[i];dz=(p?p.z:this.tz[i])-this.z[i];distance=Math.hypot(dx,dz);
+          if(distance<=ARRIVAL)continue;
         }
-        c=this.corner[i];p=c<0?null:this.world.corners[c];
-        dx=(p?p.x:this.tx[i])-this.x[i];dz=(p?p.z:this.tz[i])-this.z[i];distance=Math.hypot(dx,dz);
-        if(distance<=ARRIVAL)continue;
       }
       const angle=Math.atan2(dz,dx), length=Math.min(this.speed[i]*dt,distance);
       let ok=false;
       if(this.detourUntil[i]>this.tick)ok=this.tryMove(i,this.detourHeading[i],length);
       if(!ok)ok=this.tryMove(i,angle,length);
       if(!ok){
-        const side=this.id[i]%2?1:-1;
+        const side=this.street?1:(this.id[i]%2?1:-1);
         for(const a of ANGLES){
           let turn=angle+a*side;
           if(!(ok=this.tryMove(i,turn,length))){turn=angle-a*side;ok=this.tryMove(i,turn,length);}
@@ -153,6 +166,7 @@ export class Kernel {
   stats(){
     return {tick:this.tick,count:this.count,moved:this.moved,arrivals:this.arrivals,failedPlans:this.failedPlans,
       blockedNow:this.blockedNow,blockedSteps:this.blockedSteps,maxStoppedSeconds:this.maxStopped/this.config.hz,
+      ...(this.street?{routeLinks:this.street.net.links.length,routeNodes:this.street.net.points.length}:{}),
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
       this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength};
   }
@@ -171,6 +185,7 @@ export class Kernel {
       if(!this.id[i]||this.slots.get(this.id[i])!==i||!Number.isFinite(this.heading[i])||!Number.isFinite(this.speed[i])||
         this.grid.cell[i]!==this.grid.col(this.x[i])+this.grid.row(this.z[i])*this.grid.width||
         !staticClear(this.world,this.x[i],this.z[i],this.x[i],this.z[i])||
+        (this.street&&!this.street.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
     return true;
@@ -179,6 +194,7 @@ export class Kernel {
     const hash=createHash('sha256');
     hash.update(JSON.stringify([this.config,this.world.definition,this.tick,this.nextId,this.spawnState,this.arrivals,this.failedPlans]));
     for(const a of Object.values(this.fields))hash.update(Buffer.from(a.buffer,0,this.count*a.BYTES_PER_ELEMENT));
+    if(this.street)hash.update(JSON.stringify(this.street.routes.slice(0,this.count)));
     return hash.digest('hex');
   }
 }

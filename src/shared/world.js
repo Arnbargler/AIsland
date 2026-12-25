@@ -1,7 +1,8 @@
 import {generateStreets,compileStreets} from './streets.js';
+import {WALK_RADIUS} from './mobility.js';
 // Renderer-independent authored format. All lengths are metres; X/Z horizontal.
 export const WORLD_VERSION = 1;
-export const RADIUS = 0.35;
+export const RADIUS = WALK_RADIUS;
 export const CLEARANCE = 0.65;
 export const MAX_POPULATION = 10_000;
 

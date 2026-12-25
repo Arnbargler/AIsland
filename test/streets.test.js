@@ -30,7 +30,7 @@ test('street seed, schema, canonical shared compilation, road/lot envelopes and 
 });
 test('manual orthogonal T and corner network uses same compiler; invalid edits rejected',()=>{
   const w={schemaVersion:2,id:'manual',revision:1,seed:0,bounds:{minX:-100,maxX:100,minZ:-100,maxZ:100},terrain:{type:'flat',y:0},obstacles:[],
-    streets:{profile:'main-street-v1',nodes:[{id:'a',x:-40,z:-40},{id:'b',x:0,z:-40},{id:'c',x:40,z:-40},{id:'d',x:-40,z:40},{id:'e',x:0,z:40},{id:'f',x:40,z:40}],
+    streets:{profile:'main-street-v2',nodes:[{id:'a',x:-40,z:-40},{id:'b',x:0,z:-40},{id:'c',x:40,z:-40},{id:'d',x:-40,z:40},{id:'e',x:0,z:40},{id:'f',x:40,z:40}],
       edges:[['a','b'],['b','c'],['c','f'],['f','e'],['e','d'],['d','a'],['b','e']].map(([a,b],i)=>({id:'edge-'+i,a,b})),
       lots:[{id:'plot',road:'edge-0',side:-1,start:10,width:15,depth:10}]}};
   const c=compileWorld(w).streetGeometry;assert.equal(c.crossings.length,14);assert.equal(c.lots.length,1);
@@ -57,7 +57,7 @@ test('worker serves the street atlas and revision reset retains layout; primitiv
     const url='http://127.0.0.1:'+s.address.port;
     const health=async()=>await (await fetch(url+'/health')).json();
     assert.equal((await health()).world.schemaVersion,2);
-    for(const [file,type] of [['/street/manifest.json','application/json'],['/street/street-atlas.png','image/png'],['/shared/streets.js','text/javascript'],['/street-view.js','text/javascript']]){
+    for(const [file,type] of [['/street/manifest.json','application/json'],['/street/street-atlas.png','image/png'],['/shared/streets.js','text/javascript'],['/shared/mobility.js','text/javascript'],['/render-loop.js','text/javascript'],['/street-view.js','text/javascript']]){
       const r=await fetch(url+file);assert.ok(r.ok);assert.ok(r.headers.get('content-type').startsWith(type));assert.ok((await r.arrayBuffer()).byteLength>0);
     }
     assert.equal((await s.command('reset',{config:{...DEFAULT_CONFIG,count:40,layout:'streets',seed:43}})).ok,true);

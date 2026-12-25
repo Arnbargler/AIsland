@@ -1,6 +1,6 @@
-# Phase 2A — first street geometry and visual preview
+# Phase 2A — first street geometry and visual preview (historical baseline)
 
-User approved the generated original street-material previews on 2026-12-25. This is a small, runnable street slice, **not the completed Phase 2 mobility gate**.
+User approved the generated original street-material previews on 2026-12-25. This records the original 2A build at commit 68d71fe; the newer street mobility implementation is documented in [Phase 2B](PHASE2_MOBILITY.md). The visual slice is accepted by the user; the full Phase 2 mobility gate is separate.
 
 ## Start and review
 
@@ -37,6 +37,26 @@ CPU-side render-object inspection (before frustum culling, excludes movers/grid 
 
 ## Verification and limitations
 
-24 automated tests in the local suite (19 existing plus five new) cover deterministic generation and canonical order, max/min size fixtures, manual corners and T, rejected edits, lane/crossing placement, lot/port/lamp clearances, immutable output, 1k mover validity, worker static-file serving and layout resets, and CPU-side Three.js scene batching/atlas shader insertion/night toggle/disposal. Run `npm test` to repeat. The development environment's Chromium wrapper lacked its executable; actual WebGL shader compilation, day/night visual quality and client FPS are **not yet verified**. Colossus/Thinker browser review is the next acceptance step. No extended soak is warranted for this visual slice.
+At the 2A commit, 24 automated tests passed locally. The development Chromium executable was unavailable, but the user subsequently deployed the actual WebGL app on Colossus and confirmed the street appearance looked good. The four real client JSON exports below validate runtime atlas loading and observed delivery; the separate newer 2B build has its own geometry/routing regressions.
 
-The primitive movers still move freely over the flat map, not on the sidewalk/road network. The lane lines/sidewalk ports are geometry metadata, not pathfinding. Actual vehicle swept turning envelopes, compatible turns, crossing rules, collision against placed assets, corner lot/driveway details and authoritative pedestrian routing remain open; do not mark Phase 2 accepted on appearance alone. No detailed buildings, vehicle simulation, editor UI or changed AI behaviour.
+At this historical commit the movers were still unrestricted on the flat map. The lane lines/sidewalk ports were geometry metadata, not pathfinding. See Phase 2B for live pedestrians, vehicle-envelope tests and lot connections. No detailed buildings, vehicles, editor UI or changed AI behaviour in 2A.
+
+## Colossus LAN day/night results — 2026-12-25
+
+User-supplied rolling-window exports: `streetday.json`, `streetnight.json`, `fitday.json`, `fitnight.json`. Build `68d71fe`, Node v22.22.1, simulation worker; 1,000 movers, seed 42, 1 km, 60 Hz physics, 30 Hz publication; physical markers, interpolation and antialiasing on, grid off, pixel ratio 1. User confirmed the visual result. Raw files remain external to the repository.
+
+| Metric (mean of matching 1 s windows) | Street day | Street night | City day | City night |
+|---|---:|---:|---:|---:|
+| Matching windows | 60 | 60 | 28 | 60 |
+| Render FPS | 60.01 | 60.01 | 60.00 | 60.03 |
+| Frame p95 (mean of window p95s), ms | 16.76 | 16.78 | 16.76 | 16.76 |
+| Draw calls | 13 | 15 | 13 | 15 |
+| Submitted triangles incl. 1k movers | 396,020 | 398,576 | 396,020 | 398,576 |
+| GPU textures | 1 | 1 | 1 | 1 |
+| Server mean step, ms | 0.584 | 0.585 | 0.582 | 0.585 |
+| Browser receive Hz | 30.02 | 30.01 | 30.02 | 30.01 |
+| Server tick Hz | 60.04 | 60.02 | 60.03 | 60.04 |
+
+The 60-window city-day history included 32 preceding night windows (15 draws), excluded from its day column. The four rolling histories overlap: 220 unique timestamps (77 day, 143 night), not 240 independent windows. Camera position and lighting were not recorded per window in this build; names reflect the user's view selection, and matching draw counts distinguish lighting, not view position. Across all unique windows: mean 60.02 render FPS, maximum sampled frame 17.2 ms, mean server step 0.584 ms, worst sampled step 1.334 ms, mean step duty 3.51%, zero late ticks, client gaps, owner/client skips, blocked steps or failed movement plans. Final cumulative counter 22,872 arrivals at tick 26,085.
+
+Night adds **two draws, 2,556 triangles (+0.65% of submitted triangles) and 1,278 points**, no additional GPU texture. Observed performance stayed at the approximately 60 Hz display-synchronised ceiling; this does not quantify uncapped execution or GPU headroom. No observed slowdown, but not evidence of zero GPU cost. User approved continued work; no long repeated soak for visual changes.

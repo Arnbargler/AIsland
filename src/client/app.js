@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {OrbitControls} from '/vendor/OrbitControls.js';
 import {decodeSnapshot,HEADER,STRIDE} from '/protocol.js';
 import {makeStreetView} from '/street-view.js';
+import {createRenderLoop} from '/render-loop.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
 let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
@@ -53,6 +54,7 @@ function lighting(){
   skyLight.intensity=night?.48:2;sun.intensity=night?.13:2.1;
   streetView?.night(night);
 }
+function streetDebug(){streetView?.debug($('walkDebug').checked,$('vehicleDebug').checked);}
 function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose();});o.removeFromParent();}
 function setWorld(m){
   const first=!world||world.schemaVersion!==m.definition.schemaVersion||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
@@ -67,7 +69,7 @@ function setWorld(m){
   }else {
   ground=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({color:0x7d9389}));
   ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
-  $('streetClose').hidden=!streetView;$('night').disabled=!streetView; if(!streetView)$('night').checked=false;lighting();
+  $('streetClose').hidden=!streetView;for(const id of ['night','walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}lighting();streetDebug();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
   grid.position.set(cx,.002,cz);grid.visible=$('grid').checked;scene.add(grid);
   for(const a of world.obstacles){
@@ -161,7 +163,7 @@ document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').v
 $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
-$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('night').onchange=lighting;
+$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
 function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));}
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
@@ -175,8 +177,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
 function render(now){
-  requestAnimationFrame(render);
-  const dt=Math.min(.1,(now-lastFrame)/1000);if(frames)cap(frameTimes,now-lastFrame);lastFrame=now;frames++;
+  const dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000));if(frames)cap(frameTimes,now-lastFrame);lastFrame=now;frames++;
   if(keys.size){
     camera.getWorldDirection(forward);forward.y=0;forward.normalize();right.crossVectors(forward,camera.up).normalize();
     const speed=Math.max(4,camera.position.distanceTo(controls.target)*.65)*dt;
@@ -202,7 +203,7 @@ function rows(id,values){
 }
 function updateUI(){
   const s=serverStats||{},t=transport||{},now=performance.now(),duration=(now-windowStart)/1000;
-  local={windowSeconds:duration,fps:frames/duration,receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
+  local={windowSeconds:duration,fps:frames/duration,renderMode:$('uncapped').checked?'uncapped-submission':'display-sync',night:$('night').checked,camera:{position:camera.position.toArray(),target:controls.target.toArray()},receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
     frame:summary(frameTimes),arrival:summary(arrivalTimes),age:summary(ageTimes),decode:summary(decodeTimes),
     drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
     instanceUploadBytes:count*64,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
@@ -215,7 +216,7 @@ function updateUI(){
       ['Tick / revision',(s.tick??'—')+' / '+(world?.revision??'—')],['Actual / target ticks/s',fmt(s.tickRate)+' / '+(config?.hz??'—')],
       ['Step mean / p95 / p99',timing(s.step)],['Worst step',fmt(s.step?.max,2)+' ms'],['Step duty',fmt(s.stepDuty)+'%'],
       ['Scheduler lag p95',fmt(s.lag?.p95,2)+' ms'],['Debt / late ticks',fmt(s.debtMs,2)+' ms / '+(s.lateTicks??'—')],
-      ['Catch-up steps',s.catchupTicks??'—'],['Movers / blocked now',(s.moved??'—')+' / '+(s.blockedNow??'—')],
+      ['Catch-up steps',s.catchupTicks??'—'],['Movers / blocked now',(s.moved??'—')+' / '+(s.blockedNow??'—')],...(s.routeLinks?[['Pedestrian nodes / links',s.routeNodes+' / '+s.routeLinks]]:[]),
       ['Arrivals / failed plans',(s.arrivals??'—')+' / '+(s.failedPlans??'—')],['Blocked steps / max wait',(s.blockedSteps??'—')+' / '+fmt(s.maxStoppedSeconds)+' s'],
       ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
       ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
@@ -226,7 +227,7 @@ function updateUI(){
       ['Packet sequence gaps',gaps],['Client skip / outstanding',(t.skipped??'—')+' / '+(t.outstanding??'—')],['Bytes received/s',fmt(bytes/duration/1024)+' KiB'],
       ['Host loop lag p95',fmt(t.hostLoop?.p95Ms,2)+' ms'],['Clock-sync RTT',fmt(local.rttMs,1)+' ms']]);
     rows('browserStats',[
-      ['Frame mean / p95 / p99',timing(local.frame)],['Decode p95',fmt(local.decode.p95,2)+' ms'],['Draw calls',local.drawCalls],
+      ['Frame mean / p95 / p99',timing(local.frame)],['Decode p95',fmt(local.decode.p95,2)+' ms'],['Render mode',local.renderMode],['Draw calls',local.drawCalls],
       ['Triangles',local.triangles.toLocaleString()],['Instances',count],['GPU textures',local.textureCount],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
   }
   history.push({timestamp:new Date().toISOString(),server:s,transport:t,client:local});
@@ -235,9 +236,11 @@ function updateUI(){
 }
 setInterval(updateUI,1000);
 $('export').onclick=()=>{
-  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,grid:$('grid').checked,night:$('night').checked,pixelRatio:renderer.getPixelRatio()},
+  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,grid:$('grid').checked,night:$('night').checked,uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,pixelRatio:renderer.getPixelRatio()},
     browser:navigator.userAgent,server:serverStats,transport,client:local,windows:history};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='aisland-profile-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-connect();requestAnimationFrame(render);
+const renderLoop=createRenderLoop(render);
+$('uncapped').onchange=()=>{const enabled=$('uncapped').checked;renderLoop.setUncapped(enabled);$('fpsLabel').textContent=enabled?'Render/s':'FPS';history.length=0;resetWindow();};
+connect();renderLoop.start();

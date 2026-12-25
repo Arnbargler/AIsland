@@ -36,3 +36,7 @@ Interaction slots are explicit stable IDs with contact anchor, facing/pose, body
 Bus stop: compact road-facing footprint with a safe boarding port on the served curb, sign, benches (two three-seat benches as a useful design goal), real standing/waiting area and unobstructed aisle. Shelter waiting counts as safe off-road occupancy, not a person blocking an intersection (boarding and actual roadway still detected). Bus design: small single-door shuttle, drive and turn envelope first; driver seat and compact passenger layout (nine is a useful initial goal, not a binding dimension). Prefer real walking into/out of bus using the same interaction/portal system where affordable; passenger state relative to vehicle while aboard. Decide final seating after clearance tests.
 
 No detailed art until moving-entity milestone passes. Then use simple placeholder geometry to validate roads and lots; first detailed original models only after geometry contracts stabilize.
+
+## Implemented Phase 2B profile
+
+See [Phase 2B](PHASE2_MOBILITY.md) for measured/validated geometry: 7 m straight road, junction-only 0.8 m apron, clear 2.2 m walkway, compact car/shuttle rear-axle swept turns, standard 12/16/24 m frontage ×18 m deep lots and 2 m entrance approaches. These are provisional tested envelopes, not final building or bus designs.

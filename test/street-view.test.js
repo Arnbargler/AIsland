@@ -12,7 +12,7 @@ test('street render groups batch static geometry, share one atlas, toggle night 
   await new Promise(r=>setImmediate(r));
   assert.equal(status,'loaded');
   const meshes=view.group.children;
-  assert.equal(meshes.length,14);
+  assert.equal(meshes.length,16);
   const textured=meshes.filter(m=>m.material.map===texture);assert.equal(textured.length,4);
   for(const m of textured){
     const shader={uniforms:{},fragmentShader:'#include <map_fragment>'};m.material.onBeforeCompile(shader);
@@ -25,5 +25,6 @@ test('street render groups batch static geometry, share one atlas, toggle night 
   assert.equal(pool.visible,false);assert.equal(dots.visible,false);view.night(true);
   assert.equal(pool.visible,true);assert.equal(dots.visible,true);view.night(false);
   assert.equal(pool.visible,false);assert.equal(dots.visible,false);
+  const debug=meshes.filter(m=>m.isLineSegments);assert.equal(debug.length,2);assert.ok(debug.every(m=>!m.visible));view.debug(true,true);assert.ok(debug.every(m=>m.visible));view.debug(false,false);
   const scene=new THREE.Scene();scene.add(view.group);view.dispose();assert.equal(scene.children.length,0);
 });

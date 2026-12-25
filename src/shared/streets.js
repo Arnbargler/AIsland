@@ -1,7 +1,11 @@
+import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES} from './mobility.js';
 // First street compiler: one flat, orthogonal profile. All rectangles use metres.
 // Authored edges are logical connections, not rendering subdivisions.
-export const STREET_PROFILE=Object.freeze({lane:3.5,curb:.22,verge:.8,walk:2.2,crossing:2.2,lampSpacing:24});
-const P=STREET_PROFILE,A=P.lane,R=A+P.curb+P.verge+P.walk;
+export const STREET_PROFILE=Object.freeze({lane:3.5,curb:.22,verge:.8,walk:2.2,crossing:2.2,lampSpacing:24,apron:.8,rightTurnRadius:3.6,leftTurnRadius:5.08,approachTaper:1.5,lotApproach:2.0});
+export const LOT_PROFILES=Object.freeze([
+  Object.freeze({id:'small',width:12,depth:18}),Object.freeze({id:'medium',width:16,depth:18}),Object.freeze({id:'large',width:24,depth:18})
+]);
+const P=STREET_PROFILE,A=P.lane,B=A+P.apron,R=A+P.curb+P.verge+P.walk;
 const error=m=>{throw new Error('Invalid streets: '+m);};
 const finite=Number.isFinite,id=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v);
 const shape=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
@@ -25,20 +29,27 @@ export function generateStreets(size,random){
     if(x+dx>=n||z+dz>=n)continue;
     const e={id:'r-'+x+'-'+z+'-'+(dx?'x':'z'),a:'n-'+x+'-'+z,b:'n-'+(x+dx)+'-'+(z+dz)};edges.push(e);
     const length=dx?xs[x+1]-xs[x]:zs[z+1]-zs[z],depth=18,first=R+depth+.75,end=length-first;
-    const num=end-first>=6.8?Math.max(1,Math.floor((end-first)/17)):0;
-    for(const side of [-1,1])for(let i=0;i<num;i++){
-      const span=(end-first)/num;
-      lots.push({id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start:first+i*span+.4,width:span-.8,depth});
+    for(const side of [-1,1]){
+      const choices=[],gap=.8;let used=0;
+      // Fixed reusable frontage classes, centred in the available block face.
+      // The road RNG has already generated every axis; lot choices never move streets.
+      while(end-first-used>=LOT_PROFILES[0].width+gap){
+        const fitting=LOT_PROFILES.filter(p=>p.width+gap<=end-first-used);
+        const p=fitting[Math.min(fitting.length-1,Math.floor(random()*fitting.length))];
+        choices.push(p);used+=p.width+gap;
+      }
+      let at=first+(end-first-used)/2+gap/2;
+      choices.forEach((p,i)=>{lots.push({id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start:at,width:p.width,depth:p.depth});at+=p.width+gap;});
     }
   }
-  return {profile:'main-street-v1',nodes,edges,lots};
+  return {profile:'main-street-v2',nodes,edges,lots};
 }
 
 export function compileStreets(streets,bounds){
-  if(!shape(streets,['profile','nodes','edges','lots'])||streets.profile!=='main-street-v1')error('profile/fields');
+  if(!shape(streets,['profile','nodes','edges','lots'])||streets.profile!=='main-street-v2')error('profile/fields');
   if(!Array.isArray(streets.nodes)||!Array.isArray(streets.edges)||!Array.isArray(streets.lots)||
      streets.nodes.length<2||streets.nodes.length>512||streets.edges.length>1024||streets.lots.length>8192)error('counts');
-  const nodes=new Map(),edges=new Map(),ids=new Set(),envelopes=[],surfaces=[],markings=[],lamps=[],lots=[],crossings=[],lanes=[],walks=[];
+  const nodes=new Map(),edges=new Map(),ids=new Set(),envelopes=[],surfaces=[],markings=[],lamps=[],lots=[],crossings=[],lanes=[],walks=[],cornerTriangles=[],approaches=[];
   function unique(o){if(!id(o.id)||ids.has(o.id))error('duplicate/invalid ID '+o.id);ids.add(o.id);}
   function reserve(r){if(!inside(r,bounds)||envelopes.some(a=>overlap(a,r)))error('overlapping or out-of-bounds road envelope '+r.id);envelopes.push(r);}
   function surface(material,r){if(r.maxX>r.minX&&r.maxZ>r.minZ)surfaces.push({material,...r});}
@@ -64,31 +75,45 @@ export function compileStreets(streets,bounds){
   // Junction is a non-overlapping 3×3 partition: road centre and live arms,
   // otherwise paving. Junction corners join the edge sidewalks exactly.
   for(const n of sorted(nodes.values())){
-    const cuts=[-R,-A,A,R];
+    const cuts=[-R,-B,B,R];
     for(let iz=0;iz<3;iz++)for(let ix=0;ix<3;ix++){
       const dx=ix-1,dz=iz-1,d=slot(dx,dz),road=(ix===1&&iz===1)||n.arms.has(d);
       surface(road?'asphalt':'sidewalk-brick',nodeRect(n,cuts[ix],cuts[iz],cuts[ix+1],cuts[iz+1]));
     }
+    // Square, low-cost turning apron uses only the corner furniture verge;
+    // clear sidewalks remain 2.2 m wide. Corner curb tiles join both arms.
+    for(const sx of [-1,1])for(const sz of [-1,1])surface('curb-concrete',nodeRect(n,B*sx,B*sz,(B+P.curb)*sx,(B+P.curb)*sz));
     // Curb line beside each occupied arm; close the asphalt edge where no arm exists.
     for(let d=0;d<4;d++){
       const [dx,dz]=dirs[d],e={a:n,dx,dz};
       if(n.arms.has(d)){
-        for(const side of [-1,1])surface('curb-concrete',local(e,A,A*side,R,(A+P.curb)*side));
-        const cross={id:n.id+'-cross-'+d,road:n.arms.get(d).id,...local(e,R-P.crossing,-A,R,A)};
+        for(const side of [-1,1]){
+          surface('curb-concrete',local(e,B,B*side,R,(B+P.curb)*side));
+        }
+        const cross={id:n.id+'-cross-'+d,road:n.arms.get(d).id,...local(e,R-P.crossing,-B,R,B)};
         crossings.push(cross);
-        for(let t=-A+.28;t<A-.25;t+=.85)mark('crossing',local(e,R-P.crossing+.2,t,R-.2,t+.42));
-      }else surface('curb-concrete',local(e,A,-A,A+P.curb,A));
+        for(let t=-B+.28;t<B-.25;t+=.85)mark('crossing',local(e,R-P.crossing+.2,t,R-.2,t+.42));
+      }else surface('curb-concrete',local(e,B,-B,B+P.curb,B));
     }
   }
   for(const e of sorted(edges.values())){
     const end=e.length-R;
     surface('asphalt',local(e,R,-A,end,A));
     for(const side of [-1,1]){
-      surface('curb-concrete',local(e,R,A*side,end,(A+P.curb)*side));
+      surface('curb-concrete',local(e,R+P.approachTaper,A*side,end-P.approachTaper,(A+P.curb)*side));
+      // Short diagonal curb transitions widen only the junction approach.
+      for(const [s,dir] of [[R,1],[end,-1]]){
+        const t=s+dir*P.approachTaper,p=(u,v)=>point(e,u,v*side);
+        const a=p(s,A),b=p(s,B),c=p(t,A),d=p(s,B+P.curb),f=p(t,A+P.curb);
+        cornerTriangles.push({material:'asphalt',points:[a,b,c]},
+          {material:'curb-concrete',points:[b,c,f]},{material:'curb-concrete',points:[b,f,d]});
+      }
       surface('sidewalk-brick',local(e,R,(A+P.curb)*side,end,R*side));
       walks.push({id:e.id+'-walk-'+side,road:e.id,...local(e,R,(A+P.curb+P.verge)*side,end,R*side)});
       // Right-hand vehicle envelopes: one lane per direction.
-      lanes.push({id:e.id+'-lane-'+side,road:e.id,from:point(e,side===1?R:end,side*A/2),to:point(e,side===1?end:R,side*A/2),width:P.lane});
+      const stop=side===1?end-1:R+1;
+      lanes.push({id:e.id+'-lane-'+side,road:e.id,from:point(e,side===1?R:end,side*A/2),to:point(e,side===1?end:R,side*A/2),width:P.lane,
+        stopLine:point(e,stop,side*A/2),stopAxle:Object.fromEntries(Object.entries(VEHICLE_PROFILES).map(([id,v])=>[id,point(e,stop-side*(v.front+.2),side*A/2)]))});
       const usable=end-R-8,n=Math.max(1,Math.floor(usable/P.lampSpacing)+1);
       for(let i=0;i<n;i++){
         const s=R+4+(i+.5)*usable/n;
@@ -107,10 +132,15 @@ export function compileStreets(streets,bounds){
     const r=local(e,raw.start,R*raw.side,end,(R+raw.depth)*raw.side);
     if(!inside(r,bounds)||envelopes.some(a=>overlap(a,r))||lots.some(a=>overlap(a.bounds,r)))error('lot overlap/bounds '+raw.id);
     const mid=(raw.start+end)/2;
-    lots.push({id:raw.id,road:raw.road,bounds:r,footprint:inset(r,2),entrance:point(e,mid,(R+2)*raw.side),sidewalkPort:point(e,mid,(R-.35)*raw.side)});
+    lots.push({id:raw.id,road:raw.road,bounds:r,profile:LOT_PROFILES.find(p=>p.width===raw.width&&p.depth===raw.depth)?.id||'custom',side:raw.side,frontageDistance:mid,footprint:inset(r,2),entrance:point(e,mid,(R+2)*raw.side),sidewalkPort:point(e,mid,(R-P.walk/2)*raw.side)});
   }
+  for(const l of lots){
+    const e=edges.get(l.road),half=P.lotApproach/2;
+    approaches.push(local(e,l.frontageDistance-half,R*l.side,l.frontageDistance+half,(R+2)*l.side));
+  }
+  const pedestrian=compileWalkNetwork(nodes,edges,lots,P),vehicle=compileVehicleNetwork(nodes,P);
   // Freeze derived immutable output; no per-tick work and no Three.js types.
-  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks};
+  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,approaches,pedestrian,vehicle};
   function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o);}return o;}
   return freeze(output);
 }

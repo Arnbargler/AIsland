@@ -12,7 +12,7 @@
   <header class="top">
     <div class="brand"><strong>AIsland</strong><span>0.1 · Simulation testbed</span></div>
     <div id="connection" class="status" role="status"><i></i> Connecting</div>
-    <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small>FPS</small><strong id="fps">—</strong></div></div>
+    <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small id="fpsLabel">FPS</small><strong id="fps">—</strong></div></div>
     <nav><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
   </header>
   <aside class="panel left" id="statsPanel" hidden>
@@ -28,11 +28,15 @@
     <div class="section-label">Local view</div>
     <button id="streetClose" type="button" hidden>Street close-up</button>
     <label class="check"><input id="night" type="checkbox" disabled> Night preview</label>
+    <label class="check"><input id="walkDebug" type="checkbox" disabled> Show pedestrian routes</label>
+    <label class="check"><input id="vehicleDebug" type="checkbox" disabled> Show vehicle turn paths</label>
     <p id="textureStatus" class="muted" role="status"></p>
     <label class="field">Marker size <select id="markerScale"><option value="1">Physical (1×)</option><option value="2">2×</option><option value="3" selected>3× overview</option><option value="5">5×</option></select></label>
     <label class="check"><input id="grid" type="checkbox" checked> Show grid</label>
     <label class="check"><input id="interpolate" type="checkbox" checked> Interpolate snapshots</label>
     <label class="check"><input id="aa" type="checkbox" checked> Antialiasing</label>
+    <label class="check"><input id="uncapped" type="checkbox"> Uncap rendering (benchmark)</label>
+    <p class="muted">Uncapped rendering counts render submissions, not displayed frames. It may increase CPU/GPU use; browser/display sync still applies.</p>
     <p class="muted">Marker scale is visual only. The collision radius remains 0.35 m. Changing antialiasing recreates the renderer.</p>
     <div class="section-label">Server experiment</div>
     <form id="resetForm">

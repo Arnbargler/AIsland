@@ -17,7 +17,7 @@ const hostDefault='127.0.0.1';
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
-  ['/shared/streets.js','src/shared/streets.js'],['/street-view.js','src/client/street-view.js'],
+  ['/shared/streets.js','src/shared/streets.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/street-view.js','src/client/street-view.js'],
   ['/street/manifest.json','assets/textures/street/manifest.json'],['/street/street-atlas.png','assets/textures/street/street-atlas.png'],
   ['/protocol.js','src/shared/protocol.js'],['/vendor/three.module.js','node_modules/three/build/three.module.js'],
   ['/vendor/three.core.js','node_modules/three/build/three.core.js'],
