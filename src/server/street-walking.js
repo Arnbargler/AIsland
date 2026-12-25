@@ -7,7 +7,7 @@ const other=(l,n)=>l.a===n?l.b:l.a;
 // convex centre-safe corridor, and transitions only occur in shared pockets.
 export class StreetWalking {
   constructor(kernel,network){
-    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.entries=0;this.exits=0;this.initialVisits=0;this.hasBuildings=network.links.some(l=>l.kind==='doorway');
+    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.entries=0;this.exits=0;this.initialVisits=0;this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
   }
   spawn(random){
     const n=this.net,at=random()*n.spawnLength;
@@ -29,8 +29,10 @@ export class StreetWalking {
         const d=i=>(k.x[i]-b.origin.x)**2+(k.z[i]-b.origin.z)**2;
         return d(i)-d(j)||k.id[i]-k.id[j];
       });
-      for(const i of order.slice(0,3)){
-        if(this.plan(i,b.navigation.back.x,b.navigation.back.z)){used.add(i);this.initialVisits++;}
+      const targets=b.slots.filter(s=>s.role==='browse').map(s=>s.position);
+      for(const [n,i] of order.slice(0,3).entries()){
+        const p=targets.length?targets[n%targets.length]:b.navigation.back;
+        if(this.plan(i,p.x,p.z)){used.add(i);this.initialVisits++;}
       }
     }
   }
@@ -45,7 +47,7 @@ export class StreetWalking {
       const l=this.net.links[k.walkLink[i]],t=l.threshold;
       if(l.kind==='interior'||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0))inside++;
     }
-    return {shops:k.world.streetGeometry.buildings.length,inside,entries:this.entries,exits:this.exits,initialVisits:this.initialVisits};
+    return {shops:k.world.streetGeometry.buildings.length,inside,entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
   }
   remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;}
   assign(i,steps){

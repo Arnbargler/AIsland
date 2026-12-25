@@ -45,3 +45,7 @@ Street profile `main-street-v2` now derives junction apron and taper surfaces, v
 ## Phase 3A implemented subset
 
 Schema v2 optionally authors `streets.buildings` as an array of `{id,lot,recipe}` records. The shared compiler validates one compatible catalogue placement per lot, derives the orthogonal front transform, wall rectangles, render parts and radius-safe doorway/interior links from the recipe and frontage. No editable redundant transform or separate wall model; the future editor places the same recipe on a lot. Legacy zero-shop definitions remain valid. See [Phase 3A](PHASE3_SHOP.md).
+
+## Phase 3B implemented subset
+
+The new shop recipe adds optional explicit authored `furniture` per building placement, with stable local ID, versioned model, local X/Z pose, quarter-turn rotation and permitted stock variation. Shared catalogue and compiler derive transformed render instances, solid footprints and use positions, reject overlaps and require the positions to remain on reachable aisles. Valid pose edits round trip under the existing world definition. Parking bay and driveway geometry derives from lot/frontage and recipe. No live move command or editor UI yet; the future editor uses the same validation. See [Phase 3B](PHASE3_FURNISHING.md).

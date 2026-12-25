@@ -51,11 +51,20 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[]){
       const approach=link(l.id+':approach',at,door,'entrance',P.lotApproach);prev=at;
       if(building)links[approach].shopApproach=building.id;
       if(building){
-        const nav=building.navigation,inside=add(building.id+':inside',nav.inside.x,nav.inside.z),back=add(building.id+':room',nav.back.x,nav.back.z);
+        const nav=building.navigation,inside=add(building.id+':inside',nav.inside.x,nav.inside.z);
         const portal=link(building.id+':doorway',door,inside,'doorway',nav.portalWidth);
-        const room=link(building.id+':room',inside,back,'interior',nav.roomWidth);
         links[portal].building=building.id;links[portal].threshold={...building.origin,front:building.front};
-        links[room].building=building.id;
+        if(nav.nodes){
+          const nodes=new Map([['inside',inside]]);
+          for(const p of nav.nodes)if(p.id!=='inside')nodes.set(p.id,add(building.id+':'+p.id,p.x,p.z));
+          for(const [a,b,width] of nav.links){
+            const k=link(building.id+':aisle:'+a+':'+b,nodes.get(a),nodes.get(b),'interior',width);
+            links[k].building=building.id;
+          }
+        }else{
+          const back=add(building.id+':room',nav.back.x,nav.back.z);
+          const room=link(building.id+':room',inside,back,'interior',nav.roomWidth);links[room].building=building.id;
+        }
       }
     }
     link(e.id+':walk:'+side+':'+seq,prev,end,'sidewalk',P.walk,true);

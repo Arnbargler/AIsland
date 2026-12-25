@@ -1,0 +1,89 @@
+// Independent reusable furniture catalogue. Local X across face, +Z toward user.
+// Instance IDs and poses belong to world data, not mesh identities. Geometry,
+// footprints and interaction anchors are compiled from the same rigid transform.
+const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
+const fail=m=>{throw Error('Invalid furniture: '+m);};
+const id=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,60}$/.test(v);
+const box=(id,material,minX,minY,minZ,maxX,maxY,maxZ)=>({id,kind:'box',material,minX,minY,minZ,maxX,maxY,maxZ});
+const top=(id,material,minX,minZ,maxX,maxZ,y)=>({id,kind:'top',material,minX,minY:y,minZ,maxX,maxY:y,maxZ});
+const face=(id,material,minX,minY,maxX,maxY,z)=>({id,kind:'sign',material,minX,minY,minZ:z,maxX,maxY,maxZ:z});
+const slot=(id,role,x,z,dx,dz)=>({id,role,x,z,dx,dz});
+export const STOCK_MATERIALS=freeze(['produce-apples','produce-oranges','produce-greens','produce-carrots']);
+export const FURNITURE_MATERIALS=freeze({
+  'furniture-wood':0x82502e,'counter-cream':0xb9a78a,'register-metal':0x454b48,'register-display':0xb7c49c,
+  'cooler-metal':0xe0d9be,'cooler-interior':0x657372,'produce-apples':0xb3322d,'produce-oranges':0xd58a26,
+  'produce-greens':0x548543,'produce-carrots':0xd17930,'cold-stock':0xc9ceb4
+});
+export const FURNITURE_CATALOG=freeze({
+  'produce-bin-v1':{id:'produce-bin-v1',movable:true,width:1.6,depth:1.1,stock:STOCK_MATERIALS,
+    parts:[
+      box('plinth','furniture-wood',-.94,.02,-.48,.94,.67,.48),
+      box('tray','furniture-wood',-1,.67,-.55,1,.8,.55),
+      box('back-lip','furniture-wood',-1,.80,-.55,1,.95,-.49),
+      box('front-lip','furniture-wood',-1,.80,.49,1,.89,.55),
+      box('left-lip','furniture-wood',-1,.80,-.49,-.94,.91,.49),
+      box('right-lip','furniture-wood',.94,.80,-.49,1,.91,.49),
+      box('divider','furniture-wood',-.035,.80,-.49,.035,.91,.49),
+      top('stock-left','stock',-.94,-.49,-.035,.49,.864),
+      top('stock-right','stock',.035,-.49,.94,.49,.864)
+    ].map(p=>({...p,minX:p.minX*.8,maxX:p.maxX*.8})),slots:[slot('browse','browse',0,1.45,0,-1)]},
+  'checkout-v1':{id:'checkout-v1',movable:true,width:2,depth:.7,
+    parts:[
+      box('cabinet','furniture-wood',-.98,.02,-.33,.98,.91,.33),
+      box('counter','counter-cream',-1,.91,-.35,1,1.02,.35),
+      box('drawer','register-metal',.30,1.02,-.24,.85,1.12,.24),
+      box('register','register-metal',.37,1.12,-.19,.79,1.40,.19),
+      box('display','register-display',.43,1.28,-.191,.73,1.37,-.18),
+      box('keypad','register-display',.40,1.40,-.10,.77,1.42,.15)
+    ],slots:[slot('customer','checkout',0,.95,0,-1),slot('worker','work',0,-1.25,0,1)]},
+  'cold-case-v1':{id:'cold-case-v1',movable:true,width:2.6,depth:.85,
+    parts:[
+      box('base','cooler-metal',-1.3,.02,-.425,1.3,.48,.425),
+      box('back','cooler-interior',-1.3,.48,-.425,1.3,1.87,-.31),
+      box('left','cooler-metal',-1.3,.48,-.31,-1.22,1.87,.425),
+      box('right','cooler-metal',1.22,.48,-.31,1.3,1.87,.425),
+      box('top','cooler-metal',-1.3,1.87,-.425,1.3,1.99,.425),
+      ...[.51,.96,1.41].flatMap((y,i)=>[
+        box('shelf-'+i,'cooler-metal',-1.22,y,-.31,1.22,y+.05,.40),
+        box('stock-'+i,'cooler-interior',-1.18,y+.05,-.29,1.18,y+.34,.31),
+        face('labels-'+i,'cold-stock',-1.18,y+.05,1.18,y+.34,.312),
+        top('tops-'+i,'cold-stock',-1.18,-.29,1.18,.31,y+.341)
+      ])
+    ],slots:[slot('browse','browse',0,1.35,0,-1)]}
+});
+export const FURNITURE_TEXTURES=freeze([...STOCK_MATERIALS,'cold-stock']);
+export const quarterAxes=rotation=>[[{x:1,z:0},{x:0,z:1}],[{x:0,z:-1},{x:1,z:0}],[{x:-1,z:0},{x:0,z:-1}],[{x:0,z:1},{x:-1,z:0}]][rotation];
+export const transform=(pose,x,z)=>({x:pose.origin.x+pose.right.x*x+pose.front.x*z,z:pose.origin.z+pose.right.z*x+pose.front.z*z});
+export function rectFor(pose,r){
+  const a=transform(pose,r.minX,r.minZ),b=transform(pose,r.maxX,r.maxZ);
+  return {minX:Math.min(a.x,b.x),maxX:Math.max(a.x,b.x),minZ:Math.min(a.z,b.z),maxZ:Math.max(a.z,b.z)};
+}
+export const rectanglesOverlap=(a,b)=>a.minX<b.maxX-1e-7&&a.maxX>b.minX+1e-7&&a.minZ<b.maxZ-1e-7&&a.maxZ>b.minZ+1e-7;
+export const rectangleFits=(a,b)=>a.minX>=b.minX-1e-7&&a.maxX<=b.maxX+1e-7&&a.minZ>=b.minZ-1e-7&&a.maxZ<=b.maxZ+1e-7;
+const vector=(pose,x,z)=>({x:pose.right.x*x+pose.front.x*z,z:pose.right.z*x+pose.front.z*z});
+export function compileFurniture(placements,building){
+  if(!Array.isArray(placements)||placements.length>64)fail('placement count');
+  const ids=new Set(),out=[];
+  for(const p of placements){
+    const model=Object.hasOwn(FURNITURE_CATALOG,p?.model)?FURNITURE_CATALOG[p.model]:null;
+    if(!p||!model||!id(p.id)||ids.has(p.id)||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isInteger(p.rotation)||p.rotation<0||p.rotation>3)fail('placement '+p?.id);
+    const keys=['id','model','x','z','rotation',...(model.stock?['stock']:[])];
+    if(Object.keys(p).length!==keys.length||!keys.every(k=>Object.hasOwn(p,k))||(model.stock&&!model.stock.includes(p.stock)))fail('fields/stock '+p.id);
+    ids.add(p.id);
+    const [r,f]=quarterAxes(p.rotation),origin=transform(building,p.x,p.z);
+    const pose={origin,right:vector(building,r.x,r.z),front:vector(building,f.x,f.z)};
+    // The occupied envelope comes from the model parts themselves, including
+    // protruding shelves/trim, rather than an unrelated collision shape.
+    const localBounds={minX:Math.min(...model.parts.map(p=>p.minX)),maxX:Math.max(...model.parts.map(p=>p.maxX)),
+      minZ:Math.min(...model.parts.map(p=>p.minZ)),maxZ:Math.max(...model.parts.map(p=>p.maxZ))};
+    const bounds=rectFor(pose,localBounds);
+    if(!rectangleFits(bounds,building.bounds)||building.walls.some(w=>rectanglesOverlap(w,bounds))||out.some(x=>rectanglesOverlap(x.bounds,bounds)))fail('overlap/outside '+p.id);
+    const uid=building.id+':'+p.id;
+    const slots=model.slots.map(s=>({id:uid+':'+s.id,furniture:uid,role:s.role,position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
+    // Instance pose and model remain independent from the building shell. Later
+    // live movement will update the authoritative pose and revalidate access.
+    out.push({id:uid,placement:p.id,model:model.id,stock:p.stock??null,movable:model.movable,...pose,bounds,slots,
+      parts:model.parts.map(part=>part.material==='stock'?{...part,material:p.stock}:part)});
+  }
+  return out.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+}

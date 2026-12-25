@@ -44,3 +44,7 @@ See [Phase 2B](PHASE2_MOBILITY.md) for measured/validated geometry: 7 m straight
 ## First tested shop
 
 [Phase 3A](PHASE3_SHOP.md) uses an 8 × 12 m shell, 3.3 m walls, at-grade 1.70 m clear doorway and 2.36 m clear height on standard lots. Initial walking corridor has 1.6 m width leaving margin for the 0.35 m agent radius; actual solid wall parts and the compiled center-safe graph are validated together. These are prototype dimensions, not a universal door or building standard.
+
+## Compact front parking prototype
+
+[Phase 3B](PHASE3_FURNISHING.md) uses the same nominal 12 × 18 m lot, now 8 × 10.5 m shop shell at 5.5 m front setback, two 2.9 × 5.2 m parking bays and a separate central 2 m pedestrian approach. Derive at-grade driveway ports, curb cuts, preserved brick pedestrian crossing, bay targets and visual markings from the same lot transform. No drive-through traffic is permitted until swept maneuvers, pedestrian arbitration and capacity reservations have their own tests. Future building recipes should accommodate compact parking where physically compatible; no fake ornamental spaces.

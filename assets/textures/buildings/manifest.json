@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "seed": 42,
   "colorSpace": "sRGB",
-  "provenance": "Original procedural AIsland masonry, floor and geometric lettering; no external artwork.",
+  "provenance": "Original procedural AIsland masonry, floor, geometric lettering, produce and grocery package patterns; no external artwork.",
   "atlas": {
     "file": "building-atlas.png",
-    "width": 576,
-    "height": 576,
+    "width": 864,
+    "height": 864,
     "paddingPixels": 16,
     "origin": "top-left"
   },
@@ -46,8 +46,8 @@
         1.2
       ],
       "atlasRegionPx": {
-        "x": 16,
-        "y": 304,
+        "x": 592,
+        "y": 16,
         "width": 256,
         "height": 256
       },
@@ -60,12 +60,82 @@
         0.6
       ],
       "atlasRegionPx": {
-        "x": 304,
+        "x": 16,
         "y": 304,
         "width": 256,
         "height": 256
       },
       "rgbSha256": "7922f244321ec88199fe0c1e9eb1c6b7fb511de9b4972abcf1c3894dc4c51acb"
+    },
+    {
+      "id": "produce-apples",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "c0e65204fb2e0d8f5e200cc2f2602c02a41698e76050e1c256e18518e4fa602b"
+    },
+    {
+      "id": "produce-oranges",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "atlasRegionPx": {
+        "x": 592,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "02d10e31c3dc53b7603be7a83abc8668999b2ca598d38079a6f573584dcedf3a"
+    },
+    {
+      "id": "produce-greens",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 592,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "52e27cc86a2fd3e96201570ca985977cca4b21eb486ba7a3c88f2c3195d00c9c"
+    },
+    {
+      "id": "produce-carrots",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 592,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "2f8f95ea67d8d7293ee09534d279015fa9bc97f9337eecf7444fb5d345d21790"
+    },
+    {
+      "id": "cold-stock",
+      "tileMeters": [
+        0.55,
+        0.29
+      ],
+      "atlasRegionPx": {
+        "x": 592,
+        "y": 592,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "3d3276c911a1d3a84f15d855b0c1055136e85dd7658c223edacfdb6a62f23514"
     }
   ]
 }

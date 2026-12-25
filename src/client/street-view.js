@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {compileStreets} from '../shared/streets.js';
 
-const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7};
+const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7,parking:0xd6d1c4};
 const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'curb-concrete':0xa6a299,grass:0x596f3f};
 export function makeAtlasLoader(manifestUrl,atlasUrl){
   let atlasPromise;return function loadAtlas(){
@@ -85,7 +85,7 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   }
   surface('grass',[world.bounds],-.012);
   for(const id of ['asphalt','sidewalk-brick','curb-concrete'])surface(id,[...c.surfaces.filter(r=>r.material===id),...(id==='curb-concrete'?c.approaches:[])],id==='curb-concrete'?.009:0);
-  for(const kind of ['centre','stop','crossing'])group.add(quads(c.markings.filter(r=>r.kind===kind),.015,new THREE.MeshLambertMaterial({color:painted[kind]}),6));
+  for(const kind of ['centre','stop','crossing',...(c.parking.length?['parking']:[])])group.add(quads(c.markings.filter(r=>r.kind===kind),.015,new THREE.MeshLambertMaterial({color:painted[kind]}),6));
   // Empty parcels: visible boundary and future building footprint, not buildings or collision.
   group.add(quads(c.lots.flatMap(l=>patches(l.bounds,.12)),.003,new THREE.MeshLambertMaterial({color:0xaaa08a}),4));
   const occupied=new Set(c.buildings.map(b=>b.lot));

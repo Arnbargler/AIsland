@@ -25,3 +25,7 @@ Bus stops have stable IDs, curb/boarding ports and explicit safe waiting regions
 ## Diagnostics
 
 Expose planned path, current waypoint and alternatives, actual collider/traffic blockers, held reservations, phase, wait duration, rejoin reason, and wait chain/cycle for selected entity/vehicle. Count candidate checks, vetoes, route jobs/cancellation, successful approaches, movement grants and completed trips. Inspect a sample or event history, not every expensive debug trace for every entity each tick. Test all road/junction types, mixed footprints and high density; never hide a deadlock by resetting the actor.
+
+## First furnished interior and driveway geometry
+
+[Phase 3B](PHASE3_FURNISHING.md) uses authored connected clear aisles and real collision footprints for seven reusable furniture objects per market. All eight browse, checkout and worker positions compile into reachable interior corridors. Driveways across continuous brick sidewalk and car-sized front bays are static geometry only: no active vehicle movement across them until commitment, swept turn and pedestrian clearance rules are validated. Future dynamic furniture placement must revalidate the affected navigation and claims.
