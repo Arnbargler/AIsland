@@ -124,3 +124,28 @@ User authorized documenting the accepted extreme-density result and starting dis
 V remains available to inspect normal/64-vehicle waits and export cause histories; the extreme stress export confirms real LAN rendering with 1,500 vehicles, but it does not itself capture an inspector session. Inspector-specific visual interactions still await explicit confirmation. No long soak required for routine visual/diagnostic changes.
 
 No production traffic lights, parking, overtaking, lane changes, U-turns, bus stops, boarding, passengers, schedules or detailed building assets yet. Traffic fairness at ordinary densities and driveway/portal integration remain open; do not redesign traffic just to clear an intentionally saturated city.
+
+
+## Congestion follow-up with live shop activities — 2026-12-25
+
+User investigated Bus #89 (ID 2147483737) in the 600-vehicle live shop run (500 cars/100 buses, 1,000 Sims, 50 shops, activities enabled, seed 42, 1 km, build `eea8a77`). At inspector tick 46,447 (revision 2), the bus had continuously stopped for 580.85 s at `n-7-4`, requesting turn `n-7-4:turn:1:2` into `r-6-4-x-lane--1`: 266.68 s pedestrian priority (10.90 s entry requests, remaining occupied), 221.67 s full exit, 92.50 s conflicting turn, zero swept-clearance veto time. 123 primary blocker changes. Final sample had 541 waiting vehicles; 12-link chain was truncated, with no cycle found within that bound. User confirmed the bus subsequently moved. This is evidence of severe congestion/starvation, not proof of a persistent deadlock or proof that all traffic is fair. No full deterministic replay of this case was run; the user-observed eventual departure and exported history suffice for the current assessment.
+
+User then sent a B export and V inspector export from the suggested lower-fleet run: revision 3, same build/seed/map/shops/population/activities/60 Hz/30 Hz, **100 cars + 20 buses**. B final tick 68,126 (~18m55s simulated); 60 visible browser windows, 59 distinct server reports (3,570 step samples). Compare with [prior 600-vehicle shop B run](PHASE3_ACTIVITIES.md#colossus-lan-result--2026-12-25) (revision 2); different run ages and traffic patterns, same world dimensions/config except fleet size. Both rolling B intervals span 58.5 simulated seconds between first/last distinct ticks.
+
+| Metric | 600 vehicles | 120 vehicles |
+|---|---:|---:|
+| Mean currently moving | 92.56 | 53.76 |
+| Mean currently waiting | 507.39 | 66.19 |
+| Mean wait proportion | 84.57% | 55.16% |
+| Completed turns in B sample interval | 123 | 115 |
+| Turns/minute over that interval | 126.15 | 117.95 |
+| Mean kernel step (sample weighted) | 3.152 ms | 2.816 ms |
+| Mean step duty | 18.93% | 16.90% |
+| Mean actual tick / browser receive rate | 60.04/30.01 Hz | 60.01/30.04 Hz |
+| Mean display-sync FPS | 60.02 | 60.07 |
+| Late ticks / catch-up / owner skips / transport skips / browser gaps | 0 | 0 |
+| Longest observed wait (includes later V sample) | 580.85 s | 178.40 s |
+
+120-vehicle B final: 2,200 completed turns (2,210 grants), 53,544 walking arrivals, 0 failed movement/interaction plans or collision vetoes, 8.15 s longest pedestrian movement block, 1,036 doorway entries/901 exits, 759 chats, 50 clerks at work, 75 stationary activity participants. Worst observed server step 3.624 ms. No new G clearance result supplied in this run; earlier 600-vehicle activity run passed G. The 120-vehicle V final sample at tick 69,445 has 62 waiting, longest **current** wait 25.40 s; all five longest historical episodes (168.37–178.40 s) belonged to vehicles currently moving. Selected Car #60 was moving at 0.803 m/s with following-gap limitation, no current stopped wait. 120 V samples span ticks 62,185–69,445, with 47 truncated chains, no reported sampled cycle; not continuous evidence, no claim that unseen cycles are impossible.
+
+The reduced fleet approaches late-run intersection throughput of the larger fleet despite 80% fewer vehicles: evidence of a throughput plateau under these test conditions, not definitive city capacity. Actual traffic demand is spatially biased: `chooseTurn` forces closer alternatives when a lane destination is farther than 220 m from map center, originally for visual test concentration. Recommend checking citywide distributed destinations/optional center-bias test mode before introducing phase fairness/signals or changing geometric clearance. User preference remains no watchdogs or forced releases. No code changed; do not treat a completed long wait as a permanent physical obstruction. Raw exports not committed.
