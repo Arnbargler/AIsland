@@ -10,6 +10,8 @@ Old 6 m roads and long buses caused right-turn/same-corner deadlocks; narrowing/
 
 Crosswalks only at actual road crossings and inline with the corner sidewalk connections; no paint spanning an unrelated bend. Stop lines before crossing using vehicle front envelope, not centre. Signals near-side facing the incoming lane, outside usable sidewalk clear width and asphalt, derived from real geometry; include T junctions. Avoid lamp/tree/stop conflicts and inaccessible corners. Signals, lanes and sidewalk graphs are built from the same compiler. See [Navigation](NAVIGATION.md).
 
+The user-approved street appearance is brick-pattern sidewalks with simple grey curbs and Main Street acorn-style lamps. Use tileable atlas surface detail for paving and shared signage textures, not individual brick meshes. These material and fixture choices do not alter clear-width/turning requirements or the physical/compiler contracts.
+
 ## Lot and frontage contract
 
 Define each lot type with a compact polygon/envelope, footprint of shell(s), permitted height/slope, front/back/side clearances and explicit ports. Do not use a huge bounding circle or decorative empty tarmac as the lot. Allow a catalogue of small/medium/large lot profiles compatible with several buildings, corner plots and side parking where needed. A model declares its minimum usable frontage width/depth; generator/editor choose the same compatible lot, not arbitrary scaling or silent collision tolerance.

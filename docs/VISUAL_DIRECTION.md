@@ -23,6 +23,10 @@ Mix the three within the same neighbourhoods so the city looks like it developed
 - Use muted brick reds, warm creams, beige stone, charcoal, modest painted storefront colours and understated blue/green glass. These are initial art choices, not a fixed palette.
 - Streets, sidewalks, lots and buildings must obey [the geometry contracts](DESIGN_STANDARDS.md); visual style cannot shrink a clear sidewalk, obstruct a doorway or invalidate a turning envelope.
 
+### Approved street kit (2026-12-25)
+
+The user chose a hybrid from the separate day/night street concept comparisons (these numbers refer to the street concepts, not the building options above): **Brick & Stone (#4) red-brick sidewalks with grey stone/concrete curbs, and Main Street (#1) traditional dark tapered single-acorn streetlamp fixtures.** Roads remain simple matte asphalt with conventional markings and compact lots. Use a shared signage texture atlas and shared sidewalk material atlas with repeatable brick texture; avoid modelling individual letters, bricks or paving seams as geometry. Keep a clear pedestrian zone, place poles in the roadside furnishing zone, and derive curb/crosswalk/lot geometry from the common compiler. At night keep warm white/yellow emissive lamp heads visible at distance, with bounded local light spill near the viewer. Final dimensions, spacing and appearance detail are not fixed by the illustrations. This selection is for visual presentation, not additional road or terrain features.
+
 ## Equal-cost design target
 
 All three architectural families should use comparable render resources for comparable building size and functional capacity. Streamline Moderne and International Style should not become expensive special-case render paths. Actual budgets are established through the Phase 4 kit benchmarks, not inferred from the concept art.
@@ -37,4 +41,4 @@ All three architectural families should use comparable render resources for comp
 
 This establishes **visual design only**, not an exact historical simulation or a gameplay change. Vehicle/prop designs and individual buildings will be chosen later. Do not import AIworld artwork, recreate a particular real-world block or treat the concept sheet as a finished asset. It is documentation, not a runtime texture.
 
-The project remains browser-first with Node.js and Three.js. Finish the Phase 1 acceptance tests; Phase 2 establishes simple roads and lots with placeholders, and Phase 3 validates navigation and access. Build the original modular art kit in Phase 4 only after those contracts are proven. See [Roadmap](ROADMAP.md), [Asset pipeline](ASSET_PIPELINE.md) and [World/editor](WORLD_EDITOR.md).
+The project remains browser-first with Node.js and Three.js. Phase 1 has been accepted; Phase 2 establishes simple roads and lots with placeholders, and Phase 3 validates navigation and access. Build the original modular art kit in Phase 4 only after those contracts are proven. See [Roadmap](ROADMAP.md), [Asset pipeline](ASSET_PIPELINE.md) and [World/editor](WORLD_EDITOR.md).
