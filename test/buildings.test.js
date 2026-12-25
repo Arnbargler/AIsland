@@ -10,7 +10,7 @@ import {FURNITURE_CATALOG,rectanglesOverlap} from '../src/shared/furniture.js';
 import {inRect,WALK_RADIUS,VEHICLE_PROFILES,vehicleBody} from '../src/shared/mobility.js';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {createService} from '../src/server/index.js';
-import {buildBuildingTextures,loadProduceSheet,produceTile,PRODUCE_MATERIALS} from '../tools/building-textures.js';
+import {buildBuildingTextures,loadProduceSheet,produceTile,PRODUCE_MATERIALS,loadColdStockSource,coldStockTile} from '../tools/building-textures.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 const config={...DEFAULT_CONFIG,layout:'streets',shops:6,cars:0,buses:0};
 const fixture=(k,i,link,p)=>{
@@ -107,7 +107,7 @@ test('1k walkers, 20 vehicles and six shops retain mixed traffic and genuine vis
   const s=k.stats();assert.ok(k.verify());assert.ok(s.arrivals>4500);assert.equal(s.failedPlans,0);
   assert.ok(s.buildings.entries>=18&&s.buildings.exits>0);assert.equal(s.buildings.entries-s.buildings.exits,s.buildings.inside);
 });
-test('photoreal produce source retains interior pixels and prepares exact wrap edges at the original material budget',()=>{
+test('photoreal grocery sources retain interior pixels and prepare exact wrap edges at the original material budget',()=>{
   const sheet=loadProduceSheet(),atlas=buildBuildingTextures();
   assert.equal(sheet.width,512);assert.equal(sheet.height,512);
   assert.equal(atlas.manifest.atlas.width,864);assert.equal(atlas.manifest.atlas.height,864);
@@ -128,6 +128,19 @@ test('photoreal produce source retains interior pixels and prepares exact wrap e
     }
   }
   assert.equal(hashes.size,4);
+  const source=loadColdStockSource(),cold=coldStockTile(256,source);
+  const material=atlas.manifest.materials.find(m=>m.id==='cold-stock');
+  assert.deepEqual(material.tileMeters,[.55,.29]);
+  assert.deepEqual(material.atlasRegionPx,{x:592,y:592,width:256,height:256});
+  for(let y=16;y<240;y++){
+    const start=(y*256+16)*3,end=(y*256+240)*3;
+    assert.ok(cold.data.subarray(start,end).equals(source.data.subarray(start,end)));
+  }
+  for(let n=0;n<256;n++){
+    const a=n*256*3,b=(n*256+255)*3,c=n*3,d=(255*256+n)*3;
+    assert.ok(cold.data.subarray(a,a+3).equals(cold.data.subarray(b,b+3)),'cold-stock horizontal seam');
+    assert.ok(cold.data.subarray(c,c+3).equals(cold.data.subarray(d,d+3)),'cold-stock vertical seam');
+  }
 });
 test('original atlas regenerates; static mesh batches use shared materials, textured sign and roof inspection',async()=>{
   const atlas=buildBuildingTextures();

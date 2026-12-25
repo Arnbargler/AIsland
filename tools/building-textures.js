@@ -50,9 +50,6 @@ export function loadProduceSheet(){
   if(sheet.width!==512||sheet.height!==512)throw Error('Produce source must be a 512 x 512 RGB sheet');
   return sheet;
 }
-// Smooth, narrow wrap blend on opposite edges. Interior photographic pixels
-// are preserved; the outermost rows/columns agree across a repeated tile.
-// The padding in packAtlas then wraps these prepared texels.
 export function produceTile(kind,size=256,sheet=loadProduceSheet()){
   const i=PRODUCE_MATERIALS.indexOf(kind);
   if(i<0||size!==256||sheet.width!==size*2||sheet.height!==size*2)throw Error('Invalid produce tile '+kind);
@@ -61,6 +58,12 @@ export function produceTile(kind,size=256,sheet=loadProduceSheet()){
     const start=((row*size+y)*sheet.width+col*size)*3;
     sheet.data.copy(data,y*size*3,start,start+size*3);
   }
+  return wrapPhotoTile(data,size);
+}
+// Smooth, narrow wrap blend on opposite edges. Interior photographic pixels
+// are preserved; the outermost rows/columns agree across a repeated tile.
+// The padding in packAtlas then wraps these prepared texels.
+function wrapPhotoTile(data,size){
   const band=16;
   for(let axis=0;axis<2;axis++){
     // Read both strips before writing either. Fixed integer coordinates and
@@ -78,17 +81,16 @@ export function produceTile(kind,size=256,sheet=loadProduceSheet()){
   }
   return {width:size,height:size,data};
 }
-// Original inexpensive procedural texture for the refrigerated packages.
-const hash=(x,y,s)=>{let n=Math.imul(x+31,0x9e3779b1)^Math.imul(y+71,0x85ebca77)^s;n=Math.imul(n^(n>>>16),0x7feb352d);return ((n^(n>>>15))>>>0)/4294967296;};
-const clamp=v=>Math.max(0,Math.min(255,Math.round(v)));
-export function coldStockTile(size=256){
-  const data=Buffer.alloc(size*size*3),colors=[[230,224,190],[196,75,53],[95,144,148],[223,185,87],[202,210,172]];
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const col=Math.floor(x*5/size),row=Math.floor(y*2/size),u=x*5/size-col,v=y*2/size-row,color=colors[(col+row*3)%colors.length],at=(y*size+x)*3;
-    const edge=u<.055||u>.95||v<.045||v>.94,band=v>.33&&v<.55,mark=v>.63&&v<.70&&u>.14&&u<.83;
-    for(let c=0;c<3;c++)data[at+c]=clamp((edge?56:band?color[c]:mark?76:220)+(hash(x,y,61)-.5)*7);
-  }
-  return {width:size,height:size,data};
+// Original generated period-inspired dairy and cheese packages. The photo
+// shares the previous single cold-stock slot for front and top surfaces.
+export function loadColdStockSource(){
+  const stock=decodeGeneratedPng(readFileSync(resolve(ROOT,'assets/textures/sources/cold-stock-photo.png')));
+  if(stock.width!==256||stock.height!==256)throw Error('Cold stock source must be a 256 x 256 RGB tile');
+  return stock;
+}
+export function coldStockTile(size=256,source=loadColdStockSource()){
+  if(size!==256||source.width!==size||source.height!==size)throw Error('Invalid cold stock photo tile');
+  return wrapPhotoTile(Buffer.from(source.data),size);
 }
 export function buildBuildingTextures(){
   const size=256,padding=16,seed=42,tiles=BUILDING_TEXTURE_RECIPES.map(r=>({id:r.id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)}));
@@ -97,7 +99,7 @@ export function buildBuildingTextures(){
   for(const id of PRODUCE_MATERIALS)tiles.push({id,tileMeters:[.48,.48],image:produceTile(id,size,produce)});
   tiles.push({id:'cold-stock',tileMeters:[.55,.29],image:coldStockTile(size)});
   const atlas=packAtlas(tiles,padding);
-  const manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original AIsland procedural masonry, floor, geometric lettering and grocery package patterns; user-approved original AI-generated produce image, with locally prepared seamless tiles. No external artwork.',
+  const manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original AIsland procedural masonry, floor and geometric lettering; original AI-generated produce and period-inspired refrigerated stock images with locally prepared seamless tiles. No external artwork.',
     atlas:{file:'building-atlas.png',width:atlas.image.width,height:atlas.image.height,paddingPixels:padding,origin:'top-left'},
     materials:tiles.map((t,i)=>{const {x,y,width,height}=atlas.regions[i];return {id:t.id,tileMeters:t.tileMeters,atlasRegionPx:{x,y,width,height},rgbSha256:createHash('sha256').update(t.image.data).digest('hex')};})};
   return {atlas,manifest,files:new Map([['building-atlas.png',encodePng(atlas.image)],['manifest.json',JSON.stringify(manifest,null,2)+'\n']])};

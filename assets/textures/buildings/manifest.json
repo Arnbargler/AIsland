@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "seed": 42,
   "colorSpace": "sRGB",
-  "provenance": "Original AIsland procedural masonry, floor, geometric lettering and grocery package patterns; user-approved original AI-generated produce image, with locally prepared seamless tiles. No external artwork.",
+  "provenance": "Original AIsland procedural masonry, floor and geometric lettering; original AI-generated produce and period-inspired refrigerated stock images with locally prepared seamless tiles. No external artwork.",
   "atlas": {
     "file": "building-atlas.png",
     "width": 864,
@@ -135,7 +135,7 @@
         "width": 256,
         "height": 256
       },
-      "rgbSha256": "3d3276c911a1d3a84f15d855b0c1055136e85dd7658c223edacfdb6a62f23514"
+      "rgbSha256": "68d684c01c65f01ab125930f40a2ca541e9b3a94b678e5b0088389c1f8d78451"
     }
   ]
 }
