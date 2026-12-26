@@ -99,7 +99,7 @@ Matched raw seed 42 runs, 10,000 Sims, 500 cars, 50 buses, distributed traffic, 
 | Mean step (development machine) | 36.19 ms | 67.29 ms |
 | p95 step | 65.17 ms | 100.92 ms |
 
-Free walking: 3,592 grass entries, 517 unmarked road entries, 11,275 detours started / 6,100 reached / 2,907 blocked; 2,034 Sims on grass, 192 on unmarked road, 4,350 outside preferred strip at final tick. 683 unmarked-road vehicle yield steps. The free mode produced the identical replay digest before and after exact broad-phase shortcuts (pre-shortcut mean 75.15 ms); diagnostic candidate count can differ with probe ordering. Fewer blocked Sims but fewer completed trips in this early sample, and substantially more CPU time. Do not infer sustained throughput or capacity from the short run. The experiment is deliberately off by default until actual longer visual observations and B/N reports from Colossus. No need for a full soak merely to inspect these behaviours.
+Free walking: 3,592 grass entries, 517 unmarked road entries, 11,275 detours started / 6,100 reached / 2,907 blocked; 2,034 Sims on grass, 192 on unmarked road, 4,350 outside preferred strip at final tick. 683 unmarked-road vehicle yield steps. The free mode produced the identical replay digest before and after exact broad-phase shortcuts (pre-shortcut mean 75.15 ms); diagnostic candidate count can differ with probe ordering. Fewer blocked Sims but fewer completed trips in this early sample, and substantially more CPU time. Do not infer sustained throughput or capacity from the short run. The experiment remains deliberately off by default for direct comparison; see the subsequent Colossus measurements and user decision below. No need for a full soak merely to inspect these behaviours.
 
 To reproduce either mode, set its flag to 0 or 1:
 
@@ -107,4 +107,6 @@ To reproduce either mode, set its flag to 0 or 1:
 npm run bench -- --raw=1 --counts=10000 --layout=streets --shops=50 --homes=64 --cars=500 --buses=50 --activities=1 --residents=1 --traffic-distribution=distributed --pedestrian-recovery=1 --free-walking=1 --seconds=10 --warmup=0 --repeats=1 --output=free-walk.json
 ```
 
-Next on Colossus: observe a busy corner, see whether Sims make useful grass/road detours and cars stop/resume naturally, then export B (including optional Detailed timing) and N for a persistent blockage. G clearance/identity must still pass. Try 1,000 first, then repeat the actual 10,000-Sim crowd scenario if desired. Do not tune the clock or change the admission policy in this experiment.
+## Colossus acceptance checkpoint — 2026-12-26
+
+[Four population benchmarks](COLOSSUS_FREE_WALKING_2026-12-26.md) with 550 vehicles passed final clearance: 1k/2.5k/5k/10k mean steps 1.81/3.62/7.16/15.90 ms and final blocked Sims 8/35/37/286. This is raw headless data with one repeat per population, not a matched Colossus legacy-mode comparison. User accepts these results and requests that we leave movement alone for now. Target roughly 1,000–2,000 residents with natural birth/death fluctuation and a few hundred cars; high stress loads remain available. Preserve the free-mode toggle, defaults, existing movement and safety policy, simulation clock, and stress limits. No further soak requested; focus future discussion on resident life. Use B/N/G diagnostics if a concrete new movement problem arises.

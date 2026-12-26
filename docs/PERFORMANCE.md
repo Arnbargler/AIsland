@@ -10,10 +10,12 @@ Primary server: Colossus, Ryzen AI 9 HX PRO 370, 32 GB RAM, local inference on I
 |---|---|
 | 1,000 simple independently moving entities | First required vertical slice, no houses or detailed characters |
 | 5,000 and 10,000 primitives | Find scaling curve and saturation, not promised final resident capacity |
-| 1,000 full residents with realistic schedules and modest bus fleet | Later representative world target, distinct from primitives |
-| 0 / 100 / 500 / 1,000 synthetic cars with residents | Extreme traffic test only; normal final world does not require autonomous test cars |
+| Roughly 1,000–2,000 full residents with realistic schedules and a few hundred cars plus other vehicles | Intended finished-city planning scale, distinct from primitives; demographics may fluctuate naturally |
+| 0 / 100 / 500 / 1,000 synthetic cars with residents | Compare traffic workloads; high counts are stress tests, not permanent city requirements |
 | Dense local crowd / congested junction / shift changes / quiet night | Worst-case locality, transition bursts and sleeping/event-driven benefits |
 | Several LAN clients, inference idle/busy | Real deployment test after single-client baseline |
+
+**Current measured mobility checkpoint (2026-12-26):** [Colossus free-walking results](COLOSSUS_FREE_WALKING_2026-12-26.md) show 1.81/3.62/7.16/15.90 ms mean at 1k/2.5k/5k/10k with 550 vehicles and all four clearance passes. The 2.5k test exceeds the intended resident scale; the 10k stress case approaches the budget. Single-repeat raw headless data, not a full-life or LAN guarantee. User accepts the results and wants movement left alone for now.
 
 ## First milestone budgets (60 Hz kernel, 30 Hz publication)
 

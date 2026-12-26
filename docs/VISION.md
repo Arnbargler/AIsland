@@ -22,8 +22,8 @@ All assets are redesigned from scratch. The original arrangements and numerical 
 
 ## Important distinctions
 
-- Prototype stress cars are **test workload**, not a permanent 1,000-car city. The intended traffic is primarily public buses and player vehicles; possible heliport/other transport later.
-- 5,000/10,000 entities are stress targets, not a commitment to 10,000 fully detailed, thinking residents. 1,000 is the initial moving-entity and eventual resident target.
+- Prototype stress cars are **test workload**, not a permanent 1,000-car city. As agreed 2026-12-26, the intended finished city has a few hundred cars, with public transport/player travel and possible other transport later.
+- The initial moving-entity target was 1,000. The updated intended finished population is roughly **1,000–2,000 residents**, with natural fluctuations from future births and deaths. This is a planning scale, not a hard cap or a guaranteed capacity. 2,500 is useful above-target testing; 5,000/10,000 are stress loads. [Colossus free-walking results](COLOSSUS_FREE_WALKING_2026-12-26.md) support pausing movement changes and developing resident life next.
 - No one LLM call per resident/tick. Most choices are cheap seeded scripted behaviours; dialogue may use Colossus asynchronously. One special autonomous resident can eventually choose intentions with a read-only world view and validated actions, live ordinary routines/sleep and initially believe the world is real. No actual OS access or unrestricted code execution.
 - Editor-ready does not mean building the editor now. Do not delay the first moving-entity experiment for a large editor or production asset collection.
 
