@@ -3,7 +3,7 @@
 // All actual movement goes through Kernel.tryMove and the existing corridor,
 // static, vehicle and swept-circle checks. Probes are read-only (no traffic
 // request/grant side effects). Times are in simulated seconds.
-import {inRect,WALK_RADIUS} from '../shared/mobility.js';
+import {inRect,walkSegment,WALK_RADIUS} from '../shared/mobility.js';
 import {staticClear} from '../shared/world.js';
 import {NavigationMemory,MEMORY_POLICY} from './navigation-memory.js';
 import {DecisionScheduler} from './decision-scheduler.js';
@@ -45,7 +45,7 @@ export class PedestrianRecovery {
   }
   probe(i,x,z,nx,nz){
     const k=this.k,l=this.net.links[k.walkLink[i]];
-    return inRect(l.safe,x,z)&&inRect(l.safe,nx,nz)&&staticClear(k.world,x,z,nx,nz)&&k.grid.clear(i,x,z,nx,nz,k.x,k.z,D);
+    return walkSegment(l,x,z,nx,nz)&&staticClear(k.world,x,z,nx,nz)&&k.grid.clear(i,x,z,nx,nz,k.x,k.z,D);
   }
   // Short, conservative visibility of a candidate heading. A smaller probe
   // can still be worthwhile where a longer one would reach a corridor edge.
@@ -84,7 +84,7 @@ export class PedestrianRecovery {
     const sign=ux*Math.cos(angle)+uz*Math.sin(angle)>=0?1:-1,fx=ux*sign,fz=uz*sign;
     const rear=sign>0?l.a:l.b,at=n.points[rear],offset=Math.max(.05,l.width/2-WALK_RADIUS-.04);
     const points=(link,origin,dx,dz,trips)=>{
-      const safe=n.links[link].safe,out=[];
+      const l=n.links[link],safe=l.pockets?.find(r=>inRect(r,origin.x,origin.z))??l.safe,out=[];
       for(const d of trips)for(const side of [1,-1,0]){
         const px=clamp(origin.x+dx*d-dz*offset*side,safe.minX+.015,safe.maxX-.015);
         const pz=clamp(origin.z+dz*d+dx*offset*side,safe.minZ+.015,safe.maxZ-.015);
@@ -101,7 +101,7 @@ export class PedestrianRecovery {
       if(pl.kind!=='crossing'&&[pl.a,pl.b].includes(rear)&&this.probe(i,x,z,at.x,at.z)){
         const p=n.points[other(pl,rear)],dx=(p.x-at.x)/pl.length,dz=(p.z-at.z)/pl.length;
         for(const target of points(previous.link,at,dx,dz,[Math.min(1.35,pl.length*.65),Math.min(.8,pl.length*.5)])){
-          if(Math.hypot(target.x-at.x,target.z-at.z)<.45||!inRect(pl.safe,at.x,at.z)||!k.grid.clear(i,at.x,at.z,target.x,target.z,k.x,k.z,D))continue;
+          if(Math.hypot(target.x-at.x,target.z-at.z)<.45||!walkSegment(pl,at.x,at.z,target.x,target.z)||!k.grid.clear(i,at.x,at.z,target.x,target.z,k.x,k.z,D))continue;
           candidates.push([{link,x:at.x,z:at.z,node:rear},target]);break;
         }
       }
@@ -113,7 +113,8 @@ export class PedestrianRecovery {
       const cx=x-fx*along,cz=z-fz*along;
       const lateral=(cx-a.x)*(-fz)+(cz-a.z)*fx;
       for(const side of [1,-1,0]){
-        const delta=side*offset-lateral,px=clamp(cx-fz*delta,l.safe.minX+.015,l.safe.maxX-.015),pz=clamp(cz+fx*delta,l.safe.minZ+.015,l.safe.maxZ-.015);
+        const safe=l.pockets?.find(r=>inRect(r,x,z))??l.safe;
+        const delta=side*offset-lateral,px=clamp(cx-fz*delta,safe.minX+.015,safe.maxX-.015),pz=clamp(cz+fx*delta,safe.minZ+.015,safe.maxZ-.015);
         if(Math.hypot(px-x,pz-z)<.5||!this.probe(i,x,z,px,pz))continue;
         candidates.push([{link,x:px,z:pz}]);break;
       }

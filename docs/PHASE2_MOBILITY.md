@@ -2,6 +2,8 @@
 
 The user approved the 2A visual results and requested the benchmark summary, physical road/sidewalk work and a frame limiter toggle. See [the measured 2A baseline](PHASE2_STREETS.md#colossus-lan-daynight-results--2026-12-25). This records the geometry and first live pedestrian slice at commit 88b31b7, before the [Phase 2C live test fleet](PHASE2_TRAFFIC.md).
 
+**Geometry refinement (2026-12-26):** the [corner pockets](CORNER_POCKETS.md) widen the shared walking region only at grass-side corners. The original road/crossing profile remains unchanged.
+
 ## Run
 
 ```sh

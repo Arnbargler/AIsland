@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {compileStreets} from '../shared/streets.js';
 
 const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7,parking:0xd6d1c4};
-const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'curb-concrete':0xa6a299,grass:0x596f3f};
+const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'sidewalk-concrete':0xb5b5b2,'curb-concrete':0xa6a299,grass:0x596f3f};
 export function makeAtlasLoader(manifestUrl,atlasUrl){
   let atlasPromise;return function loadAtlas(){
   if(!atlasPromise)atlasPromise=(async()=>{
@@ -89,7 +89,7 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
     const mat=new THREE.MeshLambertMaterial({color:fallback[id]});materials.set(id,mat);group.add(quads(rects,y,mat,id==='grass'?0:id==='curb-concrete'?4:id==='asphalt'?3:2,c.cornerTriangles.filter(t=>t.material===id)));
   }
   surface('grass',[world.bounds],-.012);
-  for(const id of ['asphalt','sidewalk-brick','curb-concrete'])surface(id,[...c.surfaces.filter(r=>r.material===id),...(id==='curb-concrete'?c.approaches:[])],id==='curb-concrete'?.009:0);
+  for(const id of ['asphalt','sidewalk-brick','sidewalk-concrete','curb-concrete'])surface(id,[...c.surfaces.filter(r=>r.material===id),...(id==='curb-concrete'?c.approaches:[])],id==='curb-concrete'?.009:0);
   for(const kind of ['centre','stop','crossing',...(c.parking.length?['parking']:[])])group.add(quads(c.markings.filter(r=>r.kind===kind),.015,new THREE.MeshLambertMaterial({color:painted[kind]}),6));
   // Empty parcels: visible boundary and future building footprint, not buildings or collision.
   group.add(quads(c.lots.flatMap(l=>patches(l.bounds,.12)),.003,new THREE.MeshLambertMaterial({color:0xaaa08a}),4));
@@ -119,6 +119,11 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const walkLines=[],vehicleLines=[];
   const segment=(arr,a,b,y,ox=0,oz=0)=>arr.push(a.x+ox,y,a.z+oz,b.x+ox,y,b.z+oz);
   for(const l of c.pedestrian.links)segment(walkLines,c.pedestrian.points[l.a],c.pedestrian.points[l.b],.06);
+  // Show the true centre-safe pocket in the existing optional route debug.
+  for(const {safe:r} of c.cornerPockets){
+    const pts=[{x:r.minX,z:r.minZ},{x:r.minX,z:r.maxZ},{x:r.maxX,z:r.maxZ},{x:r.maxX,z:r.minZ}];
+    for(let i=0;i<4;i++)segment(walkLines,pts[i],pts[(i+1)%4],.06);
+  }
   for(const l of c.lanes)segment(vehicleLines,l.from,l.to,.07);
   for(const j of c.vehicle.junctions)for(const t of c.vehicle.templates[j.mask].paths)
     for(let i=0;i<t.poses.length-1;i+=8)segment(vehicleLines,t.poses[i],t.poses[Math.min(i+8,t.poses.length-1)],.07,j.x,j.z);

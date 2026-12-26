@@ -1,4 +1,4 @@
-import {inRect,WALK_RADIUS} from '../shared/mobility.js';
+import {inRect,walkPoint,walkSegment,WALK_RADIUS} from '../shared/mobility.js';
 import {MEMORY_POLICY} from './navigation-memory.js';
 const ARRIVAL=.08;
 const other=(l,n)=>l.a===n?l.b:l.a;
@@ -19,7 +19,7 @@ export class StreetWalking {
   }
   clear(i,x,z,nx,nz){
     const l=this.net.links[this.k.walkLink[i]];
-    return !!l&&inRect(l.safe,x,z)&&inRect(l.safe,nx,nz);
+    return !!l&&walkSegment(l,x,z,nx,nz);
   }
   seedShopVisits(buildings,used=new Set()){
     // Explicit test destinations, assigned once to existing nearby walkers.
@@ -132,9 +132,9 @@ export class StreetWalking {
   findPlan(i,x,z,targetHint=-1,avoid=null){
     const k=this.k,n=this.net,source=k.walkLink[i],src=n.links[source];
     if(!src)return false;
-    const target=inRect(src.safe,x,z)?source:n.links[targetHint]&&inRect(n.links[targetHint].safe,x,z)?targetHint:n.links.findIndex(l=>inRect(l.safe,x,z));
+    const target=walkPoint(src,x,z)?source:n.links[targetHint]&&walkPoint(n.links[targetHint],x,z)?targetHint:n.links.findIndex(l=>walkPoint(l,x,z));
     if(target<0)return false;
-    if(source===target&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
+    if(source===target&&walkSegment(src,k.x[i],k.z[i],x,z)&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
     const dst=n.links[target],N=n.points.length,dist=new Float64Array(N).fill(Infinity),parent=new Int32Array(N).fill(-1),via=new Int32Array(N).fill(-1);
     const heap=[];
     function push(node,cost){let j=heap.length;heap.push({node,cost});while(j){const p=(j-1)>>1;if(heap[p].cost<=cost)break;heap[j]=heap[p];j=p;}heap[j]={node,cost};}
@@ -159,11 +159,11 @@ export class StreetWalking {
     const k=this.k,route=this.routes[i];let cursor=k.walkCursor[i];
     if(!route?.length)return null;
     // Same-link reversals require reaching their end pocket. Different links
-    // can transfer once the actor actually fits in the next safe rectangle.
+    // can transfer once the actor actually fits in the next safe region.
     while(cursor+1<route.length){
       const current=route[cursor],next=route[cursor+1],p=this.net.points[current.node];
-      if(!p||Math.hypot(k.x[i]-p.x,k.z[i]-p.z[i])>1.05)break;
-      if(!inRect(this.net.links[next.link].safe,k.x[i],k.z[i]))break;
+      if(!p||(!(p.pocket&&inRect(p.pocket,k.x[i],k.z[i]))&&Math.hypot(k.x[i]-p.x,k.z[i]-p.z)>1.05))break;
+      if(!walkPoint(this.net.links[next.link],k.x[i],k.z[i]))break;
       cursor++;k.walkCursor[i]=cursor;k.walkLink[i]=next.link;k.detourUntil[i]=0;
     }
     const p=route[cursor];
@@ -178,7 +178,7 @@ export class StreetWalking {
     if(!route||cursor>=route.length||route[cursor].link!==k.walkLink[i]||!this.clear(i,k.x[i],k.z[i],k.x[i],k.z[i]))return false;
     for(let j=0;j<route.length;j++){
       const p=route[j],l=this.net.links[p.link];
-      if(!l||!inRect(l.safe,p.x,p.z))return false;
+      if(!l||!walkPoint(l,p.x,p.z))return false;
       if(j+1<route.length){const next=this.net.links[route[j+1].link];if(!next||![l.a,l.b].some(a=>a===next.a||a===next.b))return false;}
     }
     return true;

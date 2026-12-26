@@ -1,6 +1,6 @@
 // Sparse, private navigation observations. This is advisory routing memory,
 // never a collision override, global closure, admission rule or claim timer.
-import {WALK_RADIUS} from '../shared/mobility.js';
+import {WALK_RADIUS,walkSection} from '../shared/mobility.js';
 const D=2*WALK_RADIUS;
 export const MEMORY_POLICY=Object.freeze({attempts:2,seconds:45,goalSeconds:45,moveInvalidates:.65,
   maxObstructions:4,maxGoals:4,routeRetry:10,routeDecisionsPerSecond:60,maxSearchNodes:2048,maxReplacementPlans:4});
@@ -44,9 +44,8 @@ export class NavigationMemory{
       }
     }
     const px=jBest>=0?k.x[jBest]:x+dx*.25,pz=jBest>=0?k.z[jBest]:z+dz*.25;
-    const axis=horizontal?px:pz,side=horizontal?pz:px,lo=horizontal?l.safe.minZ:l.safe.minX,hi=horizontal?l.safe.maxZ:l.safe.maxX;
-    const axisLo=horizontal?l.safe.minX:l.safe.minZ,axisHi=horizontal?l.safe.maxX:l.safe.maxZ;
-    const narrow=jBest>=0&&axis>=axisLo&&axis<=axisHi&&Math.max(Math.abs(side-lo),Math.abs(side-hi))<D-.015;
+    const axis=horizontal?px:pz,side=horizontal?pz:px,section=walkSection(l,horizontal,axis);
+    const narrow=jBest>=0&&!!section&&Math.max(Math.abs(side-section.lo),Math.abs(side-section.hi))<D-.015;
     const blocker=jBest>=0?k.id[jBest]:0,stationary=jBest>=0&&!k.active[jBest];
     if(narrow)this.counters.narrowPassages++;
     const r=this.record(id);r.obstructions=r.obstructions.filter(o=>this.valid(o));

@@ -58,6 +58,22 @@
         {"cells": 43, "strength": 10},
         {"cells": 128, "strength": 8}
       ]
+    },
+    {
+      "id": "sidewalk-concrete",
+      "label": "Concrete sidewalk slabs",
+      "kind": "slab",
+      "tileMeters": [2.2, 2.2],
+      "base": [181, 181, 177],
+      "mortar": [112, 112, 109],
+      "brickMeters": [1.1, 1.1],
+      "mortarMeters": 0.018,
+      "brickVariation": 5,
+      "layers": [
+        {"cells": 5, "strength": 3},
+        {"cells": 23, "strength": 4},
+        {"cells": 128, "strength": 5}
+      ]
     }
   ]
 }

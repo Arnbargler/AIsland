@@ -25,15 +25,15 @@ export function validateRecipes(r) {
   for(const m of r.materials) {
     if(!m||typeof m.id!=='string'||!/^[a-z][a-z0-9-]{0,47}$/.test(m.id)||ids.has(m.id)||['street-atlas','preview','manifest'].includes(m.id)||
       typeof m.label!=='string'||m.label.length<1||m.label.length>40||
-      !['surface','brick'].includes(m.kind)||!pair(m.tileMeters)||!rgb(m.base)||
+      !['surface','brick','slab'].includes(m.kind)||!pair(m.tileMeters)||!rgb(m.base)||
       !Array.isArray(m.layers)||m.layers.length<1||m.layers.length>8||
       !m.layers.every(l=>Number.isInteger(l.cells)&&range(l.cells,1,1024)&&range(l.strength,0,64)))fail('material '+m?.id);
     ids.add(m.id);
-    if(m.kind==='brick') {
+    if(m.kind==='brick'||m.kind==='slab') {
       if(!rgb(m.mortar)||!pair(m.brickMeters)||!range(m.brickVariation,0,64)||
         !range(m.mortarMeters,.0001,Math.min(...m.brickMeters)*.25))fail('brick '+m.id);
       const n=m.tileMeters.map((v,i)=>v/m.brickMeters[i]);
-      if(n.some(v=>Math.abs(v-Math.round(v))>1e-9||v<1||v>256)||Math.round(n[1])%2)fail('brick tile must contain whole bricks and an even number of rows');
+      if(n.some(v=>Math.abs(v-Math.round(v))>1e-9||v<1||v>256)||(m.kind==='brick'&&Math.round(n[1])%2))fail('brick tile must contain whole bricks and an even number of rows');
     }
   }
   return r;
@@ -66,7 +66,7 @@ function pixelSampler(recipe,seed,size) {
   const aa=Math.min(tw,th)/size/2;
   return (u,v)=>{
     let value=0;for(let i=0;i<layers.length;i++)value+=noise(s^Math.imul(i+1,0x632be59b),u,v,layers[i].cells)*layers[i].strength;
-    const yy=v*rows,row=Math.floor(yy),xx=u*cols+mod(row,2)*.5,col=Math.floor(xx);
+    const yy=v*rows,row=Math.floor(yy),xx=u*cols+(recipe.kind==='brick'?mod(row,2)*.5:0),col=Math.floor(xx);
     const x=xx-col,y=yy-row;
     const edge=Math.min(Math.min(x,1-x)*bw,Math.min(y,1-y)*bh);
     const coverage=smooth((edge-half+aa)/(2*aa));

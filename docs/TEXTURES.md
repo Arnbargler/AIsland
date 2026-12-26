@@ -1,10 +1,10 @@
 # Original texture library — first street kit
 
-**Approved initial material set, 2026-12-25.** The user approved programmatic offline texture generation and the first four road/lot materials. Colour, contrast and detailed appearance remain adjustable after visual review. The approved street style remains Brick & Stone sidewalks with Main Street acorn lamps. The texture utility itself is offline; the first runtime street slice now uses these textures (see [Phase 2A](PHASE2_STREETS.md)).
+**Approved initial material set, 2026-12-25.** The user approved programmatic offline texture generation and the first four road/lot materials. Colour, contrast and detailed appearance remain adjustable after visual review. The approved street style uses Brick & Stone/ Main Street acorn lamps. On 2026-12-26 the user refined this to a brick streetlight verge and grey concrete slab walking strip; see [corner pockets](CORNER_POCKETS.md). The texture utility itself is offline; the first runtime street slice now uses these textures (see [Phase 2A](PHASE2_STREETS.md)).
 
-![Actual repeating material preview: asphalt, brick sidewalk, curb concrete, grass](../assets/textures/street/preview.png)
+![Actual repeating material preview: asphalt, brick verge, curb concrete, grass, concrete sidewalk slabs](../assets/textures/street/preview.png)
 
-Each panel shows a 2 × 2 repeat of the actual 256 × 256 albedo tile at nominal 3.2 × 3.2 m coverage. It is an unlit texture comparison, not a rendered road screenshot. The images are authored by the included generator, not derived from external art or photoreal assets.
+Each panel shows a 2 × 2 repeat of the actual 256 × 256 albedo tile at the labelled physical coverage (3.2 × 3.2 m for original tiles, 4.4 × 4.4 m for the slab tile). It is an unlit texture comparison, not a rendered road screenshot. The images are authored by the included generator, not derived from external art or photoreal assets.
 
 ## Contents
 
@@ -14,11 +14,12 @@ Each panel shows a 2 × 2 repeat of the actual 256 × 256 albedo tile at nominal
 | sidewalk-brick | Warm red-brown running-bond paving | 1.6 × 1.6 m | Nominal 0.20 × 0.10 m units, 6 mm joints, subtle brick variation |
 | curb-concrete | Warm grey concrete | 1.6 × 1.6 m | Restrained mottling; actual curb profile is geometry |
 | grass | Muted green lot/terrain surface | 1.6 × 1.6 m | Seamless multi-scale mottling, no individual blades |
+| sidewalk-concrete | Grey walking strip, corner pockets | 2.2 × 2.2 m | Aligned 1.1 m square slabs, 18 mm joints, subtle texture |
 
-- [Source tiles, manifest, atlas and preview](../assets/textures/street/): four 256² RGB PNG files, a 576² packed RGB street atlas with 16 texels of wrapped padding on each side of every tile, and a preview sheet. Asset directory is under 1 MiB on disk, including preview; PNG compressed file sizes are not GPU memory costs.
+- [Source tiles, manifest, atlas and preview](../assets/textures/street/): five 256² RGB PNG files, an 864 × 576 packed RGB street atlas with 16 texels of wrapped padding on each side of every tile, and a preview sheet. Asset directory is under 1 MiB on disk, including preview; PNG compressed file sizes are not GPU memory costs.
 - [Recipe source](../tools/texture-recipes.json): size, padding, seed, stable IDs, labels, physical tile sizes, base RGB values, periodic noise frequencies/strengths, and brick/mortar/variation dimensions. Versioned, checked-in recipes are the source of truth.
 - [Material manifest](../assets/textures/street/manifest.json): generated scale, stable material IDs, PNG filenames, pixel rectangles with top-left origin, sRGB, atlas sampling contract and canonical decoded RGB SHA-256. PNG encoding bytes can differ across Node/zlib versions while decoded pixels remain identical.
-- [Generator](../tools/textures.js): original Node.js ES module using only built-in APIs. Seeded periodic value noise and periodic brick identity produce repeating tiles without collapsing edges or duplicating endpoint pixels. Staggered brick bonds require an even number of rows. PNG writer includes sRGB and uses lossless filtering and compression.
+- [Generator](../tools/textures.js): original Node.js ES module using only built-in APIs. Seeded periodic value noise and periodic brick identity produce repeating tiles without collapsing edges or duplicating endpoint pixels. Staggered brick bonds require an even number of rows; aligned slab bonds do not stagger rows. PNG writer includes sRGB and uses lossless filtering and compression.
 
 ## Regenerate or experiment
 

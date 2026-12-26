@@ -3,6 +3,8 @@ import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES,WALK_RADIUS} f
 // First street compiler: one flat, orthogonal profile. All rectangles use metres.
 // Authored edges are logical connections, not rendering subdivisions.
 export const STREET_PROFILE=Object.freeze({lane:3.5,curb:.22,verge:.8,walk:2.2,crossing:2.2,lampSpacing:24,apron:.8,rightTurnRadius:3.6,leftTurnRadius:5.08,approachTaper:1.5,lotApproach:2.0});
+// Grass-side chamfer legs; not part of the vehicle or base street profile.
+export const CORNER_CHAMFER=3;
 export const LOT_PROFILES=Object.freeze([
   Object.freeze({id:'small',width:12,depth:18}),Object.freeze({id:'medium',width:16,depth:18}),Object.freeze({id:'large',width:24,depth:18})
 ]);
@@ -50,7 +52,7 @@ export function compileStreets(streets,bounds,seed=42){
   if(!shape(streets,['profile','nodes','edges','lots',...(Object.hasOwn(streets??{},'buildings')?['buildings']:[])])||streets.profile!=='main-street-v2')error('profile/fields');
   if(!Array.isArray(streets.nodes)||!Array.isArray(streets.edges)||!Array.isArray(streets.lots)||
      streets.nodes.length<2||streets.nodes.length>512||streets.edges.length>1024||streets.lots.length>8192)error('counts');
-  const nodes=new Map(),edges=new Map(),ids=new Set(),envelopes=[],surfaces=[],markings=[],lamps=[],lots=[],crossings=[],lanes=[],walks=[],cornerTriangles=[],approaches=[];
+  const nodes=new Map(),edges=new Map(),ids=new Set(),envelopes=[],surfaces=[],markings=[],lamps=[],lots=[],crossings=[],lanes=[],walks=[],cornerTriangles=[],cornerPockets=[],approaches=[];
   function unique(o){if(!id(o.id)||ids.has(o.id))error('duplicate/invalid ID '+o.id);ids.add(o.id);}
   function reserve(r){if(!inside(r,bounds)||envelopes.some(a=>overlap(a,r)))error('overlapping or out-of-bounds road envelope '+r.id);envelopes.push(r);}
   function surface(material,r){if(r.maxX>r.minX&&r.maxZ>r.minZ)surfaces.push({material,...r});}
@@ -120,13 +122,28 @@ export function compileStreets(streets,bounds,seed=42){
     }
   }
   for(const drives of driveByRoad.values())drives.sort((a,b)=>a.s0-b.s0);
+  // Chamfer the outside grass corner between TWO real road arms, never
+  // the carriageway. Conservative AABB clearance lets manual small lots
+  // or nearby unrelated roads reduce/omit the optional pocket. Same
+  // derived triangle drives the pavement and radius-safe navigation box.
+  for(const n of sorted(nodes.values()))for(const sx of [-1,1])for(const sz of [-1,1]){
+    if(!n.arms.has(slot(sx,0))||!n.arms.has(slot(0,sz)))continue;
+    for(let d=CORNER_CHAMFER;d>=1.5;d-=.5){
+      const r=nodeRect(n,R*sx,R*sz,(R+d)*sx,(R+d)*sz);
+      if(!inside(r,bounds)||envelopes.some(e=>overlap(e,r))||lots.some(l=>overlap(l.bounds,r))||cornerPockets.some(p=>overlap(p.bounds,r)))continue;
+      const inner=R-P.walk+WALK_RADIUS,outer=R+(d-WALK_RADIUS*Math.SQRT2)/2;
+      const points=[{x:n.x+R*sx,z:n.z+R*sz},{x:n.x+(R+d)*sx,z:n.z+R*sz},{x:n.x+R*sx,z:n.z+(R+d)*sz}];
+      cornerPockets.push({id:n.id+':corner:'+sx+':'+sz,depth:d,bounds:r,safe:nodeRect(n,inner*sx,inner*sz,outer*sx,outer*sz),points});
+      cornerTriangles.push({material:'sidewalk-concrete',points});break;
+    }
+  }
   // Junction is a non-overlapping 3×3 partition: road centre and live arms,
   // otherwise paving. Junction corners join the edge sidewalks exactly.
   for(const n of sorted(nodes.values())){
     const cuts=[-R,-B,B,R];
     for(let iz=0;iz<3;iz++)for(let ix=0;ix<3;ix++){
       const dx=ix-1,dz=iz-1,d=slot(dx,dz),road=(ix===1&&iz===1)||n.arms.has(d);
-      surface(road?'asphalt':'sidewalk-brick',nodeRect(n,cuts[ix],cuts[iz],cuts[ix+1],cuts[iz+1]));
+      surface(road?'asphalt':'sidewalk-concrete',nodeRect(n,cuts[ix],cuts[iz],cuts[ix+1],cuts[iz+1]));
     }
     // Square, low-cost turning apron uses only the corner furniture verge;
     // clear sidewalks remain 2.2 m wide. Corner curb tiles join both arms.
@@ -161,13 +178,15 @@ export function compileStreets(streets,bounds,seed=42){
       }
       let walkAt=R;
       for(const d of drives){
-        surface('sidewalk-brick',local(e,walkAt,(A+P.curb)*side,d.s0,R*side));
-        // Flush driveway apron replaces the curb/verge; the brick crossing
+        surface('sidewalk-brick',local(e,walkAt,(A+P.curb)*side,d.s0,(R-P.walk)*side));
+        surface('sidewalk-concrete',local(e,walkAt,(R-P.walk)*side,d.s0,R*side));
+        // Flush driveway apron replaces the curb/verge; the concrete crossing
         // still spans the full clear sidewalk. The road/lanes are unchanged.
         surface('asphalt',local(e,d.s0,A*side,d.s1,(A+P.curb+P.verge)*side));
-        surface('sidewalk-brick',d.pedestrianCrossing);walkAt=d.s1;
+        surface('sidewalk-concrete',d.pedestrianCrossing);walkAt=d.s1;
       }
-      surface('sidewalk-brick',local(e,walkAt,(A+P.curb)*side,end,R*side));
+      surface('sidewalk-brick',local(e,walkAt,(A+P.curb)*side,end,(R-P.walk)*side));
+      surface('sidewalk-concrete',local(e,walkAt,(R-P.walk)*side,end,R*side));
       walks.push({id:e.id+'-walk-'+side,road:e.id,...local(e,R,(A+P.curb+P.verge)*side,end,R*side)});
       // Right-hand vehicle envelopes: one lane per direction.
       const stop=side===1?end-1:R+1;
@@ -183,12 +202,12 @@ export function compileStreets(streets,bounds,seed=42){
     for(let s=R+4;s+3<end-3;s+=9)mark('centre',local(e,s,-.065,s+3,.065));
     for(const s of [R+1,end-1])mark('stop',local(e,s-.12,s===R+1?-A:0,s+.12,s===R+1?0:A));
   }
-  const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings),vehicle=compileVehicleNetwork(nodes,P);
+  const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings,cornerPockets),vehicle=compileVehicleNetwork(nodes,P);
   // Prove each convex centre-safe movement corridor has continuous radius
   // clearance against every compiled physical wall. No tick-time wall scan.
-  for(const b of buildings)for(const wall of b.walls)for(const l of pedestrian.links){
-    const r=l.safe,margin=WALK_RADIUS;
-    if(r.minX<=wall.maxX+margin+1e-6&&r.maxX>=wall.minX-margin-1e-6&&r.minZ<=wall.maxZ+margin+1e-6&&r.maxZ>=wall.minZ-margin-1e-6)error('pedestrian corridor intersects wall '+l.id+' / '+wall.id);
+  for(const b of buildings)for(const wall of b.walls){
+    const margin=WALK_RADIUS,hit=r=>r.minX<=wall.maxX+margin+1e-6&&r.maxX>=wall.minX-margin-1e-6&&r.minZ<=wall.maxZ+margin+1e-6&&r.maxZ>=wall.minZ-margin-1e-6;
+    for(const l of pedestrian.links)if(hit(l.safe)||l.pockets?.some(hit))error('pedestrian corridor intersects wall '+l.id+' / '+wall.id);
   }
   // Every furniture use position must be on a connected interior corridor;
   // authoring cannot move an object into an aisle or strand an interaction slot.
@@ -197,7 +216,7 @@ export function compileStreets(streets,bounds,seed=42){
     if(!pedestrian.links.some(l=>l.building===b.id&&l.kind==='interior'&&p.x>=l.safe.minX-1e-7&&p.x<=l.safe.maxX+1e-7&&p.z>=l.safe.minZ-1e-7&&p.z<=l.safe.maxZ+1e-7))error('unreachable furniture slot '+slot.id);
   }
   // Freeze derived immutable output; no per-tick work and no Three.js types.
-  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,approaches,buildings,driveways,parking,pedestrian,vehicle};
+  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,cornerPockets,approaches,buildings,driveways,parking,pedestrian,vehicle};
   function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o);}return o;}
   return freeze(output);
 }

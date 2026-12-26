@@ -9,12 +9,49 @@ const EPS=1e-7;
 export const inRect=(r,x,z)=>x>=r.minX-EPS&&x<=r.maxX+EPS&&z>=r.minZ-EPS&&z<=r.maxZ+EPS;
 const sorted=items=>[...items].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
 const point=(n,x,z)=>({x:n.x+x,z:n.z+z});
-export function compileWalkNetwork(nodes,edges,lots,P,buildings=[]){
+// A shared corner pocket extends only the endpoint of a walk strip.
+// Ordinary movement stays on the fast rectangular path; only a step
+// straddling a non-convex union boundary needs interval clipping.
+export function walkPoint(l,x,z){
+  return inRect(l.safe,x,z)||!!l.pockets?.some(r=>inRect(r,x,z));
+}
+function rectSpan(r,x,z,nx,nz){
+  let lo=0,hi=1;
+  for(const [a,d,min,max] of [[x,nx-x,r.minX,r.maxX],[z,nz-z,r.minZ,r.maxZ]]){
+    if(Math.abs(d)<EPS){if(a<min-EPS||a>max+EPS)return null;continue;}
+    const t=(min-a)/d,u=(max-a)/d;
+    lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    if(lo>hi+EPS)return null;
+  }
+  return [lo,hi];
+}
+export function walkSegment(l,x,z,nx,nz){
+  if(inRect(l.safe,x,z)&&inRect(l.safe,nx,nz))return true;
+  if(!l.pockets?.length||!walkPoint(l,x,z)||!walkPoint(l,nx,nz))return false;
+  if(l.pockets.some(r=>inRect(r,x,z)&&inRect(r,nx,nz)))return true;
+  const spans=[l.safe,...l.pockets].map(r=>rectSpan(r,x,z,nx,nz)).filter(Boolean).sort((a,b)=>a[0]-b[0]);
+  let end=0;for(const [a,b] of spans){if(a>end+EPS)return false;end=Math.max(end,b);if(end>=1-EPS)return true;}
+  return false;
+}
+// Local lateral extent including a shared pocket, for narrow-passage
+// awareness. The axis-aligned regions overlap, so their section is contiguous.
+export function walkSection(l,horizontal,axis){
+  let lo=Infinity,hi=-Infinity;
+  const include=r=>{
+    const start=horizontal?r.minX:r.minZ,end=horizontal?r.maxX:r.maxZ;
+    if(axis<start-EPS||axis>end+EPS)return;
+    lo=Math.min(lo,horizontal?r.minZ:r.minX);hi=Math.max(hi,horizontal?r.maxZ:r.maxX);
+  };
+  include(l.safe);for(const r of l.pockets??[])include(r);
+  return hi>=lo?{lo,hi}:null;
+}
+export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets=[]){
   const A=P.lane,R=A+P.curb+P.verge+P.walk,W=R-P.walk/2;
   const points=[],links=[],adj=[],byId=new Map(),spawnLinks=[],spawnOffsets=[];let spawnLength=0;
+  const pocketsById=new Map(cornerPockets.map(p=>[p.id,p.safe]));
   function add(id,x,z){
     if(byId.has(id))throw Error('Duplicate pedestrian node '+id);
-    const i=points.length;points.push({id,x,z});adj.push([]);byId.set(id,i);return i;
+    const i=points.length;points.push({id,x,z,...(pocketsById.has(id)?{pocket:pocketsById.get(id)}:{})});adj.push([]);byId.set(id,i);return i;
   }
   const corner=(n,sx,sz)=>byId.get(n.id+':corner:'+sx+':'+sz);
   function link(id,a,b,kind,width=P.walk,spawn=false){
@@ -23,11 +60,13 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[]){
     const half=width/2,clear=half-WALK_RADIUS;
     const bounds={minX:Math.min(p.x,q.x)-half,maxX:Math.max(p.x,q.x)+half,minZ:Math.min(p.z,q.z)-half,maxZ:Math.max(p.z,q.z)+half};
     const safe={minX:Math.min(p.x,q.x)-clear,maxX:Math.max(p.x,q.x)+clear,minZ:Math.min(p.z,q.z)-clear,maxZ:Math.max(p.z,q.z)+clear};
-    const i=links.length;links.push({id,a,b,kind,width,length,bounds,safe});adj[a].push(i);adj[b].push(i);
+    const pockets=[p.pocket,q.pocket].filter(Boolean);
+    const i=links.length;links.push({id,a,b,kind,width,length,bounds,safe,...(pockets.length?{pockets}:{})});adj[a].push(i);adj[b].push(i);
     if(spawn){spawnLength+=length;spawnLinks.push(i);spawnOffsets.push(spawnLength);}
     return i;
   }
-  // Each corner is a shared, full-width square. Crossing strips line up
+  // Each corner is a shared, full-width square, optionally enlarged toward
+  // the chamfered grass. Crossing strips line up
   // exactly with the marked road portion; unused arms are entirely paving.
   for(const n of sorted(nodes.values())){
     for(const sx of [-1,1])for(const sz of [-1,1])add(n.id+':corner:'+sx+':'+sz,n.x+sx*W,n.z+sz*W);

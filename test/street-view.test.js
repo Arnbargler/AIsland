@@ -6,14 +6,14 @@ import {makeStreetView} from '../src/client/street-view.js';
 
 test('street render groups batch static geometry, share one atlas, toggle night and dispose',async()=>{
   const w=generateWorld({layout:'streets'}),texture=new THREE.Texture(),tiles=new Map();
-  for(const id of ['grass','asphalt','sidewalk-brick','curb-concrete'])tiles.set(id,{region:new THREE.Vector4(0,0,.4,.4),metres:new THREE.Vector2(1.6,1.6),pixels:new THREE.Vector2(256,256),mean:new THREE.Vector3(.3,.3,.3)});
+  for(const id of ['grass','asphalt','sidewalk-brick','sidewalk-concrete','curb-concrete'])tiles.set(id,{region:new THREE.Vector4(0,0,.4,.4),metres:new THREE.Vector2(1.6,1.6),pixels:new THREE.Vector2(256,256),mean:new THREE.Vector3(.3,.3,.3)});
   let status;
   const view=makeStreetView(w,s=>status=s,async()=>({texture,tiles,padding:16}));
   await new Promise(r=>setImmediate(r));
   assert.equal(status,'loaded');
   const meshes=view.group.children;
-  assert.equal(meshes.length,16);
-  const textured=meshes.filter(m=>m.material.map===texture);assert.equal(textured.length,4);
+  assert.equal(meshes.length,17);
+  const textured=meshes.filter(m=>m.material.map===texture);assert.equal(textured.length,5);
   for(const m of textured){
     const shader={uniforms:{},fragmentShader:'#include <map_fragment>'};m.material.onBeforeCompile(shader);
     assert.match(shader.fragmentShader,/textureGrad/);assert.ok(shader.uniforms.tileRegion);
