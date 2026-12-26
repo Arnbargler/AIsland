@@ -1,5 +1,7 @@
 # Original modular asset pipeline
 
+The current glazing/curtain implementation is documented in [Windows and curtains](WINDOWS_AND_CURTAINS.md); it supersedes any earlier opaque test-pane rendering.
+
 The new world should look like one coherent place, but should not require making every building (or every window) from scratch. The first artwork milestone is a single original kit, not an entire city.
 
 ## One catalogue, many consumers

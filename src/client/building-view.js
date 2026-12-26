@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {BUILDING_MATERIALS,transformPoint} from '../shared/buildings.js';
 import {FURNITURE_MATERIALS,FURNITURE_TEXTURES} from '../shared/furniture.js';
 import {makeAtlasLoader,atlasMaterial} from './street-view.js';
+import {makeWindowView} from './window-view.js';
 const loadAtlas=makeAtlasLoader('/buildings/manifest.json','/buildings/building-atlas.png');
 const textured=new Set(['wall-brick','cream-stone','shop-floor','grocer-sign',...FURNITURE_TEXTURES]);
 const REGION=256;
@@ -59,7 +60,7 @@ function addPart(batch,b,p){
   quad(batch,b,[[a,f,g],[d,f,g],[d,f,e],[a,f,e]],[0,1,0],xz);
   quad(batch,b,[[a,c,e],[d,c,e],[d,c,g],[a,c,g]],[0,-1,0],xz);
 }
-export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas){
+export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas,options={}){
   const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],furnitureBatches=new Map(),furnitureInstances=new Map();
   let disposed=false;
   function material(id){
@@ -86,6 +87,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   for(const b of buildings){
     const region=Math.floor(b.origin.x/REGION)+':'+Math.floor(b.origin.z/REGION);
     for(const p of b.parts){
+      if(p.material==='glass')continue;
       const key=region+':'+p.material+':'+Number(p.roof);
       if(!batches.has(key))batches.set(key,{id:p.material,roof:p.roof,positions:[],normals:[],uv:[],indices:[]});
       addPart(batches.get(key),b,p);
@@ -124,14 +126,14 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     });
     mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
   }
+  const opaque=group.children.slice(),windows=makeWindowView(buildings,{onStatus:options.onCurtainStatus,loader:options.curtainLoader,regionSize:REGION});
+  if(windows.meshes.length)group.add(...windows.meshes);
   if(buildings.length)atlasLoader().then(atlas=>{
     if(disposed)return;for(const [id,m] of materials)if(textured.has(id))atlasMaterial(m,atlas,id,readableMaterials.get(id));onStatus('loaded');
   }).catch(e=>{if(!disposed)onStatus('Building texture fallback: '+e.message);});
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;}
-  function night(enabled){
-    // Cheap local-preview emissive glazing; no additional lights or shadows.
-    const m=materials.get('glass');if(m){m.emissive.set(0xe6bc79);m.emissiveIntensity=enabled?.26:0;}
-  }
-  function dispose(){disposed=true;for(const m of group.children){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();group.removeFromParent();}
-  return {group,furnitureInstances,hideRoofs,night,dispose};
+  function night(enabled){windows.night(enabled);}
+  function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();windows.dispose();group.removeFromParent();}
+  return {group,furnitureInstances,windows,hideRoofs,night,dispose,
+    pickWindow:ray=>windows.pick(ray,opaque),setCurtain:windows.set,applyCurtainSnapshot:windows.snapshot};
 }

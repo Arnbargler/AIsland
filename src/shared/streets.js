@@ -46,7 +46,7 @@ export function generateStreets(size,random,shops=0,homes=0){
   const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings)];return result;
 }
 
-export function compileStreets(streets,bounds){
+export function compileStreets(streets,bounds,seed=42){
   if(!shape(streets,['profile','nodes','edges','lots',...(Object.hasOwn(streets??{},'buildings')?['buildings']:[])])||streets.profile!=='main-street-v2')error('profile/fields');
   if(!Array.isArray(streets.nodes)||!Array.isArray(streets.edges)||!Array.isArray(streets.lots)||
      streets.nodes.length<2||streets.nodes.length>512||streets.edges.length>1024||streets.lots.length>8192)error('counts');
@@ -84,7 +84,7 @@ export function compileStreets(streets,bounds){
     const mid=(raw.start+end)/2;
     lots.push({id:raw.id,road:raw.road,bounds:r,profile:LOT_PROFILES.find(p=>p.width===raw.width&&p.depth===raw.depth)?.id||'custom',side:raw.side,frontageDistance:mid,footprint:inset(r,2),entrance:point(e,mid,(R+2)*raw.side),sidewalkPort:point(e,mid,(R-P.walk/2)*raw.side)});
   }
-  const buildings=compileBuildings(Object.hasOwn(streets,'buildings')?streets.buildings:[],lots,ids);
+  const buildings=compileBuildings(Object.hasOwn(streets,'buildings')?streets.buildings:[],lots,ids,seed);
   const byLot=new Map(buildings.map(b=>[b.lot,b])),driveways=[],parking=[];
   const driveByRoad=new Map();
   for(const l of lots){

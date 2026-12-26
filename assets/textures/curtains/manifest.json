@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "seed": 42,
+  "colorSpace": "sRGB",
+  "provenance": "Original procedural AIsland curtain fabric, pleats, seams and woven patterns; no external art.",
+  "atlas": {
+    "file": "curtain-atlas.png",
+    "width": 512,
+    "height": 256,
+    "paddingPixels": 4,
+    "origin": "top-left"
+  },
+  "materials": [
+    {
+      "id": "ivory-linen",
+      "color": 14272933,
+      "pattern": "linen",
+      "atlasRegionPx": {
+        "x": 4,
+        "y": 4,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "917a111dc0499f7d8057022ed21fcb01baf06c8ea6c95c5262cf4cb288f99f94"
+    },
+    {
+      "id": "sage-stripe",
+      "color": 9608824,
+      "pattern": "stripe",
+      "atlasRegionPx": {
+        "x": 132,
+        "y": 4,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "1aa9a0028a633f35f6fb03c0fed262136308ff508446b53bc3c2e3a6ce6d77d0"
+    },
+    {
+      "id": "dusty-rose",
+      "color": 12420483,
+      "pattern": "dot",
+      "atlasRegionPx": {
+        "x": 260,
+        "y": 4,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "c5ce660d618606369ea9af6df70ac9752f1851a21231eb4ec98fda20c111456b"
+    },
+    {
+      "id": "teal-damask",
+      "color": 6720910,
+      "pattern": "diamond",
+      "atlasRegionPx": {
+        "x": 388,
+        "y": 4,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "11c6ded2fc8742547d8f9574e62a895ce73ed16c546ab069bcd10489767005e1"
+    },
+    {
+      "id": "ochre-check",
+      "color": 12689508,
+      "pattern": "check",
+      "atlasRegionPx": {
+        "x": 4,
+        "y": 132,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "649c2ecbe492dd35cc43cfc6d8a7ee7b2bc6a097e115447ccba5283dc919c8df"
+    },
+    {
+      "id": "slate-blue",
+      "color": 8491950,
+      "pattern": "stripe",
+      "atlasRegionPx": {
+        "x": 132,
+        "y": 132,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "eb50d99def2b5d675eb10bc7683a33656e754e8e5bea90e7f5b5f9c26b99ffac"
+    },
+    {
+      "id": "terracotta",
+      "color": 12222821,
+      "pattern": "diamond",
+      "atlasRegionPx": {
+        "x": 260,
+        "y": 132,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "14ebf5b5cc6e6c183443d8fb5de4281a9d1bcc004c494937ef80d12872687cb6"
+    },
+    {
+      "id": "buttercream",
+      "color": 15390378,
+      "pattern": "dot",
+      "atlasRegionPx": {
+        "x": 388,
+        "y": 132,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "a890c64efbdd640759749064683c5869d9452b4dd976593823f7c6f147a6eb73"
+    }
+  ]
+}

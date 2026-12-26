@@ -187,10 +187,10 @@ test('original atlas regenerates; static mesh batches use shared materials, text
     assert.ok(m[0]===f.right.x&&m[2]===f.right.z&&m[8]===f.front.x&&m[10]===f.front.z);
   }
   const triangles=meshes.reduce((sum,m)=>sum+m.geometry.index.count/3*(m.isInstancedMesh?m.count:1),0);
-  const countParts=parts=>parts.reduce((sum,p)=>sum+(p.kind==='sign'||p.kind==='top'?2:12),0);
+  const countParts=parts=>parts.reduce((sum,p)=>sum+(p.kind==='sign'||p.kind==='top'||p.material==='glass'?2:12),0);
   assert.equal(triangles,buildings.reduce((sum,b)=>sum+countParts(b.parts)+b.furniture.reduce((n,f)=>n+countParts(f.parts),0),0));
   assert.ok(meshes.every(m=>m.geometry.attributes.position.array.every(Number.isFinite)));
-  const glass=meshes.find(m=>m.material.color.getHex()===0x49616a).material;
+  const glass=view.windows.material;assert.ok(glass.transparent);assert.equal(glass.depthWrite,false);
   view.night(true);assert.ok(glass.emissiveIntensity>0);view.night(false);assert.equal(glass.emissiveIntensity,0);
   view.hideRoofs(true);assert.ok(meshes.some(m=>!m.visible));view.hideRoofs(false);assert.ok(meshes.every(m=>m.visible));
   const scene=new THREE.Scene();scene.add(view.group);view.dispose();assert.equal(scene.children.length,0);

@@ -1,5 +1,7 @@
 # Phase 3D — first two homes, flexible authored lots
 
+The current glazing/curtain implementation is documented in [Windows and curtains](WINDOWS_AND_CURTAINS.md); it supersedes any earlier opaque test-pane rendering.
+
 User approved concepts 1 and 2 (brick bungalow and Cape Cod cottage) on 2026-12-25, requested small plots with one car spot, and explicitly rejected committing to a universal standard lot size. The approved concepts share a two-bedroom, one-bathroom layout. This is an original asset and physical-access slice, not a household simulation.
 
 ## Run on Colossus

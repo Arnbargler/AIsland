@@ -152,3 +152,37 @@ test('worker N inspection works for pedestrian recovery without live shops',asyn
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();await service.close();}
 });
+
+for(const mode of ['inline','worker'])test(mode+' curtain operation is shared, reconnect-safe, revisioned and token-free',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',shops:1,homes:1,count:1,cars:0,buses:0,activities:false};
+  const service=await createService({config,port:0,mode,token:'private-test',log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a,b,c;
+  try{
+    a=eventClient(url);b=eventClient(url);
+    await until(()=>a.frames.length>=1&&b.frames.length>=1);
+    const world=a.messages.find(m=>m.type==='world');
+    const {compileWorld}=await import('../src/shared/world.js');
+    const id=compileWorld(world.definition).streetGeometry.buildings.find(b=>b.kind==='shop').windows[0].id;
+    assert.equal(world.curtains.closed.includes(id),false);
+    const send=(client,revision,windowId,closed)=>client.ws.send(JSON.stringify({type:'set-curtain',revision,windowId,closed}));
+    const event=client=>client.messages.find(m=>m.type==='curtain-state'&&m.changes.some(d=>d.id===id&&d.closed));
+    send(a,1,id,true);
+    await until(()=>event(a)&&event(b)&&a.messages.some(m=>m.type==='curtain-result'&&m.ok));
+    assert.deepEqual(event(a),event(b));assert.equal(event(a).revision,1);
+    c=eventClient(url);await until(()=>c.frames.length>=1);
+    const snapshot=c.messages.find(m=>m.type==='world').curtains;
+    assert.ok(snapshot.closed.includes(id));assert.ok(snapshot.sequence>=event(a).sequence);
+    send(b,1,'invalid-id',true);
+    await until(()=>b.messages.some(m=>m.type==='curtain-result'&&!m.ok));
+    send(c,1,id,true);await until(()=>c.messages.some(m=>m.type==='curtain-result'&&m.ok));
+    assert.equal(a.messages.filter(m=>m.type==='curtain-state'&&m.changes.some(d=>d.id===id)).length,1);
+    const png=await fetch('http://127.0.0.1:'+service.address.port+'/curtains/curtain-atlas.png');
+    assert.equal(png.status,200);assert.match(png.headers.get('content-type'),/image\/png/);
+    a.ws.send(JSON.stringify({type:'reset',config,token:'private-test'}));
+    await until(()=>a.frames.some(f=>f.revision===2));
+    assert.equal(a.messages.find(m=>m.type==='world'&&m.definition.revision===2).curtains.closed.includes(id),false);
+    send(a,1,id,true);
+    await until(()=>a.messages.some(m=>m.type==='curtain-result'&&!m.ok&&m.revision===1));
+    assert.ok((await service.command('verify')).ok);
+  }finally{for(const client of [a,b,c])client?.ws.terminate();await service.close();}
+});

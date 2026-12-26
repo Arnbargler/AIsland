@@ -169,7 +169,7 @@ export class StreetWalking {
     const p=route[cursor];
     if(cursor===route.length-1&&Math.hypot(p.x-k.x[i],p.z-k.z[i])<=ARRIVAL){
       if(k.recovery?.finishTemporary(i))return null;
-      k.recovery?.routeChanged(i);k.arrivals++;if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
+      k.recovery?.routeChanged(i);k.arrivals++;k.curtains?.arrived(i);if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
     }
     return p;
   }

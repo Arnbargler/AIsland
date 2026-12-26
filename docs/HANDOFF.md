@@ -1,5 +1,7 @@
 # Handoff — 2026-12-26
 
+**Latest building kit change:** [Windows and curtains](WINDOWS_AND_CURTAINS.md) replaces opaque panes with shared transparent quads, eight matching unit-level fabrics and revisioned player/Sim interactions. Visual review on Colossus is pending. No long soak needed for this visual change; run the unit/network suite.
+
 ## Project state
 
 AIsland Phase 1 has been implemented from scratch. The predecessor is AIworld, audited at [commit 5ae53cfef03a81cdfe8d947b77dfd181ec623c11](https://github.com/Arnbargler/AIworld/tree/5ae53cfef03a81cdfe8d947b77dfd181ec623c11), the historical prototype, not a dependency. No old implementation or assets were imported.

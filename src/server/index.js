@@ -17,7 +17,7 @@ const hostDefault='127.0.0.1';
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
-  ['/shared/streets.js','src/shared/streets.js'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/street-view.js','src/client/street-view.js'],
+  ['/shared/streets.js','src/shared/streets.js'],['/shared/windows.js','src/shared/windows.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/street-view.js','src/client/street-view.js'],
   ['/buildings/manifest.json','assets/textures/buildings/manifest.json'],['/buildings/building-atlas.png','assets/textures/buildings/building-atlas.png'],['/street/manifest.json','assets/textures/street/manifest.json'],['/street/street-atlas.png','assets/textures/street/street-atlas.png'],
   ['/protocol.js','src/shared/protocol.js'],['/shared/protocol.js','src/shared/protocol.js'],['/vendor/three.module.js','node_modules/three/build/three.module.js'],
   ['/vendor/three.core.js','node_modules/three/build/three.core.js'],
@@ -63,6 +63,14 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       world=msg;last=null;stats=null;
       for(const [ws,c] of clients){c.outstanding=[];c.lastAck=0;json(ws,world,true);}
       readyResolve();
+    }else if(msg.type==='curtain-state'){
+      if(world?.definition.revision!==msg.revision||!world.curtains||msg.sequence<=world.curtains.sequence)return;
+      // Owner is the only writer. Host retains a compact read replica for
+      // subsequent connections/reconnect; apply reliable ordered deltas.
+      const closed=new Set(world.curtains.closed);
+      for(const change of msg.changes){if(change.closed)closed.add(change.id);else closed.delete(change.id);}
+      world={...world,curtains:{sequence:msg.sequence,closed:[...closed].sort()}};
+      for(const [ws] of clients)json(ws,msg,true);
     }else if(msg.type==='snapshot'){
       if(world?.definition.revision===msg.revision){
         last=msg;
@@ -129,7 +137,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     const path=(req.url||'').split('?')[0];
     if(path==='/health'){
       res.setHeader('Content-Type','application/json');res.writeHead(ownerError?503:200);
-      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,meta,stats,error:ownerError}));return;
+      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,meta,stats,error:ownerError}));return;
     }
     const rel=staticFiles.get(path);
     if(!rel){res.writeHead(404);res.end('Not found');return;}
@@ -150,7 +158,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
   });
   wss.on('connection',ws=>{
-    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,inspecting:false};
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false};
     clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
     ws.on('pong',()=>{c.alive=true;});
     json(ws,{type:'hello',meta},true);json(ws,world,true);
@@ -170,6 +178,15 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         if(Number.isFinite(m.ageMs)&&m.ageMs>=0&&m.ageMs<60000&&c.ackDelay.length<240)c.ackDelay.push(m.ageMs);
       }else if(m.type==='ping'&&Number.isFinite(m.clientTime)){
         json(ws,{type:'pong',clientTime:m.clientTime,serverTime:Date.now()});
+      }else if(m.type==='set-curtain'){
+        const reply=obj=>json(ws,{type:'curtain-result',revision:m.revision,windowId:m.windowId,...obj},true);
+        if(!Number.isInteger(m.revision)||typeof m.windowId!=='string'||m.windowId.length>160||typeof m.closed!=='boolean')return;
+        if(m.revision!==world.definition.revision){reply({ok:false,error:'World changed; click again'});return;}
+        if(c.curtainPending||now-c.curtainAt<120){reply({ok:false,error:'Curtain control busy; click again'});return;}
+        c.curtainAt=now;c.curtainPending=true;
+        try{const result=await command('set-curtain',{revision:m.revision,windowId:m.windowId,closed:m.closed});
+          reply({ok:result.ok,error:result.error});}
+        catch(e){reply({ok:false,error:e.message});}finally{c.curtainPending=false;}
       }else if(m.type==='inspect-traffic'||m.type==='inspect-resident'){
         // Read-only, opt-in, one outstanding bounded owner request per client.
         const resident=m.type==='inspect-resident',field=resident?'residentId':'vehicleId';

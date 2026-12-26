@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
+import {Curtains} from './curtains.js';
 import {PedestrianRecovery} from './pedestrian-recovery.js';
 import {StreetWalking} from './street-walking.js';
 import {Activities,personality} from './activities.js';
@@ -44,6 +45,7 @@ export class Kernel {
     this.street=this.world.streetGeometry?new StreetWalking(this,this.world.streetGeometry.pedestrian):null;
     this.grid=new SpatialGrid(this.world.bounds,MAX_POPULATION);
     this.recovery=this.config.pedestrianRecovery?new PedestrianRecovery(this):null;
+    this.curtains=this.world.streetGeometry?.buildings.length?new Curtains(this):null;
     this.arrivals=0;this.failedPlans=0;this.blockedSteps=0;this.blockedNow=0;this.maxStopped=0;this.moved=0;
     this.spawnState=(this.config.seed^0xa9d38e51)>>>0;
     for(let i=0;i<config.count;i++) this.spawn();
@@ -204,6 +206,7 @@ export class Kernel {
       ...(this.traffic?{traffic:this.traffic.stats()}:{}),
       ...(this.activities?{activities:this.activities.stats()}:{}),
       ...(this.recovery?{pedestrianRecovery:this.recovery.stats()}:{}),
+      ...(this.curtains?{curtains:this.curtains.stats()}:{}),
       ...(this.world.streetGeometry?.buildings.length?{buildings:this.street.buildingStats()}:{}),
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
       this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+(this.traffic?.hotBytes()??0)};
@@ -247,7 +250,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.memory.verify());
+    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.memory.verify())&&(!this.curtains||this.curtains.verify());
   }
   digest(){
     const hash=createHash('sha256');
@@ -257,6 +260,7 @@ export class Kernel {
     if(this.traffic)hash.update(JSON.stringify(this.traffic.digest()));
     if(this.activities)hash.update(JSON.stringify(this.activities.digest()));
     if(this.recovery)hash.update(JSON.stringify(this.recovery.digest()));
+    if(this.curtains)hash.update(JSON.stringify(this.curtains.digest()));
     return hash.digest('hex');
   }
 }

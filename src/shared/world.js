@@ -67,7 +67,7 @@ function validateBase(w) {
   if(street&&w.obstacles.length)fail('street slice does not support obstacle placements yet');
   return w;
 }
-export function validateWorld(w){validateBase(w);if(w.schemaVersion===2)compileStreets(w.streets,w.bounds);return w;}
+export function validateWorld(w){validateBase(w);if(w.schemaVersion===2)compileStreets(w.streets,w.bounds,w.seed);return w;}
 // Segment vs closed expanded rectangle (conservative square corners).
 export function hitsRect(x,z,nx,nz,a,r) {
   let lo=0, hi=1;
@@ -103,7 +103,7 @@ export function compileWorld(definition) {
   Object.freeze(w.bounds); Object.freeze(w.terrain);
   for (const a of w.obstacles) Object.freeze(a);
   Object.freeze(w.obstacles);
-  const streetGeometry=w.schemaVersion===2?compileStreets(w.streets,w.bounds):null;
+  const streetGeometry=w.schemaVersion===2?compileStreets(w.streets,w.bounds,w.seed):null;
   if(streetGeometry){for(const k of ['nodes','edges','lots',...(w.streets.buildings?['buildings']:[])]){w.streets[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);w.streets[k].forEach(Object.freeze);Object.freeze(w.streets[k]);}Object.freeze(w.streets);}
   Object.freeze(w);
   // Small static visibility graph for this rectangular fixture only, not the future road navigator.

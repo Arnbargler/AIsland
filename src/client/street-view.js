@@ -83,7 +83,7 @@ function instances(geometry,material,lamps,y){
   lamps.forEach((p,i)=>mesh.setMatrixAt(i,m.makeTranslation(p.x,y,p.z)));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();return mesh;
 }
 export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtlas){
-  const c=compileStreets(world.streets,world.bounds),group=new THREE.Group(),materials=new Map();
+  const c=compileStreets(world.streets,world.bounds,world.seed),group=new THREE.Group(),materials=new Map();
   let disposed=false;
   function surface(id,rects,y){
     const mat=new THREE.MeshLambertMaterial({color:fallback[id]});materials.set(id,mat);group.add(quads(rects,y,mat,id==='grass'?0:id==='curb-concrete'?4:id==='asphalt'?3:2,c.cornerTriangles.filter(t=>t.material===id)));

@@ -38,6 +38,7 @@
     <button id="homeInterior" type="button" hidden>Home interior</button>
     <label class="check" id="roofRow" hidden><input id="hideRoofs" type="checkbox"> Hide building roofs (inspection)</label>
     <p id="buildingTextureStatus" class="muted" role="status" hidden></p>
+    <p id="curtainTextureStatus" class="muted" role="status" hidden></p>
     <label class="check"><input id="night" type="checkbox" disabled> Night preview</label>
     <label class="check"><input id="walkDebug" type="checkbox" disabled> Show pedestrian routes</label>
     <label class="check"><input id="vehicleDebug" type="checkbox" disabled> Show vehicle turn paths</label>
@@ -101,7 +102,7 @@
     <div class="section-label">Active shop participants</div><div id="residentList" class="inspector-list"></div>
     <p class="muted">Up to 32 active Sims shown; any Sim can be inspected by ID or clicked while this panel is open.</p>
   </aside>
-  <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation</span><span id="stale" role="status"></span></footer>
+  <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window: curtains</span><span id="curtainMessage" role="status" hidden></span><span id="stale" role="status"></span></footer>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

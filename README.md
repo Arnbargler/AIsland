@@ -30,6 +30,8 @@ To inspect our first furnished modular grocery shop in the city, use `HOST=0.0.0
 
 For the first residential recipes, add `--homes=12` (or Test homes in G). Brick bungalow and Cape Cod cottage alternate, each with a flexible compatible lot, one driveway, two bedrooms and shared reusable furnishings. Home design / Home close-up / Home interior inspect either prototype. See [Phase 3D homes](docs/PHASE3_HOMES.md).
 
+All shop and home windows now use transparent glazing and matching unit-level curtain fabrics. Left-click glass to open/close curtains; Sims can also operate physically reachable panes. B reports curtain state and changes. See [Windows and curtains](docs/WINDOWS_AND_CURTAINS.md).
+
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
 The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.

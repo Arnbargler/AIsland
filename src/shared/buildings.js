@@ -1,6 +1,7 @@
 import {BUNGALOW_RECIPE,COTTAGE_RECIPE,HOME_RECIPES,HOME_FIT,MAX_TEST_HOMES,houseRecipe} from './houses.js';
 export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
+import {compileWindows} from './windows.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the at-grade doorway plane.
 const fail=m=>{throw Error('Invalid building: '+m);};
@@ -20,7 +21,7 @@ function mainStreet(furnished=false){
   };
   const wall=(id,x0,y0,x1,y1)=>box(id,'wall-brick',x0,y0,-.40,x1,y1,-.18,y0<1.75);
   // Standard wall units; the storefront openings are assembled, not painted
-  // across solid wall. Real glass is represented by opaque cheap panes.
+  // across solid wall. Glass retains its solid collision box; render it as a pane.
   box('floor','shop-floor',-4,0,-depth,4,.018,0);
   box('left-wall','wall-brick',-4,0,-depth,-3.78,3.3,-.40,true);
   box('right-wall','wall-brick',3.78,0,-depth,4,3.3,-.40,true);
@@ -89,7 +90,7 @@ function worldRect(b,p){
 }
 // Authored placements are catalogue IDs on authored lots. Generated and
 // manually authored placements compile identically, no renderer dependency.
-export function compileBuildings(placements,lots,ids){
+export function compileBuildings(placements,lots,ids,seed=42){
   if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_HOMES)fail('placement count');
   const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,shops=0;
   for(const p of placements){
@@ -111,6 +112,7 @@ export function compileBuildings(placements,lots,ids){
       lot.footprint=worldRect(b,{minX:-w/2+recipe.fit.side,maxX:w/2-recipe.fit.side,minZ:-(d-recipe.frontSetback-recipe.fit.back),maxZ:0});
     }
     if(!fits(b.bounds,lot.footprint))fail('shell outside lot footprint '+p.id);
+    b.windows=compileWindows(b,recipe.depth,seed);
     b.walls=[];
     for(const part of recipe.parts){
       if(!fits(worldRect(b,part),lot.footprint))fail('part outside lot '+part.id);

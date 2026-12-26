@@ -16,7 +16,7 @@ export class Runner {
     const next=new Kernel(c,generateWorld({...c,revision})); // atomic if validation/spawn throws
     this.kernel=next;this.sequence=0;this.busy=null;this.phase=0;
     this.next=performance.now()+1000/c.hz;this.resetWindow();
-    this.emit({type:'world',definition:next.world.definition,config:c});
+    this.emit({type:'world',definition:next.world.definition,config:c,...(next.curtains?{curtains:next.curtains.snapshot()}:{})});
   }
   resetWindow(){
     this.windowStart=performance.now();this.windowTick=this.kernel.tick;
@@ -41,9 +41,11 @@ export class Runner {
       this.phase+=k.config.publishHz;
       if(this.phase>=k.config.hz){this.phase-=k.config.hz;this.publish();}
     }
+    this.flushCurtains();
     if(performance.now()-this.windowStart>=1000)this.report();
     this.schedule();
   }
+  flushCurtains(){const update=this.kernel.curtains?.drain();if(update)this.emit(update);}
   publish(){
     this.publishAttempt++;
     if(this.busy){this.publishSkip++;return;}
@@ -77,6 +79,13 @@ export class Runner {
     if(msg.type==='reset'){
       try {this.replace(msg.config,this.kernel.world.definition.revision+1);this.emit({type:'result',requestId:msg.requestId,ok:true});}
       catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
+    }else if(msg.type==='set-curtain'){
+      try{
+        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; click again');
+        if(!this.kernel.curtains)throw Error('No windows in current world');
+        this.kernel.curtains.set(msg.windowId,msg.closed);this.flushCurtains();
+        this.emit({type:'result',requestId:msg.requestId,ok:true});
+      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='inspect-traffic'){
       try{
         if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; select again');
