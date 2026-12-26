@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSimFollower} from '../src/client/sim-follow.js';
-import {prepareRoster,filterRoster,visibleRosterRange,ROSTER_ROW_HEIGHT,activityText} from '../src/client/all-sims.js';
+import {prepareRoster,filterRoster,visibleRosterRange,rosterColumns,ROSTER_ROW_HEIGHT,activityText} from '../src/client/all-sims.js';
 
 test('follow translates camera and target with interpolated stable-ID poses, survives slot swaps and stops on removal',()=>{
   const events=[],follow=createSimFollower(id=>events.push(id));
@@ -26,7 +26,18 @@ test('roster sorts names, searches all rows, describes actual actions and bounds
   assert.deepEqual(filterRoster(rows,'Smith').map(r=>r.id),[9,8]);assert.deepEqual(filterRoster(rows,'#8').map(r=>r.id),[8]);
   assert.deepEqual(filterRoster(rows,'working').map(r=>r.id),[3]);assert.equal(activityText('work','travel'),'Travelling to work');
   assert.equal(activityText('home','travel'),'Travelling home');
-  const mid=visibleRosterRange(10000,5000*ROSTER_ROW_HEIGHT,880);
+  const mid=visibleRosterRange(10000,5000*ROSTER_ROW_HEIGHT,20*ROSTER_ROW_HEIGHT);
   assert.ok(mid.start<=5000&&mid.end>5000&&mid.end-mid.start<=30);
   const end=visibleRosterRange(10000,9990*ROSTER_ROW_HEIGHT,440);assert.equal(end.end,10000);
+});
+
+test('compact roster virtualizes multi-column rows responsively, including last partial row',()=>{
+  assert.equal(rosterColumns(1920),8);assert.equal(rosterColumns(1300),5);assert.equal(rosterColumns(200),1);
+  const c=5,top=100*ROSTER_ROW_HEIGHT,height=20*ROSTER_ROW_HEIGHT;
+  const {start,end}=visibleRosterRange(10000,top,height,c);
+  assert.equal(start,96*c);assert.equal(end,124*c);assert.ok(end-start<=140);
+  const bottom=visibleRosterRange(10003,1998*ROSTER_ROW_HEIGHT,height,c);
+  assert.equal(bottom.end,10003);assert.equal(bottom.start%c,0);
+  const names=prepareRoster([[1,'Mary','Smith','work','using','female'],[2,'John','Brown','home','travel','male']]);
+  assert.equal(names[0].sex,'male');assert.equal(names[1].sex,'female');
 });

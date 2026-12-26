@@ -1,6 +1,8 @@
 // Full roster is small read-only tuples; render only visible rows, even with
 // a 10k stress population. Filtering/sorting is local, never an owner query.
-export const ROSTER_ROW_HEIGHT=44;
+// 25px compact entry + 3px gap, based on the density of our old roster.
+export const ROSTER_ROW_HEIGHT=28,ROSTER_COLUMN_WIDTH=235,ROSTER_GAP=3;
+export function rosterColumns(width){return Math.max(1,Math.floor((Math.max(0,width)+ROSTER_GAP)/(ROSTER_COLUMN_WIDTH+ROSTER_GAP)));}
 export function activityText(activity,phase){
   const travel=phase==='travel',using=phase==='using';
   switch(activity){
@@ -17,27 +19,41 @@ export function activityText(activity,phase){
   }
 }
 export function prepareRoster(rows){
-  return rows.map(([id,first,last,activity,phase])=>({
-    id,first,last,name:first?first+' '+last:'Sim #'+id,activity:activityText(activity,phase)
+  return rows.map(([id,first,last,activity,phase,sex])=>({
+    id,first,last,sex,name:first?first+' '+last:'Sim #'+id,activity:activityText(activity,phase)
   })).sort((a,b)=>a.last.localeCompare(b.last)||a.first.localeCompare(b.first)||a.id-b.id);
 }
 export function filterRoster(rows,query){
   const q=query.trim().toLowerCase();return q?rows.filter(r=>(r.name+' #'+r.id+' '+r.activity).toLowerCase().includes(q)):rows;
 }
-export function visibleRosterRange(total,scrollTop,height){
-  const start=Math.max(0,Math.min(total,Math.floor(scrollTop/ROSTER_ROW_HEIGHT)-4));
-  return {start,end:Math.min(total,Math.max(start,Math.ceil((scrollTop+height)/ROSTER_ROW_HEIGHT)+4))};
+export function visibleRosterRange(total,scrollTop,height,columns=1){
+  const totalRows=Math.ceil(total/columns);
+  const startRow=Math.max(0,Math.min(totalRows,Math.floor(scrollTop/ROSTER_ROW_HEIGHT)-4));
+  const endRow=Math.min(totalRows,Math.max(startRow,Math.ceil((scrollTop+height)/ROSTER_ROW_HEIGHT)+4));
+  return {start:Math.min(total,startRow*columns),end:Math.min(total,endRow*columns)};
 }
 export function createAllSimsList({get,select,back}){
   const page=get('allSimsPage'),scroll=get('allSimsScroll'),spacer=get('allSimsSpacer'),list=get('allSimsList'),query=get('allSimsSearch'),status=get('allSimsStatus');
-  let rows=[],filtered=[],tick=null;
+  let rows=[],filtered=[],tick=null,columns=1;
   function render(){
     if(page.hidden)return;
-    const {start,end}=visibleRosterRange(filtered.length,scroll.scrollTop||0,scroll.clientHeight||500);
-    spacer.style.height=filtered.length*ROSTER_ROW_HEIGHT+'px';list.style.top=start*ROSTER_ROW_HEIGHT+'px';list.replaceChildren();
+    const width=scroll.clientWidth||ROSTER_COLUMN_WIDTH,height=scroll.clientHeight||500;
+    const nextColumns=rosterColumns(width),totalHeight=Math.ceil(filtered.length/nextColumns)*ROSTER_ROW_HEIGHT;
+    // Preserve the first visible person when resizing to a new column count.
+    const anchor=Math.floor((scroll.scrollTop||0)/ROSTER_ROW_HEIGHT)*columns;
+    const top=nextColumns!==columns?Math.floor(anchor/nextColumns)*ROSTER_ROW_HEIGHT:scroll.scrollTop||0;
+    columns=nextColumns;
+    spacer.style.height=totalHeight+'px';
+    const clamped=Math.max(0,Math.min(top,totalHeight-height));
+    if(scroll.scrollTop!==clamped)scroll.scrollTop=clamped;
+    const {start,end}=visibleRosterRange(filtered.length,clamped,height,columns);
+    list.style.top=Math.floor(start/columns)*ROSTER_ROW_HEIGHT+'px';
+    list.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';list.replaceChildren();
     for(let i=start;i<end;i++){
       const r=filtered[i],button=document.createElement('button'),name=document.createElement('strong'),activity=document.createElement('span');
-      button.type='button';button.className='all-sims-row';name.textContent=r.name+(r.first?' · #'+r.id:'');activity.textContent=r.activity;
+      button.type='button';button.className='all-sims-row';button.setAttribute('data-sex',r.sex??'');
+      name.textContent=r.name;activity.textContent=r.activity;button.title=r.name+' · #'+r.id+' · '+r.activity;
+      button.setAttribute('aria-label',button.title);
       button.append(name,activity);button.onclick=()=>select(r.id);list.append(button);
     }
   }

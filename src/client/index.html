@@ -111,9 +111,7 @@
     <p class="muted" id="residentListHelp">Up to 32 active Sims shown; any Sim can be inspected by ID or clicked while this panel is open.</p>
   </aside>
   <section id="allSimsPage" class="all-sims-page" hidden aria-label="All living Sims">
-    <header class="all-sims-head"><div><h2>All Sims</h2><p id="allSimsStatus" class="muted" role="status">Loading living Sims…</p></div><button id="allSimsBack" type="button">Back to inspector</button></header>
-    <label class="all-sims-search">Search <input id="allSimsSearch" type="search" placeholder="Name, ID or activity" autocomplete="off"></label>
-    <div class="all-sims-columns"><strong>Sim</strong><strong>Current activity</strong></div>
+    <header class="all-sims-head"><div><h2>All Sims</h2><p id="allSimsStatus" class="muted" role="status">Loading living Sims…</p></div><label class="all-sims-search"><input id="allSimsSearch" type="search" placeholder="Filter by name, ID or activity" aria-label="Filter Sims" autocomplete="off"></label><button id="allSimsBack" type="button">Back to inspector</button></header>
     <div id="allSimsScroll" class="all-sims-scroll" tabindex="0" aria-label="Living Sim roster"><div id="allSimsSpacer"><div id="allSimsList" class="all-sims-list"></div></div></div>
   </section>
   <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window: curtains</span><span id="curtainMessage" role="status" hidden></span><span id="stale" role="status"></span></footer>

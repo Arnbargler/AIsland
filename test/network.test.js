@@ -228,7 +228,7 @@ for(const mode of ['inline','worker'])test(mode+' full living roster includes no
     if(!response.ok){await new Promise(r=>setTimeout(r,550));send(2);await until(()=>result(2));response=result(2);}
     assert.ok(response.ok,response.error);
     const i=response.inspection;assert.equal(i.rows.length,42);assert.equal(new Set(i.rows.map(x=>x[0])).size,42);
-    assert.ok(i.rows.every(r=>r.length===5&&r[1]&&r[2]));
+    assert.ok(i.rows.every(r=>r.length===6&&r[1]&&r[2]&&['male','female'].includes(r[5])));
     assert.equal(i.rows.filter(r=>r[3]==='work').length,2);
     assert.ok(i.rows.some(r=>r[3]==='outdoor'));assert.ok(i.rows.some(r=>r[3]==='home'));
     send(3);await until(()=>result(3));assert.equal(result(3).ok,false);assert.match(result(3).error,/busy/);

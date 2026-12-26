@@ -42,8 +42,13 @@ actor removal. Roof visibility remains the existing G preference. This is
 entirely local camera control; no Sim movement, command or activity changes.
 The dense-slot cache re-resolves the stable ID if a slot is swapped.
 
-**All Sims** opens a full-viewport scrollable roster with surname/name
-sorting, IDs, and current activity. Search by name, ID or activity;
+**All Sims** opens a full-viewport scrollable roster inspired by the
+old AIworld layout: 25 px tall cards in adaptive columns (235 px minimum
+target width; 3 px gaps), with name and current activity side by side,
+surname/name sorting, blue backgrounds for men, mauve for women and
+neutral gray for anonymous test walkers. The entire card is clickable.
+Hover for the full name, stable ID and activity, including truncated text.
+Search by name, ID or activity;
 click any row to return to the inspector with that person selected.
 Back/Escape returns without changing the selected person. Named residents
 and anonymous test walkers in supported N modes are included, even when
@@ -53,12 +58,13 @@ home trip is labelled travelling home. No unsupported daily routines are
 inferred from assignments.
 
 The list uses an explicit revision-bound `inspect-resident-roster` request
-with compact ID/name/action/phase tuples. It refreshes at most once per
+with compact ID/name/action/phase/sex tuples. It refreshes at most once per
 two seconds only while visible and the tab is active; server independently
 rate-limits roster requests and uses existing bounded inspector/transport
 backpressure. Live movement frames are unchanged. All living actor IDs
-(up to 10,000) can be scrolled via a virtual row list: only visible rows
-plus a small buffer have DOM elements. No per-tick roster scan or polling
+(up to 10,000) can be scrolled via a virtual grid: only visible rows
+plus a small buffer have DOM elements. Column count follows the actual
+scroll viewport width and the visible anchor is retained on resize. No per-tick roster scan or polling
 while closed. Full roster/individual detail activity summaries share
 the same owner read method. Follow uses interpolated movement frames
 client-side whether or not the inspector is open.

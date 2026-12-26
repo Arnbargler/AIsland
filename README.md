@@ -34,7 +34,7 @@ All shop and home windows now use transparent glazing and matching unit-level cu
 
 The [Colossus mixed-city acceptance results](docs/COLOSSUS_MIXED_CITY_2026-12-26.md) record 1,000 Sims, 600 vehicles, 50 shops and 64 homes with live activities and improved recovery; the user accepts natural congestion and wants to discuss [resident architecture](docs/RESIDENT_ARCHITECTURE.md) next.
 
-Enable **Resident identities, homes and jobs** in G or use `--residents=1 --count=120 --homes=64 --shops=50 --activities=1` alongside `--layout=streets`. N shows individual profiles/assignments, **Follow Sim** camera tracking, and **All Sims** full-page live searchable roster. B reports real capacities and assignments. See [resident identity implementation](docs/RESIDENTS.md). Existing anonymous test modes remain available.
+Enable **Resident identities, homes and jobs** in G or use `--residents=1 --count=120 --homes=64 --shops=50 --activities=1` alongside `--layout=streets`. N shows individual profiles/assignments, **Follow Sim** camera tracking, and **All Sims** compact multi-column, full-page live searchable roster. B reports real capacities and assignments. See [resident identity implementation](docs/RESIDENTS.md). Existing anonymous test modes remain available.
 
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 

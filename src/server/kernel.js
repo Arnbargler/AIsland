@@ -246,7 +246,7 @@ export class Kernel {
       const id=this.id[i],r=this.residents?.people.get(id);
       if(r&&r.lifeStatus!=='alive')continue;
       const {activity,phase}=this.residentActivity(i);
-      rows.push([id,r?.firstName??'',r?.lastName??'',activity,phase]);
+      rows.push([id,r?.firstName??'',r?.lastName??'',activity,phase,r?.sex??'']);
     }
     return {revision:this.world.definition.revision,tick:this.tick,rows};
   }
