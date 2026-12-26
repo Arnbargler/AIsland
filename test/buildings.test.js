@@ -45,7 +45,7 @@ test('modular shop placements round trip, face all four directions, preserve str
   assert.throws(()=>validateWorld(change(s=>s.buildings[1].lot=s.buildings[0].lot)),/placement/);
   assert.throws(()=>validateWorld(change(s=>s.buildings[1].id=s.buildings[0].id)),/placement/);
   assert.throws(()=>validateWorld(change(s=>{s.lots.find(l=>l.id===s.buildings[0].lot).depth=12;})),/shell outside/);
-  assert.throws(()=>new Kernel({...config,shops:65}),/shop count/i);
+  assert.throws(()=>new Kernel({...config,shops:101}),/shop count/i);
   assert.throws(()=>new Kernel({...config,layout:'primitive',shops:1}),/shop count/i);
 });
 test('real bidirectional routes through every shop orientation, with radius clearance and wall target rejection',()=>{
@@ -204,7 +204,7 @@ test('worker serves shop catalogue and atlas; failed reset preserves revision an
       const r=await fetch(url+file);assert.ok(r.ok);assert.ok(r.headers.get('content-type').startsWith(type));assert.ok((await r.arrayBuffer()).byteLength>0);
     }
     assert.equal((await s.command('verify')).ok,true);
-    assert.equal((await s.command('reset',{config:{...config,shops:65}})).ok,false);
+    assert.equal((await s.command('reset',{config:{...config,shops:101}})).ok,false);
     assert.equal((await health()).world.revision,1);
     assert.equal((await s.command('reset',{config:{...config,shops:0,count:12}})).ok,true);
     assert.equal((await health()).config.shops,undefined);assert.equal((await health()).world.revision,2);

@@ -9,7 +9,7 @@ Node.js 22+ and npm. From the repository:
 ```sh
 npm ci
 npm test
-HOST=0.0.0.0 PORT=8091 npm start
+HOST=0.0.0.0 PORT=8091 npm start -- --layout=primitive
 ```
 
 Open http://colossus.local:8091/ on the desktop or use the server's LAN IP. Loopback is the default binding; explicit LAN exposure is for a trusted network only, no public deployment or TLS. In Phase 1 a generated host token authorized resets, invariant checks and detailed profiling. Since Phase 2C these controls are open to connected LAN clients by default, at the user’s request. Optionally set `AISLAND_HOST_TOKEN` locally to require it again; never commit a token. AIsland does not persist it. Default port 8091 is separate from AIworld's 8090.
@@ -19,10 +19,10 @@ B opens/closes the stats panel and exports JSON including commit, server runtime
 Examples (stop the earlier server first):
 
 ```sh
-HOST=0.0.0.0 PORT=8091 npm start -- --mode=inline --count=1000 --seed=42
-HOST=0.0.0.0 PORT=8091 npm start -- --mode=worker --count=5000 --size=1000
-HOST=0.0.0.0 PORT=8091 npm start -- --mode=worker --count=1000 --size=100
-HOST=0.0.0.0 PORT=8091 npm start -- --hz=120 --publish-hz=30
+HOST=0.0.0.0 PORT=8091 npm start -- --layout=primitive --mode=inline --count=1000 --seed=42
+HOST=0.0.0.0 PORT=8091 npm start -- --layout=primitive --mode=worker --count=5000 --size=1000
+HOST=0.0.0.0 PORT=8091 npm start -- --layout=primitive --mode=worker --count=1000 --size=100
+HOST=0.0.0.0 PORT=8091 npm start -- --layout=primitive --hz=120 --publish-hz=30
 ```
 
 Options: count 1–10,000; hz 30/60/120; publish-hz 15/30/60, no greater than kernel rate; seed uint32; size 40–2000 m; mode inline/worker; host; port; profile 0/1. Environment equivalents use uppercase names and underscores (COUNT, HZ, PUBLISH_HZ, SEED, SIZE, MODE, HOST, PORT, PROFILE). Worker is the provisional default, not an A/B winner. The browser settings change the workload by resetting, not dynamically spawning/despawning in place. Threading is selected on restart to isolate the experiment.

@@ -97,8 +97,9 @@ test('resident mode has actual assigned employees and shared traits; clerk physi
 test('CLI and config validate resident opt in without changing old default',()=>{
   assert.equal(parseOptions(['--layout=streets','--residents=1'],{}).config.residents,true);
   assert.equal(parseOptions([],{RESIDENTS:'1',LAYOUT:'streets'}).config.residents,true);
-  assert.equal(parseOptions([],{ }).config.residents,undefined);
-  assert.throws(()=>parseOptions(['--residents=1'],{}),/Resident identities require streets/);
+  assert.equal(parseOptions([],{ }).config.residents,true);
+  assert.equal(parseOptions(['--layout=primitive'],{}).config.residents,undefined);
+  assert.throws(()=>parseOptions(['--layout=primitive','--residents=1'],{}),/Resident identities require streets/);
   assert.throws(()=>parseOptions(['--layout=streets','--residents=2'],{}),/residents=0 or 1/);
   assert.throws(()=>validateConfig({...config,residents:'yes'}),/Resident identities require streets/);
 });

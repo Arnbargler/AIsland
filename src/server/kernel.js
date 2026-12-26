@@ -22,8 +22,8 @@ export function validateConfig(c) {
      !num(c.seed,0,0xffffffff)||!num(c.size,40,2000)|| (c.layout!==undefined&&!["primitive","streets"].includes(c.layout)) || (c.layout==="streets"&&c.size<120)) throw new Error('Invalid simulation configuration');
   const streets=c.layout==="streets",cars=c.cars??(streets?DEFAULT_CARS:0),buses=c.buses??(streets?DEFAULT_BUSES:0);
   if(!num(cars,0,MAX_VEHICLES_PER_TYPE)||!num(buses,0,MAX_VEHICLES_PER_TYPE)||(!streets&&(cars||buses)))throw new Error('Invalid vehicle count (0–1000 of each type, streets only)');
-  const shops=c.shops??0;if(!num(shops,0,MAX_TEST_SHOPS)||(!streets&&shops))throw Error('Invalid test shop count (0–64, streets only)');
-  const homes=c.homes??0;if(!num(homes,0,MAX_TEST_HOMES)||(!streets&&homes))throw Error('Invalid test home count (0–64, streets only)');
+  const shops=c.shops??0;if(!num(shops,0,MAX_TEST_SHOPS)||(!streets&&shops))throw Error('Invalid test shop count (0–'+MAX_TEST_SHOPS+', streets only)');
+  const homes=c.homes??0;if(!num(homes,0,MAX_TEST_HOMES)||(!streets&&homes))throw Error('Invalid test home count (0–'+MAX_TEST_HOMES+', streets only)');
   const freeWalking=c.freeWalking??false;
   if(typeof freeWalking!=='boolean'||(freeWalking&&!streets))throw Error('Free outdoor walking requires streets (boolean option)');
   const pedestrianRecovery=c.pedestrianRecovery??false;

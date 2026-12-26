@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {WebSocket} from 'ws';
+import {parseOptions,createService} from '../src/server/index.js';
+import {DEFAULT_CONFIG} from '../src/server/kernel.js';
+import {MAX_TEST_HOMES,MAX_TEST_SHOPS} from '../src/shared/buildings.js';
+import {validateBuildingCorridors} from '../src/shared/streets.js';
+import {WALK_RADIUS} from '../src/shared/mobility.js';
+import {decodeSnapshot} from '../src/shared/protocol.js';
+
+test('bare launch selects full LAN city; explicit layouts retain test presets and overrides',()=>{
+  const {config,host,port,mode}=parseOptions([],{});
+  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true,pedestrianRecovery:true});
+  assert.equal(host,'0.0.0.0');assert.equal(port,8091);assert.equal(mode,'worker');
+  const html=readFileSync(new URL('../src/client/index.html',import.meta.url),'utf8');
+  for(const [name,max] of [['homes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]])assert.match(html,new RegExp('id="'+name+'"[^>]*max="'+max+'"'));
+  assert.deepEqual(parseOptions(['--layout=primitive'],{}).config,DEFAULT_CONFIG);
+  assert.equal(parseOptions(['--layout=primitive'],{}).host,'127.0.0.1');
+  const old=parseOptions(['--layout=streets'],{}).config;
+  assert.equal(old.cars,16);assert.equal(old.buses,4);assert.equal(old.homes,undefined);assert.equal(old.shops,undefined);assert.equal(old.residents,undefined);
+  assert.equal(parseOptions(['--homes=12','--cars=2','--host=127.0.0.1'],{HOMES:'24'}).config.homes,12);
+  assert.equal(parseOptions(['--host=127.0.0.1'],{}).host,'127.0.0.1');
+  assert.equal(parseOptions([],{HOST:'127.0.0.1',HOMES:'24'}).config.homes,24);
+  assert.equal(parseOptions(['--shops=0'],{}).config.activities,undefined);
+  assert.throws(()=>parseOptions(['--shops=0','--activities=1'],{}),/activities require/);
+  assert.throws(()=>parseOptions(['--homes=501'],{}),/home count/);
+  assert.throws(()=>parseOptions(['--shops=101'],{}),/shop count/);
+});
+
+test('compiler broad phase retains inclusive radius and pocket checks across cell boundaries',()=>{
+  const rect=(minX,minZ,maxX,maxZ)=>({minX,minZ,maxX,maxZ});
+  const links=[{id:'link',kind:'interior',building:'home',safe:rect(16,-2,25,2),pockets:[rect(-17,-17,-15,-15)]}];
+  const slot={id:'slot',position:{x:20,z:0}},wall={id:'wall',...rect(15-WALK_RADIUS,-1,16-WALK_RADIUS,1)};
+  const b={id:'home',walls:[wall],slots:[slot]};
+  assert.throws(()=>validateBuildingCorridors([b],{links}),/corridor intersects wall/);
+  b.walls=[{...wall,minX:wall.minX-.01,maxX:wall.maxX-.01}];assert.doesNotThrow(()=>validateBuildingCorridors([b],{links}));
+  b.walls=[{id:'corner',...rect(-15+WALK_RADIUS,-16,-14,-15.5)}];
+  assert.throws(()=>validateBuildingCorridors([b],{links}),/corridor intersects wall/);
+  b.walls=[];b.slots=[{...slot,position:{x:15,z:0}}];assert.throws(()=>validateBuildingCorridors([b],{links}),/unreachable furniture slot/);
+});
+
+function client(url){
+  const ws=new WebSocket(url),messages=[],frames=[],order=[];
+  ws.on('error',()=>{});
+  ws.on('message',(data,binary)=>{
+    if(binary){const f=decodeSnapshot(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));frames.push(f);order.push(['frame',f.revision]);ws.send(JSON.stringify({type:'ack',revision:f.revision,sequence:f.sequence}));}
+    else{const m=JSON.parse(data.toString());messages.push(m);if(m.type==='world')order.push(['world',m.definition.revision]);}
+  });
+  return {ws,messages,frames,order};
+}
+async function until(fn,timeout=20000){
+  const end=Date.now()+timeout;
+  while(!fn()){if(Date.now()>end)throw Error('Timed out waiting for city');await new Promise(r=>setTimeout(r,25));}
+}
+
+test('worker can reset to the full city, deliver its large world, expose resident roster and reconnect',async()=>{
+  const config=parseOptions([],{}).config,s=await createService({config:{...DEFAULT_CONFIG,count:20},port:0,mode:'worker',log:()=>{}});
+  let a,b;
+  try{
+    const url='ws://127.0.0.1:'+s.address.port+'/ws';
+    a=client(url);await until(()=>a.frames.length>0);
+    a.ws.send(JSON.stringify({type:'reset',config}));
+    await until(()=>a.messages.some(m=>m.type==='control')&&a.frames.some(f=>f.revision===2),90000);
+    assert.ok(a.messages.find(m=>m.type==='control').ok);
+    const world=a.messages.find(m=>m.type==='world'&&m.definition.revision===2);
+    assert.ok(Buffer.byteLength(JSON.stringify(world))>256*1024,'larger than ordinary queue budget');
+    assert.equal(world.definition.streets.buildings.length,600);
+    assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('home-')).length,500);
+    assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('shop-')).length,100);
+    assert.equal(world.config.residents,true);assert.equal(world.config.activities,true);assert.equal(world.config.freeWalking,true);
+    const frame=a.frames.find(f=>f.revision===2);assert.equal(frame.count,1000);assert.equal(frame.vehicleCount,550);
+    assert.ok(a.order.findIndex(([kind,rev])=>kind==='world'&&rev===2)<a.order.findIndex(([kind,rev])=>kind==='frame'&&rev===2));
+    a.ws.send(JSON.stringify({type:'inspect-resident-roster',revision:2,request:1}));
+    await until(()=>a.messages.some(m=>m.type==='resident-roster'&&m.request===1&&m.ok));
+    const roster=a.messages.find(m=>m.type==='resident-roster'&&m.request===1&&m.ok).inspection.rows;
+    assert.equal(roster.length,1000);assert.ok(roster.every(r=>r[1]&&r[2]));
+    assert.ok((await s.command('verify')).ok);
+    a.ws.terminate();b=client(url);await until(()=>b.frames.length>=2);
+    assert.equal(b.messages.find(m=>m.type==='world').definition.revision,2);
+    assert.equal(b.frames[0].count,1000);
+  }finally{a?.ws.terminate();b?.ws.terminate();await s.close();}
+});

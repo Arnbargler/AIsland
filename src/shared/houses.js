@@ -1,7 +1,7 @@
 // Original residential recipes. Both share one floor plan and the same
 // independently placed furniture models; only exterior finishes/roof differ.
 export const BUNGALOW_RECIPE='brick-bungalow-v1',COTTAGE_RECIPE='cape-cod-v1';
-export const MAX_TEST_HOMES=64;
+export const MAX_TEST_HOMES=500;
 export const HOME_FIT=Object.freeze({side:1,back:.75,width:10,depth:16.75});
 export const HOME_RECIPES=[BUNGALOW_RECIPE,COTTAGE_RECIPE];
 export function houseRecipe(id){

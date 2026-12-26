@@ -6,7 +6,7 @@ import {compileHomeFinishes} from './home-finishes.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the at-grade doorway plane.
 const fail=m=>{throw Error('Invalid building: '+m);};
-export const MAX_TEST_SHOPS=64;
+export const MAX_TEST_SHOPS=100;
 export const LEGACY_SHOP_RECIPE='main-street-shop-v1';
 export const SHOP_RECIPE='main-street-shop-v2';
 export const BUILDING_MATERIALS=Object.freeze({

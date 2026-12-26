@@ -77,7 +77,7 @@ test('home roof geometry batched, hide roofs preserves furniture, two roof axes'
 
 test('houses and active shops coexist; homes are not commercial venues, mixed benchmark remains valid',()=>{
   assert.throws(()=>validateConfig({...DEFAULT_CONFIG,homes:1}),/home count/);
-  assert.throws(()=>validateConfig({...config,homes:65}),/home count/);
+  assert.throws(()=>validateConfig({...config,homes:501}),/home count/);
   assert.equal(parseOptions(['--layout=streets','--homes=6'],{}).config.homes,6);
   const k=new Kernel({...config,homes:6,shops:6,activities:true,count:1000,cars:100,buses:20,trafficDistribution:'distributed'});
   assert.equal(k.activities.venues.size,6);assert.equal(k.stats().buildings.initialHomeVisits,12);

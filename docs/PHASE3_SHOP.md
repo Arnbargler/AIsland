@@ -14,7 +14,7 @@ The user confirmed normal pedestrian entry/exit on Colossus. [Phase 3B](PHASE3_F
 HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --shops=6
 ```
 
-Default street-only and Phase 1 runs remain unchanged (zero shops). Choose 0–64 test shops in G and reset, subject to compatible lot supply; the default six-shop test uses seed 42, a 1 km map, 1,000 walkers, 16 cars and 4 buses. G provides Shop close-up, Hide shop roofs (inspection), night, walk/vehicle overlays and clearance check. B reports shops/inside, initial test visits, actual center crossings (entries/exits) and the existing server/client/traffic counters. Sign atlas regenerates offline with `npm run building-textures`; checked-in atlas is served directly, no runtime texture generation.
+Explicit street-only and Phase 1 layouts remain unchanged (zero shops); bare startup now uses the [city preset](CITY_START.md). Choose 0–100 test shops in G and reset, subject to compatible lot supply; the default six-shop test uses seed 42, a 1 km map, 1,000 walkers, 16 cars and 4 buses. G provides Shop close-up, Hide shop roofs (inspection), night, walk/vehicle overlays and clearance check. B reports shops/inside, initial test visits, actual center crossings (entries/exits) and the existing server/client/traffic counters. Sign atlas regenerates offline with `npm run building-textures`; checked-in atlas is served directly, no runtime texture generation.
 
 ## Implemented slice
 

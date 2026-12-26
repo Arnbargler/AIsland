@@ -14,7 +14,7 @@ git pull
 HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --homes=12 --shops=6 --cars=100 --buses=20 --activities=1 --traffic-distribution=distributed
 ```
 
-G → Test homes (0–64), then Reset simulation. Generation alternates bungalow/cottage. Home design → Home close-up or Home interior selects a nearby example of either recipe; the latter hides all building roofs for inspection, another client-only setting. Shop controls remain available separately. B reports homes, actual bed-use positions, initial planned home visits, doorway crossings and current interior occupancy. The original no-home configurations remain unchanged. CLI and raw/paced benchmark support `--homes=N`; startup environment `HOMES`.
+G → Test homes (0–500), then Reset simulation. Generation alternates bungalow/cottage. Home design → Home close-up or Home interior selects a nearby example of either recipe; the latter hides all building roofs for inspection, another client-only setting. Shop controls remain available separately. B reports homes, actual bed-use positions, initial planned home visits, doorway crossings and current interior occupancy. The original no-home configurations remain unchanged. CLI and raw/paced benchmark support `--homes=N`; startup environment `HOMES`.
 
 ## Reusable building and lot compatibility
 

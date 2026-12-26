@@ -14,6 +14,10 @@ import {summarize} from './metrics.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const hostDefault='127.0.0.1';
+const MAX_QUEUED_BYTES=256*1024,MAX_WORLD_BYTES=4*1024*1024;
+// Launch preset only: explicit layouts and low-level benchmark/service APIs
+// keep their previous opt-in defaults. Colossus is a trusted LAN host.
+export const CITY_START=Object.freeze({layout:'streets',homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true});
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
@@ -47,12 +51,25 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
   const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false,clientTracking:false});
   function json(ws,obj,critical=false){
     if(ws.readyState!==WebSocket.OPEN)return;
-    if(ws.bufferedAmount>256*1024){if(critical)ws.close(1013,'Slow connection; reconnect');return;}
+    const transferring=clients.get(ws)?.worldBytes??0;
+    // During a single bounded world transfer allow its own bytes, plus the
+    // same normal budget for reliable deltas/control replies. Drop transient
+    // telemetry until the world has been handed to the socket.
+    if(!critical&&transferring)return;
+    if(ws.bufferedAmount>MAX_QUEUED_BYTES+transferring){if(critical)ws.close(1013,'Slow connection; reconnect');return;}
     ws.send(JSON.stringify(obj),err=>{if(err)ws.terminate();});
+  }
+  function sendWorld(ws,c){
+    if(ws.readyState!==WebSocket.OPEN)return;
+    if(c.worldBytes||ws.bufferedAmount>MAX_QUEUED_BYTES){ws.close(1013,'Slow connection; reconnect');return;}
+    const payload=JSON.stringify(world),bytes=Buffer.byteLength(payload);
+    if(bytes>MAX_WORLD_BYTES){ws.close(1009,'World definition exceeds transfer limit');return;}
+    c.worldBytes=bytes;
+    ws.send(payload,err=>{c.worldBytes=0;if(err)ws.terminate();});
   }
   function publish(ws,c,frame){
     if(ws.readyState!==WebSocket.OPEN)return;
-    if(c.outstanding.length>=4||ws.bufferedAmount>0||c.sending){c.skipped++;return;}
+    if(c.worldBytes||c.outstanding.length>=4||ws.bufferedAmount>0||c.sending){c.skipped++;return;}
     c.sending=true;c.outstanding.push(frame.sequence);c.sent++;c.bytes+=frame.buffer.byteLength;
     ws.send(frame.buffer,{binary:true},err=>{c.sending=false;if(err)ws.terminate();});
   }
@@ -62,7 +79,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     if(closed)return;
     if(msg.type==='world'){
       world=msg;last=null;stats=null;
-      for(const [ws,c] of clients){c.outstanding=[];c.lastAck=0;json(ws,world,true);}
+      for(const [ws,c] of clients){c.outstanding=[];c.lastAck=0;sendWorld(ws,c);}
       readyResolve();
     }else if(msg.type==='curtain-state'){
       if(world?.definition.revision!==msg.revision||!world.curtains||msg.sequence<=world.curtains.sequence)return;
@@ -126,7 +143,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       const timer=setTimeout(()=>{
         pending.delete(id); // Do not permit a second reset until the first returns.
         reject(new Error('Owner response timed out; check server status'));
-      },15000);
+      },type==='reset'?90000:15000);
       pending.set(id,{resolve,reject,timer});
       owner.command({type,requestId:id,...extra});
     });
@@ -159,11 +176,11 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
   });
   wss.on('connection',ws=>{
-    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false};
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false};
     clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
     ws.on('pong',()=>{c.alive=true;});
-    json(ws,{type:'hello',meta},true);json(ws,world,true);
-    if(stats)json(ws,{type:'stats',stats},true);
+    json(ws,{type:'hello',meta},true);sendWorld(ws,c);
+    if(stats)json(ws,{type:'stats',stats});
     if(last)publish(ws,c,last);
     ws.on('message',async(data,binary)=>{
       const now=performance.now();
@@ -254,15 +271,22 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
-  const activityOption=String(value('activities','0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
+  // Bare startup uses the full city; specifying a layout explicitly opts
+  // into its original testbed defaults. Other CLI/env options override the
+  // selected preset, including smaller counts or disabling individual modes.
+  const explicitLayout=value('layout',undefined),city=explicitLayout===undefined;
+  const defaults=city?CITY_START:{};
+  const layout=explicitLayout??defaults.layout;
+  const shops=Number(value('shops',defaults.shops??0)),homes=Number(value('homes',defaults.homes??0));
+  const activityOption=String(value('activities',defaults.activities&&shops>0?'1':'0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
-  const freeOption=String(value('free-walking','0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
-  const residentOption=String(value('residents','0'));if(!['0','1'].includes(residentOption))throw Error('Use --residents=0 or 1');
-  const config=validateConfig({freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',1000)),hz:Number(value('hz',60)),
-    publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive'),trafficDistribution:value('traffic-distribution','centralized'),...(value('cars',undefined)!==undefined?{cars:Number(value('cars',undefined))}:{}),...(value('buses',undefined)!==undefined?{buses:Number(value('buses',undefined))}:{}),...(value('shops',undefined)!==undefined?{shops:Number(value('shops',undefined))}:{}),...(value('homes',undefined)!==undefined?{homes:Number(value('homes',undefined))}:{})});
+  const freeOption=String(value('free-walking',defaults.freeWalking?'1':'0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
+  const residentOption=String(value('residents',defaults.residents?'1':'0'));if(!['0','1'].includes(residentOption))throw Error('Use --residents=0 or 1');
+  const config=validateConfig({freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
+    publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,homes,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');
-  return {config,host:value('host',hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};
+  return {config,host:value('host',city?'0.0.0.0':hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   try{

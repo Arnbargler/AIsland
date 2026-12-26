@@ -204,20 +204,46 @@ export function compileStreets(streets,bounds,seed=42){
     for(const s of [R+1,end-1])mark('stop',local(e,s-.12,s===R+1?-A:0,s+.12,s===R+1?0:A));
   }
   const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings,cornerPockets),vehicle=compileVehicleNetwork(nodes,P);
-  // Prove each convex centre-safe movement corridor has continuous radius
-  // clearance against every compiled physical wall. No tick-time wall scan.
-  for(const b of buildings)for(const wall of b.walls){
-    const margin=WALK_RADIUS,hit=r=>r.minX<=wall.maxX+margin+1e-6&&r.maxX>=wall.minX-margin-1e-6&&r.minZ<=wall.maxZ+margin+1e-6&&r.maxZ>=wall.minZ-margin-1e-6;
-    for(const l of pedestrian.links)if(hit(l.safe)||l.pockets?.some(hit))error('pedestrian corridor intersects wall '+l.id+' / '+wall.id);
-  }
-  // Every furniture use position must be on a connected interior corridor;
-  // authoring cannot move an object into an aisle or strand an interaction slot.
-  for(const b of buildings)for(const slot of b.slots){
-    const p=slot.position;
-    if(!pedestrian.links.some(l=>l.building===b.id&&l.kind==='interior'&&p.x>=l.safe.minX-1e-7&&p.x<=l.safe.maxX+1e-7&&p.z>=l.safe.minZ-1e-7&&p.z<=l.safe.maxZ+1e-7))error('unreachable furniture slot '+slot.id);
-  }
+  validateBuildingCorridors(buildings,pedestrian);
   // Freeze derived immutable output; no per-tick work and no Three.js types.
   const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,cornerPockets,approaches,buildings,driveways,parking,pedestrian,vehicle};
   function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o);}return o;}
   return freeze(output);
+}
+
+// Compile-time broad phase only. Previously every wall tested every city
+// link, including all distant homes. Index each safe corridor and each
+// corner pocket in cells, then retain the identical inclusive radius
+// overlap predicate. No new geometry, routing rules or tick-time work.
+export function validateBuildingCorridors(buildings,pedestrian){
+  if(!buildings.length)return;
+  const size=16,cell=n=>Math.floor(n/size),key=(x,z)=>x+z*65536;
+  const cells=new Map(),interiors=new Map();
+  function index(l,r){
+    for(let z=cell(r.minZ);z<=cell(r.maxZ);z++)for(let x=cell(r.minX);x<=cell(r.maxX);x++){
+      const k=key(x,z);let bucket=cells.get(k);if(!bucket)cells.set(k,bucket=[]);bucket.push(l);
+    }
+  }
+  for(const l of pedestrian.links){
+    index(l,l.safe);for(const p of l.pockets??[])index(l,p);
+    if(l.kind==='interior'){
+      let a=interiors.get(l.building);if(!a)interiors.set(l.building,a=[]);a.push(l);
+    }
+  }
+  const margin=WALK_RADIUS,seen=new Set();
+  for(const b of buildings)for(const wall of b.walls){
+    const minX=wall.minX-margin-1e-6,maxX=wall.maxX+margin+1e-6,minZ=wall.minZ-margin-1e-6,maxZ=wall.maxZ+margin+1e-6;
+    const hit=r=>r.minX<=maxX&&r.maxX>=minX&&r.minZ<=maxZ&&r.maxZ>=minZ;
+    seen.clear();
+    for(let z=cell(minZ);z<=cell(maxZ);z++)for(let x=cell(minX);x<=cell(maxX);x++){
+      for(const l of cells.get(key(x,z))??[]){
+        if(seen.has(l))continue;seen.add(l);
+        if(hit(l.safe)||l.pockets?.some(hit))error('pedestrian corridor intersects wall '+l.id+' / '+wall.id);
+      }
+    }
+  }
+  for(const b of buildings)for(const slot of b.slots){
+    const p=slot.position;
+    if(!(interiors.get(b.id)??[]).some(l=>p.x>=l.safe.minX-1e-7&&p.x<=l.safe.maxX+1e-7&&p.z>=l.safe.minZ-1e-7&&p.z<=l.safe.maxZ+1e-7))error('unreachable furniture slot '+slot.id);
+  }
 }
