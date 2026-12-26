@@ -4,6 +4,8 @@ The user asked for a less chessboard-like city and proof that angled intersectio
 
 ## Review and comparison
 
+**Startup hotfix:** the original release omitted the public HTTP allowlist entry for the new transitive `/shared/junctions.js` ES module. The [crossing preferences patch](CROSSING_PREFERENCES.md#browser-startup-regression) adds it and checks the full client import graph. This fixes the reported HTML-only, no-connection startup; the world generator itself passed the worker tests.
+
 `npm start` uses the full 1,000-resident, 550-vehicle, 500-home, 100-shop preset with both **Irregular street layout** and **Curved-road district** on. In G, **Fit map**, **Angled junction**, **Dead end**, and **Curved street** focus the relevant geometry. The two generator checkboxes can be independently changed and applied on reset; different seeds produce different layouts. Smaller maps with fewer than four grid nodes along an axis retain the small test grid.
 
 - Previous curved city: `npm start -- --irregular-roads=0`

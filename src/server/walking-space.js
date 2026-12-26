@@ -1,8 +1,9 @@
-import {polygon,expanded} from '../shared/planar.js';
+import {polygon,expanded,overlap} from '../shared/planar.js';
 // Static outdoor geometry, compiled from the same shapes as the street view.
 // Buckets only select candidates; exact shapes determine surface/clearance.
 import {inRect,WALK_RADIUS} from '../shared/mobility.js';
 import {hitsRect} from '../shared/world.js';
+import {roadCornerChamfers} from '../shared/junctions.js';
 import {LAMP_BASE_RADIUS} from '../shared/streets.js';
 
 export const SURFACE=Object.freeze({grass:0,road:1,parking:2,paving:3,crosswalk:4,floor:5});
@@ -53,13 +54,21 @@ export class WalkingSpace{
     // have explicit doorway transitions. Inside uses the compiled clear aisles.
     const solids=[...g.buildings.map(b=>({...b.bounds,id:b.id})),...g.lamps.map(l=>({...aabb(l.x,l.z,LAMP_BASE_RADIUS),id:l.id}))];
     this.surfaces=new Buckets(b,surfaces);this.solids=new Buckets(b,solids);
+    this.roadCorners=new Buckets(b,roadCornerChamfers(g));
     this.crossings=new Buckets(b,g.crossings.map((r,i)=>({i,...expanded(r,WALK_RADIUS+.02)})));
   }
   surface(x,z){
     let s=SURFACE.grass;
     const candidates=this.surfaces.at(x,z);
     if(candidates)for(const r of candidates)if(r.surface>s&&contains(r,x,z))s=r.surface;
+    // The visible diagonal road wedge supersedes the old corner paving,
+    // but never a marked crossing or building floor.
+    if(s===SURFACE.paving&&this.roadCornerHit(x,z,x,z))return SURFACE.road;
     return s;
+  }
+  roadCornerHit(x,z,nx,nz){return this.roadCorners.any(x,z,nx,nz,0,r=>hitsRect(x,z,nx,nz,r,0));}
+  roadCornerOverlap(shape){
+    return this.roadCorners.any(shape.minX,shape.minZ,shape.maxX,shape.maxZ,0,r=>overlap(shape,r,0,true));
   }
   clear(x,z,nx,nz){
     return !this.solids.any(x,z,nx,nz,WALK_RADIUS,r=>hitsRect(x,z,nx,nz,r,WALK_RADIUS));

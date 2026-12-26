@@ -31,7 +31,7 @@ export class PedestrianRecovery {
   cancelDecision(id){this.scheduler.cancel(id);}
   clear(id){this.cancelDecision(id);this.states.delete(id);}
   // Only called when a normal route is replaced or actually arrives.
-  routeChanged(i){const s=this.states.get(this.k.id[i]);if(s)this.k.free?.advanced.finish(i,s,'cancelled');this.clear(this.k.id[i]);}
+  routeChanged(i){this.k.free?.endCrossingWait(this.k.id[i]);const s=this.states.get(this.k.id[i]);if(s)this.k.free?.advanced.finish(i,s,'cancelled');this.clear(this.k.id[i]);}
   state(i,p,d){
     const k=this.k,id=k.id[i];
     let s=this.states.get(id);
@@ -212,7 +212,7 @@ export class PedestrianRecovery {
     const k=this.k,p=this.policy,id=k.id[i];let s=this.states.get(id);const free=k.free?.outdoor(i)&&!s?.retreat;
     // Crossing arbitration is unchanged; the caller uses legacy movement.
     if(s){
-      if(s.waypoint!==waypoint){s.waypoint=waypoint;s.best=distance;s.lastProgress=k.tick;s.goodSince=0;if(k.free&&!(free&&s.freePlan?.kind==='yield')){k.free.advanced.finish(i,s,'cancelled');s.freeTarget=null;}}
+      if(s.waypoint!==waypoint){s.waypoint=waypoint;s.best=distance;s.lastProgress=k.tick;s.goodSince=0;if(k.free&&!(free&&s.freePlan?.kind==='yield')){k.free.advanced.finish(i,s,'cancelled');s.freeTarget=null;s.freeReason=null;}}
       if(distance<s.best-p.progressDistance){s.best=distance;s.lastProgress=k.tick;}
       if(!s.retreat){
         const forward=distance+s.tail[k.walkCursor[i]];
@@ -253,13 +253,19 @@ export class PedestrianRecovery {
       }
       return false;
     }
-    if(k.tryMove(i,angle,length)){
+    if(free&&s)s.freeReason=null;
+    if(k.tryMove(i,angle,length,!!free)){
+      if(free)k.free.endCrossingWait(id,true);
       if(s)this.cancelDecision(id);
       if(s&&!s.retreat&&s.goodSince&&k.tick-s.goodSince>=this.ticks(p.clearAfter))this.clear(id);
       return true;
     }
     if(!free&&k.traffic?.walkDenied(i)){if(s)this.cancelDecision(id);return false;}
+    if(free&&k.free.waitAtCrossing(i,angle,length)){
+      if(s)s.mode='crossing-wait';this.cancelDecision(id);return false;
+    }
     s??=this.state(i,waypoint,distance);
+    if(free)s.lastDirectVeto=k.free.veto(i);
     if(k.tick>=s.nextDecision&&this.scheduler.ready(id)){
       const stale=(k.tick-(s.retreat?s.lastProgress:s.lastForward))/k.config.hz;
       const timing=k.timing,t=timing?.mark(),moved=this.decide(i,s,angle,distance,length,stale);

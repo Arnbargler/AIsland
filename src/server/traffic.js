@@ -1,6 +1,6 @@
 import {motionPose} from '../shared/road-path.js';
 import {rotate} from '../shared/planar.js';
-import {VEHICLE_PROFILES,WALK_RADIUS,vehicleBody,inRect,walkSegment} from '../shared/mobility.js';
+import {VEHICLE_PROFILES,WALK_RADIUS,vehicleBody,inRect} from '../shared/mobility.js';
 import {MAX_SNAPSHOT_VEHICLES,MAX_VEHICLES_PER_TYPE} from '../shared/protocol.js';
 import {SpatialGrid} from './grid.js';
 import {SURFACE,isRoad} from './walking-space.js';
@@ -242,7 +242,7 @@ export class Traffic {
     const k=this.k,f=k.free,l=k.street.net.links[k.walkLink[i]];
     if(!f.outdoor(i))return true; // strict compiled doorway/interior
     const id=k.id[i],admitted=this.egress.get(id);
-    if(l.kind!=='crossing'&&walkSegment(l,x,z,nx,nz)&&!admitted&&!egressVehicle)return true; // proven non-road path
+    if(f.ordinary(i,x,z,nx,nz)&&!admitted&&!egressVehicle)return true; // proven non-road path, excluding cut-out asphalt
     // A live marked-crossing grant is still an actual protected region,
     // even when approached from a different link or off the network.
     let crossed=-1,escapes=null;

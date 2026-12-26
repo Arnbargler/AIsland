@@ -112,7 +112,7 @@ export class OutdoorRecovery{
     cost[0]=0;let probes=0,best=null,score=-Infinity;
     const check=(a,b)=>{
       if(probes>=P.maxProbes)return false;
-      probes++;return f.probe(i,a.x,a.z,b.x,b.z,egressVehicle);
+      probes++;return f.probe(i,a.x,a.z,b.x,b.z,egressVehicle,!!v);
     };
     for(let iter=0;iter<n;iter++){
       let a=-1;for(let j=0;j<n;j++)if(!visited[j]&&Number.isFinite(cost[j])&&(a<0||cost[j]<cost[a]))a=j;
@@ -176,13 +176,17 @@ export class OutdoorRecovery{
     mem.lastSide=side;mem.sides[side].attempts++;
     // A linked list keeps the existing temporary detour ownership and
     // read-only N inspector. Actual steps re-test all hard constraints.
-    let target=null;for(let j=path.length-1;j>=0;j--)target={...path[j],...(target?{next:target}:{})};
+    let target=null;for(let j=path.length-1;j>=0;j--){
+      const from=j?path[j-1]:{x:k.x[i],z:k.z[i]};
+      target=this.f.approvedLeg(i,from.x,from.z,path[j],target);
+    }
     s.freePlan={kind,egressVehicle,side,obstacle:record.last.obstacle,started:k.tick,forward:s.bestForward,reach};
-    s.freeTarget=target;s.headingUntil=s.holdUntil=0;s.mode=kind==='yield'?'vehicle-yield':'expanded-detour';
+    s.freeReason=this.f.decisionReason(i,s,kind==='yield');s.freeTarget=target;s.headingUntil=s.holdUntil=0;s.mode=kind==='yield'?'vehicle-yield':'expanded-detour';
     const dx=first.x-k.x[i],dz=first.z-k.z[i];
     if(!k.tryMove(i,Math.atan2(dz,dx),Math.min(k.speed[i]*this.f.factor(i)/k.config.hz,Math.hypot(dx,dz)))){
-      this.finish(i,s,'blocked');s.freeTarget=null;return false;
+      this.finish(i,s,'blocked');s.freeTarget=null;s.freeReason=null;return false;
     }
+    this.f.endCrossingWait(id);
     this.counters[kind==='yield'?'yieldPlans':kind==='shape'?'shapedPlans':'widePlans']++;
     this.f.counters.detours++;
     this.f.last.set(id,{tick:k.tick,reason:kind==='yield'?'Step aside for obstructed vehicle':'Expanded physical detour',target,surface:candidate.surface});

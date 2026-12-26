@@ -24,6 +24,8 @@ HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --count=10000 --shops=50 --
 
 ## Stage 2: crossing and traffic awareness
 
+**Later refinement:** [Crossing preferences and browser startup regression](CROSSING_PREFERENCES.md) supersedes the original unmarked entry policy below for marked crossings. The renderer and perception now share the precise asphalt cut, normal traffic waits precede improvisation, and physical refuge is distinguished from voluntary departures. See that document for new thresholds, B/N fields and regressions.
+
 Marked crossings remain normal graph targets and retain existing two-way commitment/arbitration. Check physical swept overlap with the marked reservation region regardless of the pedestrian's graph anchor. A vehicle's live crossing lock bars ordinary new entry into that physical region (not the entire intersection). The [expanded obstacle recovery](OUTDOOR_OBSTACLE_RECOVERY.md) update adds one narrowly scoped cooperative egress exception for the actual road walker trapping a stopped committed vehicle; it keeps that grant held and checks other locking vehicles' remaining sweeps. Read-only scored candidate probes never request a crossing. An actual physically feasible step may request one, after checking other people.
 
 When blocked, Sims can consider asphalt outside the markings, walk beside a queue or around a stationary car. A moving car's current body and forward projected stopping corridor constrain entry, with 0.35 s look-ahead margin plus braking distance and footprint clearance. Once already in a risk region, a walker can escape rather than be held by that predictive test; real swept-body checks and crossing commitments still apply. Rule-breaking does not disable physical safety. The same code applies to buses.
@@ -38,7 +40,7 @@ Seeded resident traits (including for anonymous test walkers) determine the foll
 
 | Preference | Initial policy |
 | --- | --- |
-| Patience, anxiety, rebelliousness | Before new unmarked-road entry: max(0, 1.5 + 5 × patience + 5 × anxiety − 6 × rebelliousness) seconds of blocked/meaningful no-progress time. Once on a road, do not prevent escape by this preference. |
+| Patience, anxiety, rebelliousness | Before new unmarked-road entry: max(0, 1.5 + 5 × patience + 5 × anxiety − 6 × rebelliousness) seconds of blocked/meaningful no-progress time. See the later crossing preference refinement: once on **unmarked road**, do not prevent escape by this preference; marked-to-unmarked has its own preference except genuine refuge. |
 | Road preference cost | 1.25 + 0.9 × anxiety + 0.6 × (1 − rebelliousness) + 0.25 × patience |
 | Grass preference cost | 1.25 + 0.2 × patience (physical speed is independently 80%) |
 | Assertiveness | Candidate reach 1.8–2.8 m |

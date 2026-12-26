@@ -4,6 +4,8 @@ const $=id=>document.getElementById(id);
 const label=r=>activityText(r.activity,r.phase);
 const name=r=>r?.firstName?r.firstName+' '+r.lastName:'Sim #'+r?.id;
 const point=p=>p?Math.round(p.x*10)/10+', '+Math.round(p.z*10)/10:'—';
+const crossingWait=w=>w?(w.result??(w.expired?'Reconsidering':'Waiting'))+' · '+w.reason+' · '+w.seconds.toFixed(1)+' / '+w.limit.toFixed(1)+' s · '+w.anchor:'—';
+const roadEntry=e=>e?e.reason.replaceAll('-',' ')+' · from '+e.from+(e.blocker?' · '+e.blocker:'')+' · tick '+e.tick+' · '+point(e.position):'—';
 export function createResidentInspector({send,revision,focus,changed,closeOther,metadata,follow=()=>{},followId=()=>0,selectedChanged=()=>{}}){
   const panel=$('residentPanel'),button=$('residentButton');
   let enabled=false,selected=0,serial=0,pending=null,lastSent=-Infinity,lastRosterSent=-Infinity,last=null,offset=0;
@@ -53,6 +55,12 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
       ...(r.freeWalking?[['Walking surface',r.freeWalking.surface],['Surface speed',Math.round(r.freeWalking.speedFactor*100)+'%'],
         ['Outside preferred strip',r.freeWalking.offCorridor?'Yes':'No'],['Route anchor',r.freeWalking.anchor],
         ['Unmarked-road patience',r.freeWalking.preferences.roadWaitSeconds.toFixed(1)+' s'],['Road cost',r.freeWalking.preferences.roadCost.toFixed(2)],
+        ['Marked crossing wait preference',r.freeWalking.preferences.crossingWaitSeconds?.toFixed(1)+' s'],
+        ['Marked departure patience',r.freeWalking.preferences.markedExitSeconds?.toFixed(1)+' s'],
+        ['Extra unmarked cost at crossing',r.freeWalking.preferences.markedRoadExtra?.toFixed(2)],
+        ['Current crossing wait',crossingWait(r.freeWalking.crossingWait)],
+        ['Last crossing wait',crossingWait(r.freeWalking.lastCrossingWait)],
+        ['Last unmarked entry',roadEntry(r.freeWalking.lastUnmarkedEntry)],
         ['Grass cost',r.freeWalking.preferences.grassCost.toFixed(2)],['Ordinary search reach',r.freeWalking.preferences.reach.toFixed(2)+' m'],['Detour target (m)',point(r.freeWalking.detourTarget)],
         ...(r.freeWalking.expanded?[
           ['Last expanded search reach',r.freeWalking.expanded.last?r.freeWalking.expanded.last.reach+' m':'Not yet used'],

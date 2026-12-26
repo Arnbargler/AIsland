@@ -1,7 +1,7 @@
 // Editor-facing junction geometry. All coordinates here are local to the
 // junction, but use world-oriented headings. No rendering or tick-time work.
 import {arm,junctionReach} from './road-path.js';
-import {polygon,vertices,expanded,oriented,rect} from './planar.js';
+import {polygon,vertices,expanded,oriented,rect,rotate} from './planar.js';
 const EPS=1e-7;
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
 const normal=u=>({x:-u.z,z:u.x});
@@ -78,4 +78,22 @@ export function junctionGeometry(n,P){
 }
 export function translated(r,n){
   const p=vertices(r).map(q=>plus(q,n));return polygon(p);
+}
+
+// Shared planar road-facing chamfers for legacy junctions. The relief
+// builder adds heights; outdoor perception uses the exact same cut.
+export const ROAD_CORNER_CHAMFER=2;
+export function roadCornerChamfers(c){
+  const B=c.profile.lane+c.profile.apron,available=c.profile.lane+c.profile.curb+c.profile.verge+c.profile.walk-B;
+  const leg=Math.min(ROAD_CORNER_CHAMFER,available-.4),out=[];
+  if(leg<=0)return out;
+  for(const j of c.vehicle.junctions)for(const sx of [-1,1])for(const sz of [-1,1]){
+    const xArm=sx>0?0:2,zArm=sz>0?1:3;
+    if(j.generic||!(j.mask&(1<<xArm))||!(j.mask&(1<<zArm)))continue;
+    const du=j.angle?rotate({x:sx,z:0},j.angle):{x:sx,z:0},dv=j.angle?rotate({x:0,z:sz},j.angle):{x:0,z:sz};
+    const origin={x:j.x+(du.x+dv.x)*B,z:j.z+(du.z+dv.z)*B},at=(u,v)=>({x:origin.x+du.x*u+dv.x*v,z:origin.z+du.z*u+dv.z*v});
+    out.push({id:j.id+':road-corner:'+sx+':'+sz,origin,sx,sz,du,dv,leg,available,...polygon([at(0,0),at(leg,0),at(0,leg)]),
+      region:polygon([at(0,0),at(available,0),at(available,available),at(0,available)]).points});
+  }
+  return out;
 }

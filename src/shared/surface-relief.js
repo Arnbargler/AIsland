@@ -1,11 +1,11 @@
-import {vertices,rotate} from './planar.js';
+import {vertices} from './planar.js';
+import {roadCornerChamfers} from './junctions.js';
+export {ROAD_CORNER_CHAMFER} from './junctions.js';
 // Derived, at-grade presentation geometry. X/Z navigation stays on the
 // existing flat street compiler; no height data is sent in snapshots.
 // The same planar pieces drive the surface mesh and the client height query.
 export const SURFACE_HEIGHT=Object.freeze({road:0,loweredCurb:.025,sidewalk:.15,parking:.15,grass:.20,floor:.25});
 export const FLOOR_THICKNESS=.018;
-// Road-facing diagonal, independent of the larger grass-side walking pocket.
-export const ROAD_CORNER_CHAMFER=2;
 export const BUILDING_BASE_Y=SURFACE_HEIGHT.floor-FLOOR_THICKNESS;
 const H=SURFACE_HEIGHT,CELL=32,EPS=1e-8;
 const point=(x,z)=>({x,z});
@@ -156,13 +156,9 @@ export function compileSurfaceRelief(c,bounds){
       mouth(r.id+':high',point(x,r.maxZ),point(0,1),wx,'sidewalk-concrete');
     }
   }
-  // At a real two-arm corner, cut off the road-facing concrete triangle.
-  // This is *visual* asphalt only; neither the outer grass chamfer nor the
-  // crossing/vehicle/pedestrian graph is changed. The new diagonal curb
-  // is parallel to the original grass-side chamfer.
-  const chamfers=[],B=c.profile.lane+c.profile.apron;
-  const available=c.profile.lane+c.profile.curb+c.profile.verge+c.profile.walk-B;
-  const leg=Math.min(ROAD_CORNER_CHAMFER,available-.4);
+  // Paint and lower the same planar asphalt wedge used by walking-space.
+  // Route guides and vehicle turn envelopes are unchanged.
+  const chamfers=[];
   function collect(region,clip=null){
     const result=[],r=boundsOf(region);
     visit(r,tile=>{for(const p of tile.patches){
@@ -172,14 +168,7 @@ export function compileSurfaceRelief(c,bounds){
     }});
     return result;
   }
-  if(leg>0)for(const j of c.vehicle.junctions)for(const sx of [-1,1])for(const sz of [-1,1]){
-    const xArm=sx>0?0:2,zArm=sz>0?1:3;
-    if(j.generic||!(j.mask&(1<<xArm))||!(j.mask&(1<<zArm)))continue;
-    const du=j.angle?rotate(point(sx,0),j.angle):point(sx,0),dv=j.angle?rotate(point(0,sz),j.angle):point(0,sz);
-    const origin=point(j.x+(du.x+dv.x)*B,j.z+(du.z+dv.z)*B),at=(u,v)=>point(origin.x+du.x*u+dv.x*v,origin.z+du.z*u+dv.z*v);
-    const ccw=p=>area(p)<0?p.reverse():p;
-    const region=ccw([at(0,0),at(available,0),at(available,available),at(0,available)]);
-    const cut=ccw([at(0,0),at(leg,0),at(0,leg)]);
+  for(const {id,origin,sx,sz,du,dv,leg,available,region,points:cut} of roadCornerChamfers(c)){
     insert(poly('asphalt',cut,flat(H.road)));
     // A diagonal lowered curb and ramp follow the cut. Cap the previous
     // ramp surface with a continuous piecewise-planar profile, never raise
@@ -206,7 +195,7 @@ export function compileSurfaceRelief(c,bounds){
     // with its exact lowered height, not a second raised obstacle.
     for(const p of collect(region,q=>clipBy(clipBy(q,fromEdge),a=>c.profile.curb-fromEdge(a))))
       if(p.material!=='curb-concrete')insert(poly('curb-concrete',p.points,p.plane,p.walkOffset));
-    chamfers.push({id:j.id+':road-corner:'+sx+':'+sz,origin,sx,sz,leg,points:cut});
+    chamfers.push({id,origin,sx,sz,leg,points:cut});
   }
   const occupied=new Set(c.buildings.map(b=>b.lot));
   // Approach runs from the outer sidewalk edge to the real door plane.
