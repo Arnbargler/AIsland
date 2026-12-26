@@ -32,7 +32,7 @@ Enable **Free outdoor walking (experimental)** in G and reset (or add `--free-wa
 
 For the first residential recipes, add `--homes=12` (or Test homes in G). Brick bungalow and Cape Cod cottage alternate, each with a flexible compatible lot, one driveway, two bedrooms and shared reusable furnishings. Home design / Home close-up / Home interior inspect either prototype. See [Phase 3D homes](docs/PHASE3_HOMES.md).
 
-The two home designs now use [hybrid home visual detail](docs/HOME_VISUAL_DETAIL.md): photographic brick, clapboard, shingles, normal-map relief, projecting trim, gutters and optional local daytime shadows in G. The grocery remains the old-style visual baseline. Use Home close-up and Shop close-up to compare; floor plans and navigation are unchanged.
+The two home designs now use [hybrid home visual detail](docs/HOME_VISUAL_DETAIL.md): photographic brick, clapboard, shingles, normal-map relief, projecting trim, gutters and optional local daytime shadows in G. The grocery remains the old-style visual baseline. Use Home close-up and Shop close-up to compare; floor plans and navigation are unchanged. [Home finish palettes](docs/HOME_FINISHES.md) add seeded white/cream/green paint, oak/walnut stain and limestone trim with editor-compatible per-window overrides, no extra triangles.
 
 All shop and home windows now use transparent glazing and matching unit-level curtain fabrics. Left-click glass to open/close curtains; Sims can also operate physically reachable panes. B reports curtain state and changes. See [Windows and curtains](docs/WINDOWS_AND_CURTAINS.md).
 

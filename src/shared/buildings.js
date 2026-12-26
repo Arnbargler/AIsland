@@ -2,6 +2,7 @@ import {BUNGALOW_RECIPE,COTTAGE_RECIPE,HOME_RECIPES,HOME_FIT,MAX_TEST_HOMES,hous
 export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
 import {compileWindows} from './windows.js';
+import {compileHomeFinishes} from './home-finishes.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the at-grade doorway plane.
 const fail=m=>{throw Error('Invalid building: '+m);};
@@ -94,7 +95,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
   if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_HOMES)fail('placement count');
   const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,shops=0;
   for(const p of placements){
-    if(!p||(Object.keys(p).length!==(Object.hasOwn(p,'furniture')?4:3)||!['id','lot','recipe'].every(k=>Object.hasOwn(p,k)))||typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||
+    if(!p||(Object.keys(p).some(k=>!['id','lot','recipe','furniture','appearance'].includes(k))||!['id','lot','recipe'].every(k=>Object.hasOwn(p,k)))||typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||
        !Object.hasOwn(BUILDING_CATALOG,p.recipe)||!byLot.has(p.lot)||used.has(p.lot))fail('placement/lot/recipe '+p?.id);
     ids.add(p.id);used.add(p.lot);
     const lot=byLot.get(p.lot),recipe=BUILDING_CATALOG[p.recipe];
@@ -113,6 +114,10 @@ export function compileBuildings(placements,lots,ids,seed=42){
     }
     if(!fits(b.bounds,lot.footprint))fail('shell outside lot footprint '+p.id);
     b.windows=compileWindows(b,recipe.depth,seed);
+    if(b.kind==='home'){
+      const finishes=compileHomeFinishes(b,seed,Object.hasOwn(p,'appearance')?p.appearance:{});
+      b.appearance=finishes.appearance;b.windows=finishes.windows;
+    }else if(Object.hasOwn(p,'appearance'))fail('appearance currently supported for homes only');
     b.walls=[];
     for(const part of recipe.parts){
       if(!fits(worldRect(b,part),lot.footprint))fail('part outside lot '+part.id);

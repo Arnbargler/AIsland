@@ -1,6 +1,6 @@
 # Original modular asset pipeline
 
-**Home visual update:** [Hybrid home visual detail](HOME_VISUAL_DETAIL.md) records the approved level 3/4 photographic texture/normal atlas and render-only modular trim, gutter, roof and optional bounded shadow implementation for the two existing home designs. Grocery and furniture art are unchanged for comparison.
+**Home visual update:** [Hybrid home visual detail](HOME_VISUAL_DETAIL.md) records the approved level 3/4 photographic texture/normal atlas and render-only modular trim, gutter, roof and optional bounded shadow implementation for the two existing home designs. Grocery and furniture art are unchanged for comparison. [Home material and finish system](HOME_FINISHES.md) separates geometry, surface tile and tint; palette and per-window overrides compile from the canonical home placement, then static vertex colours preserve regional surface batches.
 
 The current glazing/curtain implementation is documented in [Windows and curtains](WINDOWS_AND_CURTAINS.md); it supersedes any earlier opaque test-pane rendering.
 

@@ -6,6 +6,7 @@ import {generateWorld,compileWorld} from '../src/shared/world.js';
 import {DEFAULT_CONFIG,Kernel} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {homeAppearance,HOME_TEXTURE_IDS,isHomeMaterial} from '../src/client/home-appearance.js';
+import {HOME_FINISHES,HOME_PALETTES,compileHomeFinishes} from '../src/shared/home-finishes.js';
 import {buildHomeTextures} from '../tools/home-textures.js';
 import {decodeGeneratedPng,assertSamePixels} from './helpers/generated-png.js';
 import {createService} from '../src/server/index.js';
@@ -14,7 +15,7 @@ const config={...DEFAULT_CONFIG,layout:'streets',shops:2,homes:4,count:10,cars:0
 test('original home colour and normal texture atlases regenerate consistently with identical tile layout',()=>{
   const t=buildHomeTextures();assert.deepEqual(t.atlas.regions,t.normalAtlas.regions);
   assert.deepEqual(t.manifest.materials.map(m=>m.id),HOME_TEXTURE_IDS);
-  assert.equal(t.atlas.image.width,576);assert.equal(t.normalAtlas.image.height,576);
+  assert.equal(t.atlas.image.width,864);assert.equal(t.normalAtlas.image.height,576);
   for(const [name,bytes] of t.files){
     const actual=readFileSync(new URL('../assets/textures/homes/'+name,import.meta.url));
     if(name.endsWith('.png'))assertSamePixels(decodeGeneratedPng(actual),name==='home-normal.png'?t.normalAtlas.image:t.atlas.image,name);
@@ -55,7 +56,7 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
     await new Promise(r=>setImmediate(r));assert.equal(status,'loaded');
     const meshes=view.group.children,home=meshes.filter(m=>m.userData.homeExterior),others=meshes.filter(m=>!m.userData.homeExterior);
     const materials=[...new Set(home.map(m=>m.material))];assert.ok(home.length>0);
-    assert.equal(materials.filter(m=>m.map===color).length,4);
+    assert.equal(materials.filter(m=>m.map===color).length,6);
     for(const m of materials.filter(m=>m.map===color)){
       assert.ok(m.isMeshStandardMaterial);assert.equal(m.normalMap,normal);
       const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};
@@ -80,9 +81,78 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
 test('home art modules and both atlases are served by existing LAN service',async()=>{
   const s=await createService({config,port:0,log:()=>{}});
   try{
-    for(const [path,type] of [['/home-appearance.js','text/javascript'],['/home-material.js','text/javascript'],['/homes/manifest.json','application/json'],['/homes/home-atlas.png','image/png'],['/homes/home-normal.png','image/png']]){
+    for(const [path,type] of [['/shared/home-finishes.js','text/javascript'],['/home-appearance.js','text/javascript'],['/home-material.js','text/javascript'],['/homes/manifest.json','application/json'],['/homes/home-atlas.png','image/png'],['/homes/home-normal.png','image/png']]){
       const r=await fetch('http://127.0.0.1:'+s.address.port+path);assert.ok(r.ok,path);assert.ok(r.headers.get('content-type').startsWith(type));assert.ok((await r.arrayBuffer()).byteLength>0);
     }
     assert.ok((await s.command('verify')).ok);
   }finally{await s.close();}
+});
+
+test('seeded home palettes have stable coordinated finishes and do not alter shops, curtains or RNG',()=>{
+  const w=generateWorld({...config,homes:16}),buildings=compileWorld(w).streetGeometry.buildings;
+  const round=compileWorld(JSON.parse(JSON.stringify(w))).streetGeometry.buildings;
+  assert.deepEqual(round,buildings);
+  for(const b of buildings){
+    if(b.kind==='shop'){assert.equal(b.appearance,undefined);assert.ok(b.windows.every(w=>w.finish===undefined));continue;}
+    const roles=HOME_PALETTES[b.appearance.palette];
+    assert.deepEqual(b.appearance.roles,roles);
+    for(const w of b.windows)assert.deepEqual(w.finish,{frame:roles.windowFrame,sill:roles.windowSill,shutter:roles.shutter});
+    const parts=homeAppearance(b);
+    for(const p of parts.filter(p=>p.finishRole)){
+      const expected=p.windowPart?b.windows.find(w=>w.part===p.windowPart).finish[p.finishRole]:roles[p.finishRole];
+      assert.equal(p.finish,expected);assert.equal(p.material,HOME_FINISHES[expected].surface);
+    }
+  }
+  const b=buildings.find(b=>b.kind==='home');
+  const bySeed=new Set(Array.from({length:40},(_,seed)=>compileHomeFinishes(b,seed).appearance.palette));
+  assert.equal(bySeed.size,Object.keys(HOME_PALETTES).length);
+});
+
+test('authored palette and per-component/per-window overrides round trip; invalid edits reject; geometry stays identical',()=>{
+  const w=generateWorld(config),original=compileWorld(w).streetGeometry;
+  const originalHome=original.buildings.find(b=>b.kind==='home'),part=originalHome.windows[0].part;
+  const edited=structuredClone(w),placement=edited.streets.buildings.find(p=>p.id===originalHome.id);
+  placement.appearance={palette:'natural',roles:{door:'paint-green',fascia:'paint-white'},windows:{[part]:{frame:'stain-walnut',sill:'limestone'}}};
+  const compiled=compileWorld(edited).streetGeometry,b=compiled.buildings.find(b=>b.id===originalHome.id);
+  assert.deepEqual(compileWorld(JSON.parse(JSON.stringify(edited))).streetGeometry,compiled);
+  assert.equal(b.appearance.palette,'natural');assert.equal(b.appearance.roles.door,'paint-green');
+  assert.deepEqual(b.windows[0].finish,{frame:'stain-walnut',sill:'limestone',shutter:'stain-oak'});
+  assert.ok(b.windows.slice(1).every(w=>w.finish.frame==='stain-oak'&&w.finish.sill==='stain-oak'));
+  assert.deepEqual(b.windows.map(({finish,...w})=>w),originalHome.windows.map(({finish,...w})=>w));
+  for(const key of ['walls','navigation','bounds','parking','furniture','slots','parts'])assert.deepEqual(b[key],originalHome[key],key);
+  const render=homeAppearance(b),unpaint=parts=>parts.map(({material,finish,tint,...geometry})=>geometry);
+  assert.deepEqual(unpaint(render),unpaint(homeAppearance(originalHome)));
+  assert.equal(render.find(p=>p.id==='decor-window-0-sill').finish,'limestone');
+  assert.equal(render.find(p=>p.id==='decor-window-0-jamb-left').finish,'stain-walnut');
+  assert.equal(render.find(p=>p.id==='decor-door-left').finish,'paint-green');
+  assert.ok(render.filter(p=>p.id.startsWith('decor-fascia-')||p.id.startsWith('decor-rake-')).every(p=>p.finish==='paint-white'));
+  for(const appearance of [null,{palette:'unknown'},{roles:{door:'missing'}},{roles:{random:'paint-white'}},{windows:{missing:{frame:'paint-white'}}},{windows:{[part]:{glass:'paint-white'}}},{windows:{[part]:{sill:null}}}]){
+    placement.appearance=appearance;assert.throws(()=>compileWorld(edited),/Invalid building appearance/);
+  }
+  delete placement.appearance;
+  edited.streets.buildings.find(p=>p.id.startsWith('shop-')).appearance={palette:'natural'};
+  assert.throws(()=>compileWorld(edited),/appearance currently supported for homes only/);
+});
+
+test('all five palettes share wood/stone regional batches without adding triangles in mixed city',()=>{
+  const buildings=compileWorld(generateWorld({...config,seed:42,shops:50,homes:64})).streetGeometry.buildings;
+  const never=()=>new Promise(()=>{}),view=makeBuildingView(buildings,()=>{},never,{homeAtlasLoader:never,curtainLoader:never});
+  try{
+    const counts=new Set(buildings.filter(b=>b.kind==='home').map(b=>b.appearance.palette));
+    assert.equal(counts.size,5);
+    const meshes=view.group.children,wood=meshes.filter(m=>m.material.name==='home-wood');
+    const stone=meshes.filter(m=>m.material.name==='home-stone');
+    assert.equal(new Set(wood.map(m=>m.material)).size,1);
+    assert.equal(new Set(stone.map(m=>m.material)).size,1);
+    const colours=new Set();
+    for(const m of wood){
+      const c=m.geometry.attributes.color;
+      for(let i=0;i<c.count;i++){const rgb=[c.getX(i),c.getY(i),c.getZ(i)],sum=rgb.reduce((a,b)=>a+b,0);colours.add(rgb.map(v=>Math.round(1000*v/sum)).join(','));}
+    }
+    // Chromaticity survives vertex contact shade. Different paint/stain
+    // colours must be present in the same physical wood material's buffers.
+    assert.ok(colours.size>=5);
+    const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
+    assert.equal(triangles,206060);assert.equal(meshes.length,196);
+  }finally{view.dispose();}
 });

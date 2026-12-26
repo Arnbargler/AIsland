@@ -24,7 +24,7 @@ function quad(batch,b,points,normal,uv){
       // Cheap authored contact/underside shading, stored in static vertex
       // colours, not a light per module. Mild gradient near the foundation.
       const shade=normal[1]<-.3?.76:Math.abs(normal[1])<.3?.86+.14*Math.min(1,y/.34):1;
-      batch.colors.push(shade,shade,shade);
+      const tint=batch.tint;batch.colors.push(shade*(tint?.r??1),shade*(tint?.g??1),shade*(tint?.b??1));
     }
   }
   batch.indices.push(base,base+1,base+2,base,base+2,base+3);
@@ -52,7 +52,16 @@ function addBeam(batch,b,p){
   const center=a.clone().add(c).multiplyScalar(.5);
   for(const face of [[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]){
     const points=face.map(i=>pts[i]),out=points.reduce((v,q)=>v.add(new THREE.Vector3(...q)),new THREE.Vector3()).multiplyScalar(.25).sub(center).toArray();
-    polygon(batch,b,points,out,([x,y,z])=>[x+z,y]);
+    // Timber grain follows the length of the beam, including diagonal rake
+    // boards. End caps use a non-degenerate cross-section projection.
+    let uv=([x,y,z])=>[x+z,y];
+    if(p.material==='home-wood'){
+      const endCap=face.every(i=>i<4)||face.every(i=>i>=4);
+      const u=endCap?side.clone().normalize():axis;
+      const v=new THREE.Vector3(...out).normalize().cross(u).normalize();
+      uv=point=>[point[0]*u.x+point[1]*u.y+point[2]*u.z,point[0]*v.x+point[1]*v.y+point[2]*v.z];
+    }
+    polygon(batch,b,points,out,uv);
   }
 }
 function addPart(batch,b,p){
@@ -75,7 +84,10 @@ function addPart(batch,b,p){
   const front=[[a,c,g],[d,c,g],[d,f,g],[a,f,g]];
   if(p.kind==='sign'){quad(batch,b,front,[0,0,1],([x,y])=>[x-a,y-c]);return;}
   if(p.kind==='top'){quad(batch,b,[[a,f,g],[d,f,g],[d,f,e],[a,f,e]],[0,1,0],([x,,z])=>[x,z]);return;}
-  const xy=([x,y])=>[x,y],zy=([,y,z])=>[z,y],xz=([x,,z])=>[x,z];
+  // The neutral wood texture runs along U. On each flat face orient its
+  // grain along the longer dimension: vertical jambs/mullions, horizontal
+  // header/sill boards. All other surfaces retain their previous metre UV.
+  const wood=p.material==='home-wood',xy=([x,y])=>wood&&f-c>d-a?[y,x]:[x,y],zy=([,y,z])=>wood&&f-c>g-e?[y,z]:[z,y],xz=([x,,z])=>wood&&g-e>d-a?[z,x]:[x,z];
   quad(batch,b,front,[0,0,1],xy);
   quad(batch,b,[[d,c,e],[a,c,e],[a,f,e],[d,f,e]],[0,0,-1],xy);
   quad(batch,b,[[d,c,g],[d,c,e],[d,f,e],[d,f,g]],[1,0,0],zy);
@@ -114,7 +126,11 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
       if(p.material==='glass')continue;
       const key=region+':'+p.material+':'+Number(p.roof);
       if(!batches.has(key))batches.set(key,{id:p.material,roof:p.roof,positions:[],normals:[],uv:[],indices:[],...(isHomeMaterial(p.material)?{colors:[]}:{})});
-      addPart(batches.get(key),b,p);
+      const batch=batches.get(key);
+      // Linear-light tint, on the already allocated colour attribute, so
+      // all finishes using the same surface/region share a mesh.
+      batch.tint=p.tint===undefined?null:new THREE.Color(p.tint);
+      addPart(batch,b,p);
     }
     for(const f of b.furniture??[]){
       const perMaterial=new Map();

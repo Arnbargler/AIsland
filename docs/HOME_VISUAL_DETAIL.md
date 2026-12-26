@@ -1,6 +1,6 @@
 # Home visual detail — hybrid levels 3/4 (2026-12-26)
 
-User selected the hybrid level 3/4 visual direction for **homes only**. Keep the grocery at the old style until the user views the comparison and decides to expand. The two existing recipes, brick bungalow and Cape Cod cottage, keep exactly the same authoritative layouts, lot footprint/setback, parking, door apertures, windows/curtain IDs, beds, furniture and movement/traffic behaviour. No building, world schema, resident, traffic, or navigation change.
+User selected the hybrid level 3/4 visual direction for **homes only**. **Follow-up:** [Home finish palettes](HOME_FINISHES.md) now add neutral wood/limestone textures, seeded coordinated finishes and per-window authored overrides; this document records the original hybrid baseline. The newer atlas dimensions and geometry-batch counts are in the follow-up. Keep the grocery at the old style until the user views the comparison and decides to expand. The two existing recipes, brick bungalow and Cape Cod cottage, keep exactly the same authoritative layouts, lot footprint/setback, parking, door apertures, windows/curtain IDs, beds, furniture and movement/traffic behaviour. No building, world schema, resident, traffic, or navigation change.
 
 ![Concept comparison of four detail levels, existing bungalow](assets/home-detail-concepts.jpg)
 

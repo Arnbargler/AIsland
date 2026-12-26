@@ -54,3 +54,5 @@ The new shop recipe adds optional explicit authored `furniture` per building pla
 ### Residential compatibility (Phase 3D)
 
 The same building placement schema now supports two home recipes and their independently posed furniture. A home declares its minimum physical plot envelope, not a required named lot profile. The editor must accept fractional and larger suitable plots and validate clearance/approach/parking in the shared compiler. Procedural generation may shrink selected vacant envelopes to varied compact residential dimensions without moving street frontage midpoints. Shop and home placements share the same one-per-lot rule and collision/navigation/render pipeline. See [Phase 3D](PHASE3_HOMES.md).
+
+Optional home placement `appearance` records a stable palette ID, building-role finish overrides, and per-window overrides keyed by local pane part ID. The shared compiler validates and resolves the same choices in generator/editor/browser/server without changing physical parts, and old definitions can omit it. See [Home finish system](HOME_FINISHES.md).

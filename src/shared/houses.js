@@ -11,7 +11,7 @@ export function houseRecipe(id){
   // Shared modular wall panel with real glazed opening. Local plane is
   // rotated to each face; solid glazing retains the wall collision envelope.
   const panel=(name,side,start,end,windows,door=false)=>{
-    const put=(suffix,mat,a,y,b,Y,inner=.22,outer=0,solid=true)=>{
+    const put=(suffix,mat,a,y,b,Y,inner=.22,outer=0,solid=true,finishRole,windowPart)=>{
       // Recess opaque wall face so thin trim/shutters never fight it.
       if(mat===exterior&&outer===0)outer=.045;
       let p;
@@ -20,6 +20,7 @@ export function houseRecipe(id){
       else if(side==='left')p=[-4+outer,y,a,-4+inner,Y,b];
       else p=[4-inner,y,a,4-outer,Y,b];
       box(name+'-'+suffix,mat,...p,solid);
+      if(finishRole)Object.assign(parts.at(-1),{finishRole,...(windowPart?{windowPart}:{})});
     };
     const openings=[...windows.map(([a,b])=>({a,b,window:true})),...(door?[{a:-.85,b:.85,window:false}]:[])].sort((a,b)=>a.a-b.a);
     let cursor=start;
@@ -28,18 +29,19 @@ export function houseRecipe(id){
       if(o.window){
         put('sill-'+i,exterior,o.a,0,o.b,.85);put('header-'+i,exterior,o.a,2.05,o.b,h);
         put('glass-'+i,'glass',o.a,.85,o.b,2.05,.11,.06);
-        for(const [tag,a,b] of [['l',o.a,o.a+.075],['r',o.b-.075,o.b],['m',(o.a+o.b)/2-.025,(o.a+o.b)/2+.025]])put('frame-'+i+tag,trim,a,.85,b,2.05,.07,0);
-        put('frame-'+i+'top',trim,o.a,1.975,o.b,2.05,.07,0);
-        put('frame-'+i+'bottom',trim,o.a,.85,o.b,.925,.07,0);
+        const windowPart=name+'-glass-'+i;
+        for(const [tag,a,b] of [['l',o.a,o.a+.075],['r',o.b-.075,o.b],['m',(o.a+o.b)/2-.025,(o.a+o.b)/2+.025]])put('frame-'+i+tag,trim,a,.85,b,2.05,.07,0,true,'frame',windowPart);
+        put('frame-'+i+'top',trim,o.a,1.975,o.b,2.05,.07,0,true,'frame',windowPart);
+        put('frame-'+i+'bottom',trim,o.a,.85,o.b,.925,.07,0,true,'frame',windowPart);
         if(cottage&&side==='front'){
-          put('shutter-'+i+'l','shop-green',o.a-.24,.85,o.a,2.05,.035,0,false);
-          put('shutter-'+i+'r','shop-green',o.b,.85,o.b+.24,2.05,.035,0,false);
+          put('shutter-'+i+'l','shop-green',o.a-.24,.85,o.a,2.05,.035,0,false,'shutter',windowPart);
+          put('shutter-'+i+'r','shop-green',o.b,.85,o.b+.24,2.05,.035,0,false,'shutter',windowPart);
         }
       }else{
         put('door-header',exterior,o.a,2.36,o.b,h,.22,0,false);
-        put('door-head',trim,o.a,2.28,o.b,2.36,.08,0,false);
-        put('door-jamb-l',trim,o.a-.08,0,o.a,2.36,.08,0);
-        put('door-jamb-r',trim,o.b,0,o.b+.08,2.36,.08,0);
+        put('door-head',trim,o.a,2.28,o.b,2.36,.08,0,false,'door');
+        put('door-jamb-l',trim,o.a-.08,0,o.a,2.36,.08,0,true,'door');
+        put('door-jamb-r',trim,o.b,0,o.b+.08,2.36,.08,0,true,'door');
       }
       cursor=o.b;
     }

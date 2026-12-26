@@ -1,6 +1,6 @@
 // Original photographic home-only texture atlas and subtle derived normal atlas.
 // The source is normalized RGB8, so regeneration needs no third-party tool.
-import {packAtlas,encodePng,decodeGeneratedPng} from './textures.js';
+import {packAtlas,encodePng,decodeGeneratedPng,generateTile} from './textures.js';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -11,7 +11,9 @@ export const HOME_TEXTURES=Object.freeze([
   {id:'home-brick',tileMeters:[.72,.64],strength:1.6,invert:true},
   {id:'home-siding-photo',tileMeters:[1.3,1.08],strength:1.05},
   {id:'home-shingles',tileMeters:[1.45,.84],strength:1.25},
-  {id:'home-foundation',tileMeters:[.8,.8],strength:.48}
+  {id:'home-foundation',tileMeters:[.8,.8],strength:.48},
+  {id:'home-wood',tileMeters:[1.20,.28],strength:.55,procedural:'wood'},
+  {id:'home-stone',tileMeters:[.48,.48],strength:.42,procedural:'stone'}
 ]);
 function tile(sheet,i){
   const data=Buffer.alloc(size*size*3);
@@ -33,6 +35,33 @@ function tile(sheet,i){
   }
   return {width:size,height:size,data};
 }
+// Two neutral, original procedural trim tiles. Grain runs along U; the
+// palette tint supplies painted/stained colour. Periodic sine and wrapped
+// noise keep narrow millwork seamless without baking six colour variants.
+function trimTile(recipe){
+  const wood=recipe.procedural==='wood';
+  const image=generateTile({id:recipe.id,kind:'surface',base:wood?[243,243,243]:[237,237,237],
+    layers:wood?[{cells:5,strength:4},{cells:28,strength:2},{cells:128,strength:2}]:
+      [{cells:5,strength:6},{cells:22,strength:7},{cells:97,strength:6}]},size,42);
+  if(wood){
+    const tau=Math.PI*2;
+    // Wrapped, nonuniform fibres (rather than a repeating sine stripe).
+    const fibre=(t,n,seed)=>{
+      const q=t*n,i=Math.floor(q),f=q-i,w=f*f*(3-2*f);
+      const at=k=>{let h=Math.imul((k%n+n)%n^seed,0x9e3779b1);h=Math.imul(h^(h>>>16),0x7feb352d);return ((h^(h>>>15))>>>0)/2147483648-1;};
+      return at(i)*(1-w)+at(i+1)*w;
+    };
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const u=(x+.5)/size,v=(y+.5)/size;
+      const warp=.008*Math.sin(tau*(2*u+v))+.003*Math.sin(tau*(5*u-2*v));
+      const grain=fibre(v+warp,23,0x4312),fine=fibre(v+.6*warp,83,0x9245);
+      const detail=12*grain+5*fine-9*Math.pow(Math.max(0,-fine),3);
+      const i=(y*size+x)*3,value=Math.round(Math.max(0,Math.min(255,image.data[i]+detail)));
+      image.data[i]=image.data[i+1]=image.data[i+2]=value;
+    }
+  }
+  return image;
+}
 function normalTile(image,recipe){
   const lum=new Float64Array(size*size),height=new Float64Array(lum.length),data=Buffer.alloc(image.data.length);
   for(let i=0;i<lum.length;i++)lum[i]=(image.data[3*i]*.2126+image.data[3*i+1]*.7152+image.data[3*i+2]*.0722)/255;
@@ -51,9 +80,9 @@ function normalTile(image,recipe){
 export function buildHomeTextures(){
   const sheet=decodeGeneratedPng(readFileSync(resolve(root,'assets/textures/sources/home-material-photo-sheet.png')));
   if(sheet.width!==size*2||sheet.height!==size*2)throw Error('Invalid home material source dimensions');
-  const tiles=HOME_TEXTURES.map((r,i)=>({...r,image:tile(sheet,i)})),normals=tiles.map(t=>({...t,image:normalTile(t.image,t)}));
+  const tiles=HOME_TEXTURES.map((r,i)=>({...r,image:r.procedural?trimTile(r):tile(sheet,i)})),normals=tiles.map(t=>({...t,image:normalTile(t.image,t)}));
   const atlas=packAtlas(tiles,padding),normalAtlas=packAtlas(normals,padding);
-  const manifest={schemaVersion:1,colorSpace:'sRGB',provenance:'Original AI-generated photographic material sheet, author-normalized full-course crops, wrapped edge preparation and derived tangent-space relief. No external artwork.',
+  const manifest={schemaVersion:1,colorSpace:'sRGB',provenance:'Original AI-generated photographic material sheet, author-normalized full-course crops, wrapped edge preparation and derived tangent-space relief. Original deterministic neutral wood-grain and limestone trim tiles authored procedurally. No external artwork.',
     atlas:{file:'home-atlas.png',normalFile:'home-normal.png',width:atlas.image.width,height:atlas.image.height,paddingPixels:padding,origin:'top-left'},
     materials:tiles.map((t,i)=>{const {x,y,width,height}=atlas.regions[i];return {id:t.id,tileMeters:t.tileMeters,atlasRegionPx:{x,y,width,height},rgbSha256:createHash('sha256').update(t.image.data).digest('hex'),normalSha256:createHash('sha256').update(normals[i].image.data).digest('hex')};})};
   return {atlas,normalAtlas,manifest,files:new Map([['home-atlas.png',encodePng(atlas.image)],['home-normal.png',encodePng(normalAtlas.image)],['manifest.json',JSON.stringify(manifest,null,2)+'\n']])};

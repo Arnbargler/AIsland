@@ -1,29 +1,40 @@
 // Render-only modular home appearance. Source walls, glazing, offsets and
 // roof axes are read from the existing compiled catalogue; nothing here
 // becomes collision geometry, a portal, a furniture instance or network state.
+import {HOME_FINISHES} from '../shared/home-finishes.js';
 export const HOME_SURFACES=Object.freeze({
-  'wall-brick':'home-brick','house-siding':'home-siding-photo','roof':'home-shingles','house-trim':'home-trim'
+  'wall-brick':'home-brick','house-siding':'home-siding-photo','roof':'home-shingles','house-trim':'home-wood'
 });
 export const HOME_COLORS=Object.freeze({
   'home-brick':0xa35c46,'home-siding-photo':0xe3d8c0,'home-shingles':0x444649,
-  'home-foundation':0x99958b,'home-trim':0xe4ddca,'home-gutter':0xa5a49b
+  'home-foundation':0x99958b,'home-wood':0xffffff,'home-stone':0xffffff,'home-gutter':0xa5a49b
 });
-export const HOME_TEXTURE_IDS=Object.freeze(['home-brick','home-siding-photo','home-shingles','home-foundation']);
+export const HOME_TEXTURE_IDS=Object.freeze(['home-brick','home-siding-photo','home-shingles','home-foundation','home-wood','home-stone']);
 export const isHomeMaterial=id=>Object.hasOwn(HOME_COLORS,id);
+// One material per underlying surface, not per paint or stain. The tint is
+// baked into the existing static vertex-colour attribute.
+function surfaceProps(id){
+  const f=HOME_FINISHES[id];return f?{material:f.surface,finish:id,tint:f.color}:{material:id};
+}
 export function homeAppearance(b){
   if(b.kind!=='home')return b.parts;
   const roof=b.parts.find(p=>p.kind==='gable');
   if(!roof)return b.parts;
   const {minX:x0,maxX:x1,minZ:z0,maxZ:z1,minY:h,maxY:ridge,axis}=roof,
     alongZ=axis==='z',over=.24,half=(alongZ?x1-x0:z1-z0)/2,drop=(ridge-h)*over/half;
+  const roles=b.appearance.roles,windowsByPart=new Map(b.windows.map(w=>[w.part,w]));
   const parts=b.parts.map(p=>{
+    if(p.finishRole){
+      const finish=p.windowPart?windowsByPart.get(p.windowPart).finish[p.finishRole]:roles[p.finishRole];
+      return {...p,...surfaceProps(finish)};
+    }
     const material=HOME_SURFACES[p.material];if(!material)return p;
     return p===roof?{...p,material,minX:x0-over,maxX:x1+over,minZ:z0-over,maxZ:z1+over,minY:h-drop,homeRoof:true}:{...p,material};
   });
-  const box=(id,material,minX,minY,minZ,maxX,maxY,maxZ,roof=false)=>parts.push({id:'decor-'+id,kind:'box',material,minX,minY,minZ,maxX,maxY,maxZ,roof,solid:false});
+  const box=(id,material,minX,minY,minZ,maxX,maxY,maxZ,roof=false)=>parts.push({id:'decor-'+id,kind:'box',...surfaceProps(material),minX,minY,minZ,maxX,maxY,maxZ,roof,solid:false});
   // Shared outward-facing band/trim: coordinates in metres, consistent on
   // all four faces, no sill or jamb intrudes into the traversable opening.
-  function face(id,axis,edge,out,a,b,y0,y1,projection,material='home-trim',roof=false){
+  function face(id,axis,edge,out,a,b,y0,y1,projection,material=roles.door,roof=false){
     const lo=Math.min(edge-.065*out,edge+projection*out),hi=Math.max(edge-.065*out,edge+projection*out);
     if(axis==='x')box(id,material,lo,y0,a,hi,y1,b,roof);
     else box(id,material,a,y0,lo,b,y1,hi,roof);
@@ -40,7 +51,7 @@ export function homeAppearance(b){
   const byId=new Map(b.parts.map(p=>[p.id,p]));
   for(const [i,w] of (b.windows??[]).entries()){
     const p=byId.get(w.part),a=w.axis==='x'?p.minZ:p.minX,bx=w.axis==='x'?p.maxZ:p.maxX,edge=w.axis==='x'?(w.outward>0?x1:x0):(w.outward>0?z1:z0);
-    const trim=(name,lo,hi,y0,y1,projection)=>face('window-'+i+'-'+name,w.axis,edge,w.outward,lo,hi,y0,y1,projection);
+    const trim=(name,lo,hi,y0,y1,projection)=>face('window-'+i+'-'+name,w.axis,edge,w.outward,lo,hi,y0,y1,projection,w.finish[name==='sill'?'sill':'frame']);
     trim('sill',a-.10,bx+.10,p.minY-.095,p.minY-.005,.145);
     trim('lintel',a-.075,bx+.075,p.maxY,p.maxY+.09,.085);
     trim('jamb-left',a-.07,a-.005,p.minY,p.maxY,.055);
@@ -52,12 +63,12 @@ export function homeAppearance(b){
   face('door-right','z',z1,1,opening[1]+.005,opening[1]+.12,.025,dh,.065);
   // Only two eaves get gutters. The beam recipe also supports sloped gable
   // rakes and simple elbows without creating a separate mesh per detail.
-  const eaveY=h-drop,beam=(id,material,from,to,width,depth,roof=true)=>parts.push({id:'decor-'+id,kind:'beam',material,from,to,width,depth,roof,solid:false});
+  const eaveY=h-drop,beam=(id,material,from,to,width,depth,roof=true)=>parts.push({id:'decor-'+id,kind:'beam',...surfaceProps(material),from,to,width,depth,roof,solid:false});
   for(const s of [-1,1]){
     const edge=alongZ?(s<0?x0:x1):(s<0?z0:z1),outer=edge+s*over;
     const lo=(alongZ?z0:x0)-over,hi=(alongZ?z1:x1)+over;
     const pt=(u,y,v)=>alongZ?[u,y,v]:[v,y,u];
-    beam('fascia-'+s,'home-trim',pt(outer,eaveY-.085,lo),pt(outer,eaveY-.085,hi),.075,.15);
+    beam('fascia-'+s,roles.fascia,pt(outer,eaveY-.085,lo),pt(outer,eaveY-.085,hi),.075,.15);
     beam('gutter-'+s,'home-gutter',pt(outer+s*.055,eaveY-.105,lo),pt(outer+s*.055,eaveY-.105,hi),.10,.102);
     // One downspout at back corner of each eave. Surface-only, stays
     // close to wall and clear of entrances, windows and driveways.
@@ -70,7 +81,7 @@ export function homeAppearance(b){
     const end=(alongZ?(s<0?z0:z1):(s<0?x0:x1))+s*over,mid=alongZ?(x0+x1)/2:(z0+z1)/2;
     for(const side of [-1,1]){
       const e=(alongZ?(side<0?x0:x1):(side<0?z0:z1))+side*over;
-      beam('rake-'+s+'-'+side,'home-trim',pt(e,eaveY-.045,end),pt(mid,ridge-.045,end),.075,.11);
+      beam('rake-'+s+'-'+side,roles.fascia,pt(e,eaveY-.045,end),pt(mid,ridge-.045,end),.075,.11);
     }
   }
   return parts;

@@ -1,6 +1,6 @@
 # Phase 3D — first two homes, flexible authored lots
 
-**Appearance update:** [Hybrid home visual detail](HOME_VISUAL_DETAIL.md) supersedes the original basic visual materials and roof trim described below, preserving all functional geometry, layouts and lot requirements. Grocery remains the baseline.
+**Appearance update:** [Hybrid home visual detail](HOME_VISUAL_DETAIL.md) supersedes the original basic visual materials and roof trim described below, preserving all functional geometry, layouts and lot requirements. Grocery remains the baseline. [Home finish palettes](HOME_FINISHES.md) extend this with coordinated, seeded material/colour properties and editor-compatible window-level overrides, without changing geometry.
 
 The current glazing/curtain implementation is documented in [Windows and curtains](WINDOWS_AND_CURTAINS.md); it supersedes any earlier opaque test-pane rendering.
 

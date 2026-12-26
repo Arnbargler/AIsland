@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "colorSpace": "sRGB",
-  "provenance": "Original AI-generated photographic material sheet, author-normalized full-course crops, wrapped edge preparation and derived tangent-space relief. No external artwork.",
+  "provenance": "Original AI-generated photographic material sheet, author-normalized full-course crops, wrapped edge preparation and derived tangent-space relief. Original deterministic neutral wood-grain and limestone trim tiles authored procedurally. No external artwork.",
   "atlas": {
     "file": "home-atlas.png",
     "normalFile": "home-normal.png",
-    "width": 576,
+    "width": 864,
     "height": 576,
     "paddingPixels": 16,
     "origin": "top-left"
@@ -48,8 +48,8 @@
         0.84
       ],
       "atlasRegionPx": {
-        "x": 16,
-        "y": 304,
+        "x": 592,
+        "y": 16,
         "width": 256,
         "height": 256
       },
@@ -63,13 +63,43 @@
         0.8
       ],
       "atlasRegionPx": {
-        "x": 304,
+        "x": 16,
         "y": 304,
         "width": 256,
         "height": 256
       },
       "rgbSha256": "338c8bc85355cb15f290e243b9a79d5387f10be77db526d970b45ae76c072c62",
       "normalSha256": "71859c2d05639dd62bd1d96cc6eb06523fe03261d28358a5d8bbe8ae8978ba93"
+    },
+    {
+      "id": "home-wood",
+      "tileMeters": [
+        1.2,
+        0.28
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "26219f99f1d274e4853f6ee1080239a57cd28a7338c3e39457fb68293ccf6202",
+      "normalSha256": "6c88e5e05ffff355ee3ffc8b258951063d905457a0a258684c18f29b52739c9e"
+    },
+    {
+      "id": "home-stone",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "atlasRegionPx": {
+        "x": 592,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "758f5474514dd61bd08d0fce47154998474b5b977acb2d1b5dcdff71d38f1643",
+      "normalSha256": "aea9a186896ee77c87ca0a6b2c46f54092cc721b4564d9d33b605b4fc518a44e"
     }
   ]
 }
