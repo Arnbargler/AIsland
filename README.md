@@ -28,6 +28,8 @@ To view the street slice with brick paving, marked crossings, standard empty lot
 
 To inspect our first furnished modular grocery shop in the city, use `HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets --shops=6`. G has test shop count, Shop close-up, Shop interior, Hide shop roofs and clearance; B shows actual doorway crossings, parking spaces and furniture/use positions. See [Phase 3A shop](docs/PHASE3_SHOP.md) and [Phase 3B furnishing](docs/PHASE3_FURNISHING.md). Add `--activities=1` (or enable Live shop activities in G and reset) to test autonomous browsing, wandering, scripted social encounters and departures. **N** opens the read-only Sim inspector. See [Phase 3C activities](docs/PHASE3_ACTIVITIES.md). Enable **Improved pedestrian steering/recovery** in G and reset (or add `--pedestrian-recovery=1`) to experiment with local progress-aware yielding/backtracking. [Design, controls and reversibility](docs/PEDESTRIAN_RECOVERY.md). The same option includes [short-term navigation memory and optional destination reconsideration](docs/NAVIGATION_MEMORY.md), with B and N diagnostics.
 
+Enable **Free outdoor walking (experimental)** in G and reset (or add `--free-walking=1`) to try local detours outside preferred sidewalks and crosswalks, 80% grass walking speed, personality-dependent unmarked-road choices and traffic yielding to actual pedestrians. It includes improved recovery and preserves solid obstacles and protected doorways. B and N show the new measurements. See [Free outdoor walking](docs/FREE_WALKING.md). Off by default for direct comparisons.
+
 For the first residential recipes, add `--homes=12` (or Test homes in G). Brick bungalow and Cape Cod cottage alternate, each with a flexible compatible lot, one driveway, two bedrooms and shared reusable furnishings. Home design / Home close-up / Home interior inspect either prototype. See [Phase 3D homes](docs/PHASE3_HOMES.md).
 
 All shop and home windows now use transparent glazing and matching unit-level curtain fabrics. Left-click glass to open/close curtains; Sims can also operate physically reachable panes. B reports curtain state and changes. See [Windows and curtains](docs/WINDOWS_AND_CURTAINS.md).
@@ -58,6 +60,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Modular asset pipeline](docs/ASSET_PIPELINE.md) | Reusable parts, manifests, validation and rendering |
 | [Texture library](docs/TEXTURES.md) | Seeded offline generator, first four repeating street materials and preview |
 | [Navigation](docs/NAVIGATION.md) | Routes, portals, local avoidance, traffic and transit |
+| [Free outdoor walking](docs/FREE_WALKING.md) | Optional preferred surfaces, local detours, crossing/traffic safety, personality and diagnostics |
 | [NPC behaviour](docs/NPC_BEHAVIOUR.md) | Event-driven actions, personality, daily life and AI |
 | [Performance](docs/PERFORMANCE.md) | Target hardware, budgets, metrics and experiment rules |
 | [Testing](docs/TESTING.md) | Reproducible simulation, geometry and soak tests |

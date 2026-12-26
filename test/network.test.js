@@ -262,3 +262,30 @@ for(const mode of ['inline','worker'])test(mode+' opt-in step diagnostics delive
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();await service.close();}
 });
+
+for(const mode of ['inline','worker'])test(mode+' free walking reset, live stats and N inspector round trip',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',count:20,cars:2,buses:1};
+  const service=await createService({config,port:0,mode,log:()=>{}});
+  let a;
+  try{
+    a=eventClient('ws://127.0.0.1:'+service.address.port+'/ws');
+    await until(()=>a.frames.length>=2);
+    const world=rev=>a.messages.find(m=>m.type==='world'&&m.definition.revision===rev);
+    const stats=rev=>a.messages.find(m=>m.type==='stats'&&m.stats.revision===rev)?.stats;
+    a.ws.send(JSON.stringify({type:'reset',config:{...config,freeWalking:true}}));
+    await until(()=>a.frames.some(f=>f.revision===2)&&stats(2));
+    assert.equal(world(2).config.freeWalking,true);assert.equal(world(2).config.pedestrianRecovery,true);
+    assert.equal(Object.values(stats(2).freeWalking.surfaces).reduce((a,b)=>a+b,0),20);
+    a.ws.send(JSON.stringify({type:'inspect-resident',request:1,revision:2,residentId:1}));
+    const result=()=>a.messages.find(m=>m.type==='resident-inspection'&&m.request===1);
+    await until(()=>result());assert.ok(result().ok);
+    assert.ok(result().inspection.selected.freeWalking.anchor);
+    assert.ok('rebelliousness' in result().inspection.selected.traits);
+    assert.ok((await service.command('verify')).ok);
+    a.ws.send(JSON.stringify({type:'reset',config:{...config,freeWalking:false,pedestrianRecovery:true}}));
+    await until(()=>a.frames.some(f=>f.revision===3)&&stats(3));
+    assert.equal(world(3).config.freeWalking,undefined);
+    assert.ok(stats(3).pedestrianRecovery);assert.equal(stats(3).freeWalking,undefined);
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();await service.close();}
+});

@@ -33,3 +33,7 @@ Expose planned path, current waypoint and alternatives, actual collider/traffic 
 ## Experimental progress-aware local steering
 
 [Pedestrian recovery](PEDESTRIAN_RECOVERY.md) implements an off-by-default controller with staggered lookahead, best-forward-route progress, local yielding and physical backtracking through the current or preceding corridor. Preserve original destinations and activity claims during physical recovery; crossings keep their original priority rules. [Navigation memory](NAVIGATION_MEMORY.md) adds private temporary obstruction observations, bounded alternative routing, and intentional discretionary destination reconsideration when the original path fails. Required goals are retained. See the policy and removal notes before changing recovery.
+
+## Experimental free outdoor walking
+
+[Free outdoor walking](FREE_WALKING.md) adds a separate opt-in mode in which outdoor graph links are preferred routes rather than barriers. Paving is preferred, grass reduces speed to 80%, and unmarked asphalt is available when personal patience/risk preferences and actual vehicle clearance allow. Physical shells, lamps, people, vehicle bodies and protected indoor/doorway transitions remain hard constraints. The existing fair scheduler scores short held detours; the traffic controller responds to real pedestrians outside marked crossings. The legacy strict-strip mode remains available. See the linked document for authoritative current implementation and remaining limitations.

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {compileStreets} from '../shared/streets.js';
+import {compileStreets,LAMP_BASE_RADIUS} from '../shared/streets.js';
 
 const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7,parking:0xd6d1c4};
 const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'sidewalk-concrete':0xb5b5b2,'curb-concrete':0xa6a299,grass:0x596f3f};
@@ -97,7 +97,7 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   group.add(quads(c.lots.filter(l=>!occupied.has(l.id)).map(l=>l.footprint),.002,new THREE.MeshLambertMaterial({color:0x7e8074}),2));
   const iron=new THREE.MeshLambertMaterial({color:0x20292a});
   const light=new THREE.MeshLambertMaterial({color:0xffe5b8,emissive:0xffbb61,emissiveIntensity:0});
-  const pole=new THREE.LatheGeometry([[.18,0],[.18,.20],[.12,.24],[.095,.64],[.075,3.65],[.14,3.74],[.14,3.83]].map(v=>new THREE.Vector2(...v)),8);
+  const pole=new THREE.LatheGeometry([[LAMP_BASE_RADIUS,0],[LAMP_BASE_RADIUS,.20],[.12,.24],[.095,.64],[.075,3.65],[.14,3.74],[.14,3.83]].map(v=>new THREE.Vector2(...v)),8);
   const globe=new THREE.LatheGeometry([[0,0],[.13,.02],[.20,.16],[.22,.32],[.15,.49],[.05,.57],[0,.58]].map(v=>new THREE.Vector2(...v)),8);
   group.add(instances(pole,iron,c.lamps,0),instances(globe,light,c.lamps,3.83),
     instances(new THREE.ConeGeometry(.17,.15,8),iron,c.lamps,4.45));

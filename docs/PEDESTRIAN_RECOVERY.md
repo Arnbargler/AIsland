@@ -1,5 +1,7 @@
 # Experimental pedestrian local recovery
 
+**New optional mode:** [Free outdoor walking](FREE_WALKING.md) builds on this controller and its scheduler, allowing outdoor physical detours beyond the preferred strips and flexible traffic-aware crossings. The recovery-only mode described below is unchanged and remains independently selectable.
+
 **Update, 2026-12-26:** [Navigation memory and discretionary destination reconsideration](NAVIGATION_MEMORY.md) extends this experiment by remembering failed passages, looking for a distinct physical route, and permitting intentional cancellation of optional indoor browsing/wandering or casual roaming only after repeated recovery failures. Required goals and claims still survive retreats. This supersedes the original blanket no-new-destination behaviour; historic verification below refers to the recovery-only milestone.
 
 ## Motivation and scope

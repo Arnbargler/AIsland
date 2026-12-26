@@ -1,6 +1,8 @@
-import {VEHICLE_PROFILES,WALK_RADIUS,vehicleBody,inRect} from '../shared/mobility.js';
+import {VEHICLE_PROFILES,WALK_RADIUS,vehicleBody,inRect,walkSegment} from '../shared/mobility.js';
 import {MAX_SNAPSHOT_VEHICLES,MAX_VEHICLES_PER_TYPE} from '../shared/protocol.js';
 import {SpatialGrid} from './grid.js';
+import {SURFACE,isRoad} from './walking-space.js';
+import {FREE_WALK_POLICY} from './free-walking.js';
 import {boundsOf,expand,anyNearby,overlaps,circleOverlaps,sweptBody,segmentRect,walkerHitsVehicle} from './vehicle-collision.js';
 
 export {MAX_VEHICLES_PER_TYPE};
@@ -132,6 +134,62 @@ export class Traffic {
     const query={minX:Math.min(x,nx)-AXLE_REACH-WALK_RADIUS,maxX:Math.max(x,nx)+AXLE_REACH+WALK_RADIUS,minZ:Math.min(z,nz)-AXLE_REACH-WALK_RADIUS,maxZ:Math.max(z,nz)+AXLE_REACH+WALK_RADIUS};
     return !anyNearby(this.grid,query,j=>walkerHitsVehicle(x,z,nx,nz,this.vehicles[j].pose,this.vehicles[j].profile));
   }
+  // Free walkers are classified by their actual swept positions, not
+  // the graph link they happen to be following. Read-only probes never
+  // request a crossing or count a wait.
+  canWalkFree(i,x,z,nx,nz,record=false){
+    const k=this.k,f=k.free,l=k.street.net.links[k.walkLink[i]];
+    if(!f.outdoor(i))return true; // strict compiled doorway/interior
+    if(l.kind!=='crossing'&&walkSegment(l,x,z,nx,nz))return true; // proven non-road path
+    // A live marked-crossing grant is still an actual protected region,
+    // even when approached from a different link or off the network.
+    let crossed=-1;
+    const locked=f.space.crossingHit(x,z,nx,nz,ci=>{
+      const c=this.crossings[ci];
+      if(inRect(c.rect,x,z))return false;
+      if(c.locks.size)return true;
+      crossed=ci;return false;
+    });
+    if(locked){
+      if(record)f.deny(i,'crossing reserved');
+      if(record&&!this.waitingPedIds.has(k.id[i])){this.waitingPedIds.add(k.id[i]);this.statsData.pedestrianYields++;this.pedWaitingNow++;}
+      return false;
+    }
+    const from=f.surface(i,x,z),to=f.surface(i,nx,nz);
+    // For a new roadway entry, allow braking room for approaching traffic.
+    // A walker already in the road must be able to escape; only actual
+    // swept-body/marked-reservation clearance applies to further steps.
+    const road=isRoad(from)||isRoad(to)||isRoad(f.surface(i,(x+nx)*.5,(z+nz)*.5));
+    const reaction=FREE_WALK_POLICY.roadLookAhead;
+    const bodyPad=AXLE_REACH+WALK_RADIUS;
+    const pad=bodyPad+(road?SPEED.car*SPEED.car/(2*BRAKE)+SPEED.car*reaction:0);
+    const minX=Math.min(x,nx),maxX=Math.max(x,nx),minZ=Math.min(z,nz),maxZ=Math.max(z,nz);
+    const query={minX:minX-pad,maxX:maxX+pad,minZ:minZ-pad,maxZ:maxZ+pad};
+    let approaching=false;
+    const blocked=anyNearby(this.grid,query,j=>{
+      const v=this.vehicles[j],p=v.pose;
+      // The bucket may include vehicles well beyond the query. Reject
+      // those centres cheaply before doing the local-coordinate sweep.
+      if(!inRect(query,p.x,p.z))return false;
+      if(p.x>=minX-bodyPad&&p.x<=maxX+bodyPad&&p.z>=minZ-bodyPad&&p.z<=maxZ+bodyPad&&walkerHitsVehicle(x,z,nx,nz,p,v.profile))return true;
+      if(!road||v.speed<.05)return false;
+      const dx=x-p.x,dz=z-p.z,ex=nx-p.x,ez=nz-p.z;
+      const a=dx*p.dx+dz*p.dz,b=-dx*p.dz+dz*p.dx,na=ex*p.dx+ez*p.dz,nb=-ex*p.dz+ez*p.dx;
+      const reach=v.profile.front+WALK_RADIUS+v.speed*v.speed/(2*BRAKE)+v.speed*reaction,half=v.profile.width/2+WALK_RADIUS+.08;
+      const danger={minX:v.profile.front-WALK_RADIUS,maxX:reach,minZ:-half,maxZ:half};
+      // Do not enter an approaching vehicle's stopping corridor from the
+      // side, even after stepping off the curb. Once in it, allow physical
+      // escape. The same restriction applies regardless of rule-following.
+      if(!inRect(danger,a,b)&&segmentRect(a,b,na,nb,danger)){approaching=true;return true;}
+      return false;
+    });
+    if(blocked){
+      if(record){if(approaching)f.counters.approachingVehicleWaits++;f.deny(i,approaching?'approaching vehicle':'vehicle body');}
+      return false;
+    }
+    if(record&&crossed>=0&&!this.crossings[crossed].requested)this.crossings[crossed].requested=k.id[i];
+    return true;
+  }
   walkDenied(i){return this.waitingPedIds.has(this.k.id[i]);}
   bodyBlocked(slot,poly,checkPedestrians=true,record=null){
     const bounds=boundsOf(poly),k=this.k;
@@ -214,6 +272,36 @@ export class Traffic {
     for(const id of this.waitingPedIds){const n=(this.pedWaitRun.get(id)||0)+1;this.pedWaitRun.set(id,n);this.statsData.maxPedestrianWaitSeconds=Math.max(this.statsData.maxPedestrianWaitSeconds,n*dt);}
     for(const id of this.pedWaitRun.keys())if(!this.waitingPedIds.has(id))this.pedWaitRun.delete(id);
   }
+  pedestrianAhead(v,limit,dt){
+    const k=this.k,f=k.free,p=v.pose,r=WALK_RADIUS,look=Math.min(limit,Math.max(.5,v.speed*v.speed/(2*BRAKE)+v.speed*dt+.7));
+    if(look<=EPS)return null;
+    let best=Infinity,id=0,unmarked=false;
+    if(v.phase==='lane'){
+      const endX=p.x+p.dx*(look+v.profile.front+r+.3),endZ=p.z+p.dz*(look+v.profile.front+r+.3);
+      const half=v.profile.width/2+r+.08;
+      const rect={minX:Math.min(p.x,endX)-half,maxX:Math.max(p.x,endX)+half,minZ:Math.min(p.z,endZ)-half,maxZ:Math.max(p.z,endZ)+half};
+      anyNearby(k.grid,rect,i=>{
+        const dx=k.x[i]-p.x,dz=k.z[i]-p.z,along=dx*p.dx+dz*p.dz,side=-dx*p.dz+dz*p.dx;
+        if(along<v.profile.front-r||Math.abs(side)>half)return false;
+        const d=Math.max(0,along-v.profile.front-r-.25);
+        if(d<=look&&d<best){best=d;id=k.id[i];unmarked=k.walkSurface[i]===SURFACE.road;}
+        return false;
+      });
+    }else{
+      // Cheap bounded preview along the *actual* curved turn, not a global
+      // intersection exclusion radius. Swept microsteps remain authoritative.
+      const turn=v.grant.turn,end=Math.min(look,turn.motion.length-v.s);
+      for(let prev=0,d=Math.min(.5,end);d>EPS;prev=d,d=Math.min(end,d+.5)){
+        const shape=vehicleBody(turnPose(turn,v.s+d),v.profile,.12);
+        if(anyNearby(k.grid,expand(boundsOf(shape),r),i=>{
+          if(!circleOverlaps(shape,k.x[i],k.z[i]))return false;
+          id=k.id[i];unmarked=k.walkSurface[i]===SURFACE.road;return true;
+        })){best=prev;break;}
+        if(d>=end-EPS)break;
+      }
+    }
+    return id?{distance:best,id,unmarked}:null;
+  }
   advance(v,dt){
     let limit=Infinity,target=SPEED[v.name];
     if(v.phase==='lane'){
@@ -224,6 +312,17 @@ export class Traffic {
       if(leader<limit){limit=leader;if(leader<.15){this.recordBlock(v,'vehicle',v.leaderId,v.lane.id,'following-gap');this.wait(v,'leader');}}
       target=Math.min(target,Math.sqrt(2*BRAKE*limit));
     }else target=TURN_SPEED[v.name];
+    if(this.k.free&&limit>EPS){
+      const p=this.pedestrianAhead(v,limit,dt);
+      if(p&&p.distance<limit){
+        limit=p.distance;target=Math.min(target,Math.sqrt(2*BRAKE*limit));
+        this.k.free.counters.driverBrakeSteps++;
+        if(limit<.15){
+          this.recordBlock(v,'pedestrian',p.id,v.lane.id,p.unmarked?'unmarked-road-ahead':'pedestrian-ahead');this.wait(v,'pedestrian');
+          if(p.unmarked)this.k.free.counters.driverRoadYields++;
+        }
+      }
+    }
     const before=v.speed;
     v.speed=target<before?Math.max(target,before-BRAKE*dt):Math.min(target,before+ACCEL[v.name]*dt);
     let remaining=Math.min(v.speed*dt,limit),travelled=0;

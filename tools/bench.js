@@ -11,7 +11,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const args={};
 for(const arg of process.argv.slice(2)){
   const m=/^--([a-z-]+)=(.+)$/.exec(arg);
-  if(!m||!['counts','mode','seconds','warmup','repeats','seed','size','hz','publish-hz','raw','output','layout','shops','homes','cars','buses','activities','residents','traffic-distribution','pedestrian-recovery'].includes(m[1]))throw Error('Unknown option '+arg);
+  if(!m||!['counts','mode','seconds','warmup','repeats','seed','size','hz','publish-hz','raw','output','layout','shops','homes','cars','buses','activities','residents','traffic-distribution','pedestrian-recovery','free-walking'].includes(m[1]))throw Error('Unknown option '+arg);
   args[m[1]]=m[2];
 }
 const counts=(args.counts||'1000,5000,10000').split(',').map(Number);
@@ -21,7 +21,8 @@ if(!['worker','inline','both'].includes(mode)||!Number.isFinite(seconds)||second
 if(args.residents!==undefined&&!['0','1'].includes(args.residents))throw Error('Use --residents=0 or 1');
 if(args.activities!==undefined&&!['0','1'].includes(args.activities))throw Error('Use --activities=0 or 1');
 if(args['pedestrian-recovery']!==undefined&&!['0','1'].includes(args['pedestrian-recovery']))throw Error('Use --pedestrian-recovery=0 or 1');
-const base={...DEFAULT_CONFIG,residents:args.residents==='1',pedestrianRecovery:args['pedestrian-recovery']==='1',...(args.layout?{layout:args.layout}:{}),...Object.fromEntries(['shops','homes','cars','buses'].filter(k=>args[k]!==undefined).map(k=>[k,Number(args[k])])),activities:args.activities==='1',trafficDistribution:args['traffic-distribution']??'centralized',seed:Number(args.seed??42),size:Number(args.size??1000),hz:Number(args.hz??60),publishHz:Number(args['publish-hz']??30)};
+if(args['free-walking']!==undefined&&!['0','1'].includes(args['free-walking']))throw Error('Use --free-walking=0 or 1');
+const base={...DEFAULT_CONFIG,freeWalking:args['free-walking']==='1',residents:args.residents==='1',pedestrianRecovery:args['pedestrian-recovery']==='1',...(args.layout?{layout:args.layout}:{}),...Object.fromEntries(['shops','homes','cars','buses'].filter(k=>args[k]!==undefined).map(k=>[k,Number(args[k])])),activities:args.activities==='1',trafficDistribution:args['traffic-distribution']??'centralized',seed:Number(args.seed??42),size:Number(args.size??1000),hz:Number(args.hz??60),publishHz:Number(args['publish-hz']??30)};
 const runs=[];
 const metadata={timestamp:new Date().toISOString(),node:process.version,cpu:cpus()[0]?.model,logicalCores:availableParallelism(),totalmem:totalmem(),raw,seconds,warmup,repeats};
 function print(result){

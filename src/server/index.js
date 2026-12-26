@@ -249,14 +249,15 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','traffic-distribution','pedestrian-recovery','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','traffic-distribution','pedestrian-recovery','free-walking','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
   const activityOption=String(value('activities','0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
+  const freeOption=String(value('free-walking','0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
   const residentOption=String(value('residents','0'));if(!['0','1'].includes(residentOption))throw Error('Use --residents=0 or 1');
-  const config=validateConfig({residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',1000)),hz:Number(value('hz',60)),
+  const config=validateConfig({freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',1000)),hz:Number(value('hz',60)),
     publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive'),trafficDistribution:value('traffic-distribution','centralized'),...(value('cars',undefined)!==undefined?{cars:Number(value('cars',undefined))}:{}),...(value('buses',undefined)!==undefined?{buses:Number(value('buses',undefined))}:{}),...(value('shops',undefined)!==undefined?{shops:Number(value('shops',undefined))}:{}),...(value('homes',undefined)!==undefined?{homes:Number(value('homes',undefined))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');

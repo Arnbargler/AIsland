@@ -1,5 +1,6 @@
 import {inRect,walkPoint,walkSegment,WALK_RADIUS} from '../shared/mobility.js';
 import {MEMORY_POLICY} from './navigation-memory.js';
+import {outdoorLink} from './free-walking.js';
 const ARRIVAL=.08;
 const other=(l,n)=>l.a===n?l.b:l.a;
 
@@ -19,7 +20,7 @@ export class StreetWalking {
   }
   clear(i,x,z,nx,nz){
     const l=this.net.links[this.k.walkLink[i]];
-    return !!l&&walkSegment(l,x,z,nx,nz);
+    return this.k.free?this.k.free.clear(i,x,z,nx,nz):!!l&&walkSegment(l,x,z,nx,nz);
   }
   seedShopVisits(buildings,used=new Set()){
     // Explicit test destinations, assigned once to existing nearby walkers.
@@ -146,7 +147,7 @@ export class StreetWalking {
     if(!src)return false;
     const target=walkPoint(src,x,z)?source:n.links[targetHint]&&walkPoint(n.links[targetHint],x,z)?targetHint:n.links.findIndex(l=>walkPoint(l,x,z));
     if(target<0)return false;
-    if(source===target&&walkSegment(src,k.x[i],k.z[i],x,z)&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
+    if(source===target&&this.clear(i,k.x[i],k.z[i],x,z)&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
     const dst=n.links[target],N=n.points.length,dist=new Float64Array(N).fill(Infinity),parent=new Int32Array(N).fill(-1),via=new Int32Array(N).fill(-1);
     const heap=[];
     function push(node,cost){let j=heap.length;heap.push({node,cost});while(j){const p=(j-1)>>1;if(heap[p].cost<=cost)break;heap[j]=heap[p];j=p;}heap[j]={node,cost};}
@@ -174,9 +175,14 @@ export class StreetWalking {
     // can transfer once the actor actually fits in the next safe region.
     while(cursor+1<route.length){
       const current=route[cursor],next=route[cursor+1],p=this.net.points[current.node];
-      if(!p||(!(p.pocket&&inRect(p.pocket,k.x[i],k.z[i]))&&Math.hypot(k.x[i]-p.x,k.z[i]-p.z)>1.05))break;
-      if(!walkPoint(this.net.links[next.link],k.x[i],k.z[i]))break;
-      cursor++;k.walkCursor[i]=cursor;k.walkLink[i]=next.link;k.detourUntil[i]=0;
+      const nextLink=this.net.links[next.link],currentLink=this.net.links[current.link];
+      const flexible=k.free&&current.link!==next.link&&outdoorLink(currentLink)&&outdoorLink(nextLink)&&!k.recovery.states.get(k.id[i])?.retreat;
+      if(!p||(!flexible&&!(p.pocket&&inRect(p.pocket,k.x[i],k.z[i]))&&Math.hypot(k.x[i]-p.x,k.z[i]-p.z)>1.05))break;
+      if(!walkPoint(nextLink,k.x[i],k.z[i]))break;
+      // A doorway exit must actually be outside the shell before the
+      // outdoor controller takes ownership. Never bypass an indoor portal.
+      if(k.free&&outdoorLink(nextLink)&&!outdoorLink(currentLink)&&!k.free.space.clear(k.x[i],k.z[i],k.x[i],k.z[i]))break;
+      cursor++;k.walkCursor[i]=cursor;k.walkLink[i]=next.link;k.detourUntil[i]=0;k.free?.transfer(i,currentLink);
     }
     const p=route[cursor];
     if(cursor===route.length-1&&Math.hypot(p.x-k.x[i],p.z-k.z[i])<=ARRIVAL){

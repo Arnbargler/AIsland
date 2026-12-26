@@ -46,7 +46,7 @@ export class PedestrianRecovery {
   probe(i,x,z,nx,nz){
     const k=this.k,l=this.net.links[k.walkLink[i]];
     const timing=k.timing?.sample?k.timing:null,t=timing?.mark();
-    const clear=walkSegment(l,x,z,nx,nz)&&staticClear(k.world,x,z,nx,nz)&&k.grid.clear(i,x,z,nx,nz,k.x,k.z,D);
+    const clear=k.free?.outdoor(i)?k.free.probe(i,x,z,nx,nz):walkSegment(l,x,z,nx,nz)&&staticClear(k.world,x,z,nx,nz)&&k.grid.clear(i,x,z,nx,nz,k.x,k.z,D);
     if(timing)timing.collision(t);
     return clear;
   }
@@ -151,6 +151,21 @@ export class PedestrianRecovery {
     const waited=this.scheduler.request(id);if(waited===null)return false;
     s.lastDecisionTick=k.tick;s.lastDecisionWaitTicks=waited;this.counters.decisions++;s.nextDecision=k.tick+this.ticks(p.decisionInterval)+id%3;
     const opposing=this.oncoming(i,angle),yielding=opposing>=0&&id>k.id[opposing];
+    if(k.free?.outdoor(i)&&!s.retreat){
+      // The outdoor corridor is only a route anchor now. Prefer a real
+      // held detour (including backwards), then use existing bounded memory
+      // and optional-goal policy when meaningful progress repeatedly fails.
+      const prefs=k.free.preferences.get(id);
+      if(!s.retreat&&stale>=prefs.reconsiderSeconds&&k.tick>=s.nextRetreat){
+        s.nextRetreat=k.tick+this.ticks(p.retreatRetry)+id%this.lookTicks;
+        const obstruction=this.memory.observe(i,angle,distance);
+        if(obstruction.attempts>=MEMORY_POLICY.attempts&&this.memory.reconsider(i,obstruction))return false;
+        obstruction.attempts++;
+      }
+      if(k.free.detour(i,s,angle,distance,stale,yielding)){this.counters.steers++;return true;}
+      if(yielding&&stale>=p.yieldAfter){s.mode='yield';s.holdUntil=k.tick+this.ticks(p.yieldSeconds);this.counters.yields++;}
+      return false;
+    }
     if(!s.retreat&&stale>=p.retreatAfter+(opposing>=0&&!yielding?1.5:0)&&k.tick>=s.nextRetreat){
       s.nextRetreat=k.tick+this.ticks(p.retreatRetry)+id%this.lookTicks;
       const obstruction=this.memory.observe(i,angle,distance);
@@ -192,10 +207,10 @@ export class PedestrianRecovery {
     return false;
   }
   move(i,waypoint,angle,distance,length){
-    const k=this.k,p=this.policy,id=k.id[i];let s=this.states.get(id);
+    const k=this.k,p=this.policy,id=k.id[i];let s=this.states.get(id);const free=k.free?.outdoor(i)&&!s?.retreat;
     // Crossing arbitration is unchanged; the caller uses legacy movement.
     if(s){
-      if(s.waypoint!==waypoint){s.waypoint=waypoint;s.best=distance;s.lastProgress=k.tick;s.goodSince=0;}
+      if(s.waypoint!==waypoint){s.waypoint=waypoint;s.best=distance;s.lastProgress=k.tick;s.goodSince=0;if(k.free)s.freeTarget=null;}
       if(distance<s.best-p.progressDistance){s.best=distance;s.lastProgress=k.tick;}
       if(!s.retreat){
         const forward=distance+s.tail[k.walkCursor[i]];
@@ -204,14 +219,15 @@ export class PedestrianRecovery {
       }
       this.counters.maxNoProgressSeconds=Math.max(this.counters.maxNoProgressSeconds,(k.tick-s.lastForward)/k.config.hz);
       if(s.retreat&&(k.tick-s.lastProgress)/k.config.hz>=p.retreatTimeout){this.restore(i,s,false);return false;}
+      if(free&&s.freeTarget&&k.free.continueDetour(i,s)){this.cancelDecision(id);return true;}
       if(s.holdUntil>k.tick){this.cancelDecision(id);return false;}
       if(s.headingUntil>k.tick&&k.tryMove(i,s.heading,length)){this.cancelDecision(id);return true;}
-      if(k.traffic?.walkDenied(i)){this.cancelDecision(id);s.headingUntil=0;return false;}
+      if(!free&&k.traffic?.walkDenied(i)){this.cancelDecision(id);s.headingUntil=0;return false;}
       s.headingUntil=0;
     }
     // Look ahead at staggered 5 Hz; after a failed physical direct move
     // enter the bounded decision loop. Ordinary motion is one swept step.
-    if(!s&&(k.tick+id)%this.lookTicks===0&&distance>.75){
+    if(!free&&!s&&(k.tick+id)%this.lookTicks===0&&distance>.75){
       this.counters.lookaheads++;
       const d=Math.min(p.lookDistance,distance);
       // Queue followers keep walking normally; anticipation is limited
@@ -230,7 +246,7 @@ export class PedestrianRecovery {
       if(s&&!s.retreat&&s.goodSince&&k.tick-s.goodSince>=this.ticks(p.clearAfter))this.clear(id);
       return true;
     }
-    if(k.traffic?.walkDenied(i)){if(s)this.cancelDecision(id);return false;}
+    if(!free&&k.traffic?.walkDenied(i)){if(s)this.cancelDecision(id);return false;}
     s??=this.state(i,waypoint,distance);
     if(k.tick>=s.nextDecision&&this.scheduler.ready(id)){
       const stale=(k.tick-(s.retreat?s.lastProgress:s.lastForward))/k.config.hz;

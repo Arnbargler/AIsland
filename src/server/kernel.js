@@ -6,8 +6,10 @@ import {Residents} from './residents.js';
 import {PedestrianRecovery} from './pedestrian-recovery.js';
 import {StreetWalking} from './street-walking.js';
 import {Activities,personality} from './activities.js';
+import {residentPersonality} from './personality.js';
 import {MAX_TEST_SHOPS,MAX_TEST_HOMES} from '../shared/buildings.js';
 import {Traffic,MAX_VEHICLES_PER_TYPE,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
+import {FreeWalking} from './free-walking.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
 const ANGLES=[Math.PI/4,Math.PI/2,3*Math.PI/4];
 const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
@@ -22,6 +24,8 @@ export function validateConfig(c) {
   if(!num(cars,0,MAX_VEHICLES_PER_TYPE)||!num(buses,0,MAX_VEHICLES_PER_TYPE)||(!streets&&(cars||buses)))throw new Error('Invalid vehicle count (0–1000 of each type, streets only)');
   const shops=c.shops??0;if(!num(shops,0,MAX_TEST_SHOPS)||(!streets&&shops))throw Error('Invalid test shop count (0–64, streets only)');
   const homes=c.homes??0;if(!num(homes,0,MAX_TEST_HOMES)||(!streets&&homes))throw Error('Invalid test home count (0–64, streets only)');
+  const freeWalking=c.freeWalking??false;
+  if(typeof freeWalking!=='boolean'||(freeWalking&&!streets))throw Error('Free outdoor walking requires streets (boolean option)');
   const pedestrianRecovery=c.pedestrianRecovery??false;
   if(typeof pedestrianRecovery!=='boolean'||(pedestrianRecovery&&!streets))throw Error('Pedestrian recovery requires streets (boolean option)');
   const residents=c.residents??false;
@@ -31,7 +35,7 @@ export function validateConfig(c) {
   const trafficDistribution=c.trafficDistribution===undefined?'centralized':c.trafficDistribution;
   if(!['centralized','distributed'].includes(trafficDistribution)||(!streets&&trafficDistribution==='distributed'))throw Error('Invalid traffic distribution (centralized or distributed; distributed requires streets)');
   // Omit the default to preserve earlier canonical configs and replay digests.
-  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(pedestrianRecovery?{pedestrianRecovery:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{})}:{})};
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(pedestrianRecovery||freeWalking?{pedestrianRecovery:true}:{}),...(freeWalking?{freeWalking:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{})}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {
@@ -44,9 +48,11 @@ export class Kernel {
     for(const key of ['corner','exit'])this.fields[key]=new Int16Array(MAX_POPULATION);
     this.fields.active=new Uint8Array(MAX_POPULATION);
     if(this.world.streetGeometry){this.fields.walkLink=new Int32Array(MAX_POPULATION);this.fields.walkCursor=new Uint16Array(MAX_POPULATION);}
+    if(this.config.freeWalking){this.fields.walkSurface=new Uint8Array(MAX_POPULATION);this.fields.walkVeto=new Uint8Array(MAX_POPULATION);this.fields.walkVetoTick=new Uint32Array(MAX_POPULATION);}
     Object.assign(this,this.fields);
     this.street=this.world.streetGeometry?new StreetWalking(this,this.world.streetGeometry.pedestrian):null;
     this.grid=new SpatialGrid(this.world.bounds,MAX_POPULATION);
+    this.free=this.config.freeWalking?new FreeWalking(this):null;
     this.recovery=this.config.pedestrianRecovery?new PedestrianRecovery(this):null;
     this.curtains=this.world.streetGeometry?.buildings.length?new Curtains(this):null;
     this.arrivals=0;this.failedPlans=0;this.blockedSteps=0;this.blockedNow=0;this.maxStopped=0;this.moved=0;
@@ -96,13 +102,13 @@ export class Kernel {
       this.random[i]=(Math.imul(this.id[i],0x9e3779b1)^this.config.seed)>>>0;
       this.x[i]=this.prevX[i]=x;this.z[i]=this.prevZ[i]=z;this.speed[i]=1.05+this.randomFor(i)*.65;
       this.corner[i]=this.exit[i]=-1;if(onStreet)this.walkLink[i]=onStreet.link;this.grid.insert(i,x,z);this.count++;
-      this.chooseTarget(i);this.residents?.add(this.id[i]);return this.id[i];
+      this.free?.init(i);this.chooseTarget(i);this.residents?.add(this.id[i]);return this.id[i];
     }
     throw new Error('Cannot spawn population with clearance in this map; increase map size or lower count');
   }
   remove(id){
     const i=this.slots.get(id);if(i===undefined)return false;
-    this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);this.residents?.remove(id);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
+    this.free?.remove(id);this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);this.residents?.remove(id);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
     if(i!==last){
       this.grid.remove(last);
       for(const a of Object.values(this.fields))a[i]=a[last];
@@ -159,10 +165,14 @@ export class Kernel {
   tryMove(i,angle,step){
     const x=this.x[i],z=this.z[i],nx=x+Math.cos(angle)*step,nz=z+Math.sin(angle)*step;
     const timing=this.timing?.sample?this.timing:null,t=timing?.mark();
-    const blocked=(this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||(this.traffic&&!this.traffic.canWalk(i,x,z,nx,nz))||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER);
+    // In the free mode request crossing arbitration only after the actual
+    // step clears other Sims. Failed crowd probes cannot issue road requests.
+    const blocked=this.free?!this.free.canStep(i,x,z,nx,nz):
+      ((this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||(this.traffic&&!this.traffic.canWalk(i,x,z,nx,nz))||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER));
     if(timing)timing.collision(t);
     if(blocked)return false;
     if(this.street?.hasBuildings)this.street.recordThreshold(i,x,z,nx,nz);
+    this.free?.moved(i,x,z,nx,nz);
     this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);return true;
   }
   step(){
@@ -199,9 +209,9 @@ export class Kernel {
           if(distance<=ARRIVAL)continue;
         }
       }
-      const angle=Math.atan2(dz,dx), length=Math.min(this.speed[i]*dt,distance);
+      const angle=Math.atan2(dz,dx), length=Math.min(this.speed[i]*dt*(this.free?.factor(i)??1),distance);
       let ok=false;
-      if(this.recovery&&this.street.net.links[this.walkLink[i]].kind!=='crossing'){
+      if(this.recovery&&(this.free||this.street.net.links[this.walkLink[i]].kind!=='crossing')){
         ok=this.recovery.move(i,waypoint,angle,distance,length);
       }else{
         if(this.recovery)this.recovery.routeChanged(i);
@@ -233,6 +243,7 @@ export class Kernel {
       ...(this.activities?{activities:this.activities.stats()}:{}),
       ...(this.residents?{residents:this.residents.stats()}:{}),
       ...(this.recovery?{pedestrianRecovery:this.recovery.stats()}:{}),
+      ...(this.free?{freeWalking:this.free.stats()}:{}),
       ...(this.curtains?{curtains:this.curtains.stats()}:{}),
       ...(this.world.streetGeometry?.buildings.length?{buildings:this.street.buildingStats()}:{}),
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
@@ -290,7 +301,7 @@ export class Kernel {
       data.participants=participants.map(r=>({...r,...this.residentActivity(this.slots.get(r.id))}));data.roster={...roster,stats:this.residents.stats()};
       if(data.selected){data.selected.identity=this.residents.inspect(id);data.selected.traits=this.residents.traits(id);}
     }
-    if(data.selected)Object.assign(data.selected,this.residentActivity(this.slots.get(id)));
+    if(data.selected){const i=this.slots.get(id);Object.assign(data.selected,this.residentActivity(i));if(this.free){data.selected.freeWalking=this.free.inspect(i);if(!this.residents)data.selected.traits=residentPersonality(this.config.seed,id);}}
     return data;
   }
   verify(){
@@ -308,7 +319,7 @@ export class Kernel {
       if(!this.id[i]||this.slots.get(this.id[i])!==i||!Number.isFinite(this.heading[i])||!Number.isFinite(this.speed[i])||
         this.grid.cell[i]!==this.grid.col(this.x[i])+this.grid.row(this.z[i])*this.grid.width||
         !staticClear(this.world,this.x[i],this.z[i],this.x[i],this.z[i])||
-        (this.street&&!this.street.verify(i))||
+        (this.street&&!this.street.verify(i))||(this.free&&!this.free.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
     return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.residents||this.residents.verify());

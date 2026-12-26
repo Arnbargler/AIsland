@@ -5,6 +5,7 @@ import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES,WALK_RADIUS} f
 export const STREET_PROFILE=Object.freeze({lane:3.5,curb:.22,verge:.8,walk:2.2,crossing:2.2,lampSpacing:24,apron:.8,rightTurnRadius:3.6,leftTurnRadius:5.08,approachTaper:1.5,lotApproach:2.0});
 // Grass-side chamfer legs; not part of the vehicle or base street profile.
 export const CORNER_CHAMFER=3;
+export const LAMP_BASE_RADIUS=.18;
 export const LOT_PROFILES=Object.freeze([
   Object.freeze({id:'small',width:12,depth:18}),Object.freeze({id:'medium',width:16,depth:18}),Object.freeze({id:'large',width:24,depth:18})
 ]);

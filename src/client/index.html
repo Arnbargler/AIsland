@@ -24,6 +24,7 @@
     <p id="timingStatus" class="muted" role="status">Enable to measure where step time is spent. No reset needed.</p>
     <dl id="timingStats" hidden></dl>
     <p id="timingHelp" class="muted" hidden>Mean / p95 / max per step in ms. Decision/route and estimated clearance times overlap the main phases. Non-CPU time is elapsed minus owner-thread CPU, not a direct measurement of scheduling delay. GC is reported when observed.</p>
+    <div id="freeWalkPanel" hidden><div class="section-label">Free outdoor walking</div><dl id="freeWalkStats"></dl></div>
     <div id="recoveryPanel" hidden><div class="section-label">Pedestrian recovery</div><dl id="recoveryStats"></dl></div>
     <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
     <div id="buildingPanel" hidden><div class="section-label">Test buildings</div><dl id="buildingStats"></dl></div>
@@ -68,6 +69,8 @@
       <label class="field">Test shops <input id="shops" type="number" min="0" max="64" required value="0"></label>
       <label class="field">Test homes <input id="homes" type="number" min="0" max="64" required value="0"></label>
       <label class="check"><input id="pedestrianRecovery" type="checkbox"> Improved pedestrian steering/recovery (experimental)</label>
+      <label class="check"><input id="freeWalking" type="checkbox"> Free outdoor walking (experimental)</label>
+      <p class="muted" id="freeWalkingHelp" hidden>Sidewalks preferred; slower grass, personality-dependent unmarked crossings. Uses improved recovery. Building portals and physical collisions remain protected.</p>
       <label class="check"><input id="activities" type="checkbox"> Live shop activities (experimental)</label>
       <label class="check"><input id="residents" type="checkbox"> Resident identities, homes and jobs</label>
       <p class="muted" id="residentModeHelp" hidden>Assignments use actual bed and job positions. Surplus residents have no assigned home or job yet.</p>

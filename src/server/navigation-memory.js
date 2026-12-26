@@ -45,7 +45,7 @@ export class NavigationMemory{
     }
     const px=jBest>=0?k.x[jBest]:x+dx*.25,pz=jBest>=0?k.z[jBest]:z+dz*.25;
     const axis=horizontal?px:pz,side=horizontal?pz:px,section=walkSection(l,horizontal,axis);
-    const narrow=jBest>=0&&!!section&&Math.max(Math.abs(side-section.lo),Math.abs(side-section.hi))<D-.015;
+    const narrow=!k.free?.outdoor(i)&&jBest>=0&&!!section&&Math.max(Math.abs(side-section.lo),Math.abs(side-section.hi))<D-.015;
     const blocker=jBest>=0?k.id[jBest]:0,stationary=jBest>=0&&!k.active[jBest];
     if(narrow)this.counters.narrowPassages++;
     const r=this.record(id);r.obstructions=r.obstructions.filter(o=>this.valid(o));
@@ -59,7 +59,7 @@ export class NavigationMemory{
     if(!existing){if(r.obstructions.length>=MEMORY_POLICY.maxObstructions)r.obstructions.shift();r.obstructions.push(o);}
     else if(o.blocker!==blocker)Object.assign(o,{blocker,x:px,z:pz,axis});
     // Keep the original observed body position as the invalidation anchor.
-    o.narrow=narrow;o.stationary=stationary;o.reason=narrow?'Insufficient passing clearance':blocker?'Repeatedly blocked by a Sim':'Repeated obstruction or corridor boundary';
+    o.narrow=narrow;o.stationary=stationary;o.reason=narrow?'Insufficient passing clearance':blocker?'Repeatedly blocked by a Sim':k.free?.outdoor(i)?'Repeated physical obstruction':'Repeated obstruction or corridor boundary';
     o.until=k.tick+this.ticks(MEMORY_POLICY.seconds);this.counters.observations++;
     return o;
   }
