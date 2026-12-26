@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSimFollower} from '../src/client/sim-follow.js';
+import {prepareRoster,filterRoster,visibleRosterRange,ROSTER_ROW_HEIGHT,activityText} from '../src/client/all-sims.js';
+
+test('follow translates camera and target with interpolated stable-ID poses, survives slot swaps and stops on removal',()=>{
+  const events=[],follow=createSimFollower(id=>events.push(id));
+  const ids=new Uint32Array([5,9,12]),prev=new Float32Array([0,0,0,10,20,0,30,40,0]),curr=new Float32Array([1,1,0,12,24,0,32,42,0]);
+  const target={x:10,y:2,z:20},camera={x:17,y:15,z:27};
+  assert.equal(follow.start(9),true);
+  assert.ok(follow.update(ids,3,prev,curr,.5,target,camera));
+  assert.deepEqual(target,{x:11,y:2,z:22});assert.deepEqual(camera,{x:18,y:15,z:29});
+  // Orbit/zoom changes the relative offset but follow preserves the adjustment.
+  camera.x=target.x-4;camera.z=target.z+12;camera.y=22;
+  ids[1]=12;ids[2]=9;prev.set([12,24,0],6);curr.set([14,26,0],6);
+  assert.ok(follow.update(ids,3,prev,curr,1,target,camera));
+  assert.deepEqual(target,{x:14,y:2,z:26});assert.deepEqual(camera,{x:10,y:22,z:38});
+  assert.equal(follow.update(ids,2,prev,curr,1,target,camera),false);
+  assert.deepEqual(events,[9,0]);assert.equal(follow.id,0);
+  assert.equal(follow.update(ids,2,prev,curr,1,target,camera),false);
+  assert.deepEqual(camera,{x:10,y:22,z:38});
+});
+test('roster sorts names, searches all rows, describes actual actions and bounds visible DOM rows for 10k',()=>{
+  const rows=prepareRoster([[8,'Mary','Smith','work','travel'],[3,'John','Brown','work','using'],[9,'Ada','Smith','home','travel'],[5,'','','idle','idle']]);
+  assert.deepEqual(rows.map(r=>r.id),[5,3,9,8]);
+  assert.deepEqual(filterRoster(rows,'Smith').map(r=>r.id),[9,8]);assert.deepEqual(filterRoster(rows,'#8').map(r=>r.id),[8]);
+  assert.deepEqual(filterRoster(rows,'working').map(r=>r.id),[3]);assert.equal(activityText('work','travel'),'Travelling to work');
+  assert.equal(activityText('home','travel'),'Travelling home');
+  const mid=visibleRosterRange(10000,5000*ROSTER_ROW_HEIGHT,880);
+  assert.ok(mid.start<=5000&&mid.end>5000&&mid.end-mid.start<=30);
+  const end=visibleRosterRange(10000,9990*ROSTER_ROW_HEIGHT,440);assert.equal(end.end,10000);
+});

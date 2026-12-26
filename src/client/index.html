@@ -13,7 +13,7 @@
     <div class="brand"><strong>AIsland</strong><span>0.1 · Simulation testbed</span></div>
     <div id="connection" class="status" role="status"><i></i> Connecting</div>
     <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div id="fleetSummary" hidden><small>Vehicles</small><strong id="vehicleCount">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small id="fpsLabel">FPS</small><strong id="fps">—</strong></div></div>
-    <nav><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
+    <nav><button id="stopFollowing" type="button" hidden>Stop following</button><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
   </header>
   <aside class="panel left" id="statsPanel" hidden>
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
@@ -96,7 +96,8 @@
     <div class="panel-head"><h2>Sim inspector</h2><button id="residentClose" type="button">Close</button></div>
     <p id="residentStatus" class="muted" role="status">Select a Sim in the world or from the list.</p>
     <form id="residentFind" class="inspector-actions"><input id="residentId" type="number" min="1" max="4294967295" placeholder="Sim ID" aria-label="Sim ID" required><button type="submit">Inspect ID</button></form>
-    <div class="inspector-actions"><button id="residentFocus" type="button" disabled>Center on Sim</button><button id="residentExport" type="button" disabled>Export JSON</button></div>
+    <div class="inspector-actions"><button id="residentFocus" type="button" disabled>Center on Sim</button><button id="residentFollow" type="button" disabled>Follow Sim</button><button id="residentExport" type="button" disabled>Export JSON</button></div>
+    <div class="inspector-actions"><button id="residentAll" type="button">All Sims</button></div>
     <section id="residentDetail" hidden>
       <div class="section-label" id="residentSelected">Selected Sim</div>
       <div id="residentIdentityPanel" hidden><div class="section-label">Identity and assignments</div><dl id="residentIdentity"></dl></div>
@@ -109,6 +110,12 @@
     <div id="residentList" class="inspector-list"></div>
     <p class="muted" id="residentListHelp">Up to 32 active Sims shown; any Sim can be inspected by ID or clicked while this panel is open.</p>
   </aside>
+  <section id="allSimsPage" class="all-sims-page" hidden aria-label="All living Sims">
+    <header class="all-sims-head"><div><h2>All Sims</h2><p id="allSimsStatus" class="muted" role="status">Loading living Sims…</p></div><button id="allSimsBack" type="button">Back to inspector</button></header>
+    <label class="all-sims-search">Search <input id="allSimsSearch" type="search" placeholder="Name, ID or activity" autocomplete="off"></label>
+    <div class="all-sims-columns"><strong>Sim</strong><strong>Current activity</strong></div>
+    <div id="allSimsScroll" class="all-sims-scroll" tabindex="0" aria-label="Living Sim roster"><div id="allSimsSpacer"><div id="allSimsList" class="all-sims-list"></div></div></div>
+  </section>
   <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window: curtains</span><span id="curtainMessage" role="status" hidden></span><span id="stale" role="status"></span></footer>
   <script type="module" src="/app.js"></script>
 </body>

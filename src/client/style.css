@@ -7,3 +7,15 @@
 @media(max-width:1100px){.top{gap:10px}.summary{gap:12px}.top nav{gap:4px}.top nav button{padding:6px}}
 
 .resident-history{display:grid;gap:6px}.resident-history div{font-size:12px;padding:6px 8px;border-left:2px solid #465861;background:#23343c}.resident-history span{display:block;color:var(--muted);overflow-wrap:anywhere}
+
+/* Full viewport roster; only the visible rows are in the DOM. */
+.all-sims-page{position:fixed;inset:0;z-index:20;background:#17252c;color:var(--fg);padding:24px max(20px,calc((100vw - 1050px)/2));display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.all-sims-head{display:flex;justify-content:space-between;gap:16px;align-items:center}.all-sims-head h2{font-size:26px}.all-sims-head p{margin:6px 0 0}
+.all-sims-search{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}.all-sims-search input{flex:1;min-width:0}
+.all-sims-columns,.all-sims-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;padding:0 14px;align-items:center;text-align:left}
+.all-sims-columns{border-bottom:1px solid var(--border);padding-bottom:8px;color:var(--accent);font-size:13px}
+.all-sims-scroll{flex:1;min-height:0;overflow:auto;position:relative;overscroll-behavior:contain;border:1px solid var(--border);border-radius:7px}
+#allSimsSpacer{position:relative}.all-sims-list{position:absolute;width:100%;left:0}.all-sims-row{height:44px;width:100%;border:0;border-bottom:1px solid #35474e;border-radius:0;background:#203139}.all-sims-row:nth-child(even){background:#24363e}
+.all-sims-row strong,.all-sims-row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.all-sims-row span{color:var(--muted)}
+#residentPanel .inspector-actions{flex-wrap:wrap}#stopFollowing{color:#ffed63}
+@media(max-width:600px){.all-sims-page{padding:12px}.all-sims-columns,.all-sims-row{gap:8px;padding-left:8px;padding-right:8px}.all-sims-row{font-size:12px}}

@@ -1,5 +1,7 @@
 # Handoff — 2026-12-26
 
+**Latest inspector update:** [Follow Sim and All Sims](RESIDENTS.md#follow-and-full-roster) add client-only camera tracking and a virtualized searchable full-page roster of real current activities. 99/99 automated tests passed; Colossus visual review pending. No simulation behaviour change.
+
 **Latest implemented slice:** [Residents](RESIDENTS.md) adds opt-in identities, 30-year-old adult profiles, 15 named traits including rebelliousness, household/bed and clerk job assignment, real initial commutes, N paged inspection and B counts. Only the explicitly authorized AIworld name lists were reused. 94/94 automated tests and verified five-minute headless replay passed. User to inspect on Colossus; calendar, aging, births/deaths, shifts and additional trait policy are not implemented.
 
 **Current accepted baseline:** [Colossus mixed-city results](COLOSSUS_MIXED_CITY_2026-12-26.md) on commit 1497baf document 1,000 Sims, 600 vehicles, 50 shops and 64 homes with recovery/activities enabled. The user accepts imperfect natural conflicts and authorized the initial [resident identity/assignment slice](RESIDENTS.md). Remaining [resident architecture proposal](RESIDENT_ARCHITECTURE.md) stages require discussion. No further soak requested.

@@ -1,11 +1,14 @@
+import {createAllSimsList,activityText} from './all-sims.js';
 // Read-only, bounded and entirely opt-in (no updates while hidden/closed).
 const $=id=>document.getElementById(id);
-const label=r=>r.activity==='clerk-chat'?'Approach clerk':r.activity==='work'?'Clerk':r.activity==='chat'?'Conversation':r.activity==='browse'?'Browse':r.activity==='wander'?'Wander':r.activity==='leave'?'Leave shop':'Outdoor walk';
+const label=r=>activityText(r.activity,r.phase);
 const name=r=>r?.firstName?r.firstName+' '+r.lastName:'Sim #'+r?.id;
 const point=p=>p?Math.round(p.x*10)/10+', '+Math.round(p.z*10)/10:'—';
-export function createResidentInspector({send,revision,focus,changed,closeOther,metadata}){
+export function createResidentInspector({send,revision,focus,changed,closeOther,metadata,follow=()=>{},followId=()=>0,selectedChanged=()=>{}}){
   const panel=$('residentPanel'),button=$('residentButton');
-  let enabled=false,selected=0,serial=0,pending=null,lastSent=-Infinity,last=null,offset=0;
+  let enabled=false,selected=0,serial=0,pending=null,lastSent=-Infinity,lastRosterSent=-Infinity,last=null,offset=0;
+  const all=createAllSimsList({get:$,select:id=>select(id),back:()=>open()});all.close();
+  function syncFollow(){const following=followId();$('residentFollow').textContent=following&&following===selected?'Stop following':'Follow Sim';$('residentFollow').disabled=!(last?.selected?.id===selected&&selected>0);}
   function rows(id,entries){
     const dl=$(id);dl.replaceChildren();
     for(const [k,v] of entries){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=String(v);dl.append(dt,dd);}
@@ -27,7 +30,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
       span.textContent=label(r)+' · '+r.phase+(r.partner?' · #'+r.partner:'');b.append(strong,span);b.onclick=()=>select(r.id);list.append(b);
     }
     const r=data.selected,valid=r&&r.id===selected;
-    $('residentDetail').hidden=!valid;$('residentFocus').disabled=!valid;$('residentExport').disabled=false;
+    $('residentDetail').hidden=!valid;$('residentFocus').disabled=!valid;$('residentExport').disabled=false;syncFollow();
     if(!valid)return;
     const identity=r.identity;
     $('residentSelected').textContent=(identity?name(identity)+' · #'+r.id:'Sim #'+r.id)+' · '+label(r);
@@ -62,28 +65,33 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     }
   }
   function poll(){
-    if(panel.hidden||document.hidden||!enabled||!revision())return;
+    const roster=all.visible;
+    if((panel.hidden&&!roster)||document.hidden||!enabled||!revision())return;
     const now=performance.now();
     if(pending&&now-pending.at<6000)return;
-    if(now-lastSent<500)return;
-    const m={type:'inspect-resident',request:++serial,revision:revision(),residentId:selected,offset};
-    if(send(m)){pending={request:m.request,at:now};lastSent=now;}
+    if(now-lastSent<500||roster&&now-lastRosterSent<2000)return;
+    const m=roster?{type:'inspect-resident-roster',request:++serial,revision:revision()}:
+      {type:'inspect-resident',request:++serial,revision:revision(),residentId:selected,offset};
+    if(send(m)){pending={request:m.request,at:now,roster};lastSent=now;if(roster)lastRosterSent=now;}
   }
   function clear(){
-    offset=0;$('residentPages').hidden=true;selected=0;pending=null;last=null;$('residentId').value='';$('residentDetail').hidden=true;$('residentList').replaceChildren();$('residentFocus').disabled=$('residentExport').disabled=true;changed();
+    all.close();offset=0;$('residentPages').hidden=true;selected=0;pending=null;last=null;$('residentId').value='';$('residentDetail').hidden=true;$('residentList').replaceChildren();$('residentFocus').disabled=$('residentExport').disabled=true;syncFollow();changed();
   }
-  function close(){panel.hidden=true;button.setAttribute('aria-expanded','false');pending=null;changed();}
+  function close(){all.close();panel.hidden=true;button.setAttribute('aria-expanded','false');pending=null;changed();}
   function open(){
     if(!enabled)return;
-    closeOther();panel.hidden=false;button.setAttribute('aria-expanded','true');$('residentStatus').textContent='Requesting Sim data…';changed();poll();
+    if(all.visible){all.close();pending=null;}closeOther();panel.hidden=false;button.setAttribute('aria-expanded','true');$('residentStatus').textContent='Requesting Sim data…';changed();poll();
   }
   function select(id){
     if(!enabled||!Number.isInteger(id)||id<=0)return;
-    selected=id;$('residentId').value=id;$('residentDetail').hidden=true;$('residentFocus').disabled=$('residentExport').disabled=true;pending=null;last=null;
+    selectedChanged(id);selected=id;$('residentId').value=id;$('residentDetail').hidden=true;$('residentFocus').disabled=$('residentExport').disabled=true;pending=null;last=null;syncFollow();
     $('residentStatus').textContent='Inspecting Sim #'+id+'…';open();changed();poll();
   }
   function changePage(delta){if(!last?.roster)return;offset=Math.max(0,Math.min(last.roster.offset+delta*last.roster.limit,last.roster.total-1));pending=null;poll();}
   $('residentPrev').onclick=()=>changePage(-1);$('residentNext').onclick=()=>changePage(1);
+  function openAll(){if(!enabled)return;pending=null;panel.hidden=true;all.open();changed();poll();}
+  $('residentAll').onclick=openAll;
+  $('residentFollow').onclick=()=>{if(last?.selected?.id===selected){follow(selected,last.selected);syncFollow();}};
   button.onclick=()=>panel.hidden?open():close();$('residentClose').onclick=close;
   $('residentFind').onsubmit=e=>{e.preventDefault();select(Number($('residentId').value));};
   $('residentFocus').onclick=()=>{if(last?.selected?.id===selected)focus(selected,last.selected);};
@@ -92,8 +100,13 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     a.href=url;a.download='aisland-sim-'+(selected||'overview')+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   setInterval(poll,250);
-  return {select,close,toggle:()=>panel.hidden?open():close(),get selected(){return panel.hidden?0:selected;},get visible(){return !panel.hidden;},
-    receive(m){if(!pending||m.request!==pending.request||m.revision!==revision()||panel.hidden)return;pending=null;if(m.ok)show(m.inspection);else $('residentStatus').textContent=m.error??'Inspector failed';},
+  return {select,close,syncFollow,resize:all.resize,toggle:()=>panel.hidden?open():close(),get selected(){return panel.hidden?0:selected;},get visible(){return !panel.hidden;},get allVisible(){return all.visible;},
+    receive(m){
+      if(!pending||m.request!==pending.request||m.revision!==revision())return;
+      const roster=pending.roster;pending=null;
+      if(roster){if(all.visible){if(m.ok)all.show(m.inspection);else all.error(m.error??'Roster failed');}return;}
+      if(panel.hidden)return;if(m.ok)show(m.inspection);else $('residentStatus').textContent=m.error??'Inspector failed';
+    },
     reset(on){enabled=on;button.hidden=!on;clear();if(!on)close();else if(!panel.hidden){$('residentStatus').textContent='World changed; select a Sim';poll();}},
     disconnect(){clear();$('residentStatus').textContent='Disconnected';}
   };

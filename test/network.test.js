@@ -214,3 +214,29 @@ for(const mode of ['inline','worker'])test(mode+' named resident roster page and
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();b?.ws.terminate();await service.close();}
 });
+
+for(const mode of ['inline','worker'])test(mode+' full living roster includes non-participants, names and real current action; bounded refresh and revision',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',count:42,homes:4,shops:2,cars:0,buses:0,residents:true,activities:true};
+  const service=await createService({config,port:0,mode,log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a;
+  try{
+    a=eventClient(url);await until(()=>a.frames.length>=2);
+    const send=(request,revision=1)=>a.ws.send(JSON.stringify({type:'inspect-resident-roster',request,revision}));
+    const result=n=>a.messages.find(m=>m.type==='resident-roster'&&m.request===n);
+    // Avoid possible single buffered pose at the exact instant of a request.
+    send(1);await until(()=>result(1));let response=result(1);
+    if(!response.ok){await new Promise(r=>setTimeout(r,550));send(2);await until(()=>result(2));response=result(2);}
+    assert.ok(response.ok,response.error);
+    const i=response.inspection;assert.equal(i.rows.length,42);assert.equal(new Set(i.rows.map(x=>x[0])).size,42);
+    assert.ok(i.rows.every(r=>r.length===5&&r[1]&&r[2]));
+    assert.equal(i.rows.filter(r=>r[3]==='work').length,2);
+    assert.ok(i.rows.some(r=>r[3]==='outdoor'));assert.ok(i.rows.some(r=>r[3]==='home'));
+    send(3);await until(()=>result(3));assert.equal(result(3).ok,false);assert.match(result(3).error,/busy/);
+    a.ws.send(JSON.stringify({type:'reset',config:{...config,residents:false,activities:false,pedestrianRecovery:true,count:12}}));
+    await until(()=>a.frames.some(f=>f.revision===2));send(4,1);await until(()=>result(4));assert.equal(result(4).ok,false);assert.match(result(4).error,/World changed/);
+    await new Promise(r=>setTimeout(r,1900));send(5,2);await until(()=>result(5));
+    if(!result(5).ok){await new Promise(r=>setTimeout(r,500));send(6,2);await until(()=>result(6));assert.ok(result(6).ok);assert.equal(result(6).inspection.rows.length,12);}
+    else{assert.equal(result(5).inspection.rows.length,12);assert.ok(result(5).inspection.rows.every(r=>r[1]===''&&r[2]===''));}
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();await service.close();}
+});

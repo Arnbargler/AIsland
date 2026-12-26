@@ -32,6 +32,8 @@ test('resident generator adopts original names, stable traits, actual capacity, 
     if(p.home){assert.equal(data.identity.home.slotId,p.home.slotId);assert.ok(data.identity.home.members.every(m=>m.id!==p.id));}
     if(p.jobId){assert.equal(data.identity.job.id,p.jobId);assert.equal(data.identity.job.status,'assigned');}
   }
+  const roster=a.inspectResidentRoster();
+  for(const [id,,,activity,phase] of roster.rows){const d=a.inspectResident(id).selected;assert.equal(d.activity,activity);assert.equal(d.phase,phase);}
   assert.equal(a.inspectResident(0,0).participants.length,32);
   const next=a.inspectResident(40,32);assert.equal(next.roster.offset,32);assert.equal(next.participants.length,8);assert.equal(next.selected.identity.id,40);
   assert.throws(()=>a.inspectResident(9999),/not found/);

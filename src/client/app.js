@@ -7,6 +7,7 @@ import {createRenderLoop} from '/render-loop.js';
 import {makeVehicleView} from '/vehicle-view.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
 import {createResidentInspector} from '/resident-inspector.js';
+import {createSimFollower} from '/sim-follow.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
 let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
@@ -40,12 +41,17 @@ mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;sc
 const residentRing=new THREE.Mesh(new THREE.RingGeometry(.43,.53,24),new THREE.MeshBasicMaterial({color:0xffed63,side:THREE.DoubleSide}));
 residentRing.rotation.x=-Math.PI/2;residentRing.visible=false;scene.add(residentRing);
 let residentSlot=-1;
+const follower=createSimFollower(id=>{
+  $('stopFollowing').hidden=!id;$('stopFollowing').textContent=id?'Stop following #'+id:'Stop following';
+  residentInspector.syncFollow();dirty=true;
+});
+$('stopFollowing').onclick=()=>follower.stop();
 function simSlot(id){
   if(residentSlot>=0&&residentSlot<count&&ids[residentSlot]===id)return residentSlot;
   residentSlot=ids.subarray(0,count).indexOf(id);return residentSlot;
 }
 function fit(){
-  if(!world)return;
+  follower.stop();if(!world)return;
   const b=world.bounds;
   controls.target.set((b.minX+b.maxX)/2,0,(b.minZ+b.maxZ)/2);
   const vfov=THREE.MathUtils.degToRad(camera.fov),hfov=2*Math.atan(Math.tan(vfov/2)*camera.aspect);
@@ -54,12 +60,12 @@ function fit(){
   controls.update();
 }
 function streetClose(){
-  if(!streetView)return;
+  follower.stop();if(!streetView)return;
   const n=world.streets.nodes.reduce((a,b)=>Math.hypot(b.x,b.z)<Math.hypot(a.x,a.z)?b:a);
   controls.target.set(n.x,0,n.z);camera.position.set(n.x+34,26,n.z+40);controls.update();
 }
 function buildingClose(kind='shop',interior=false){
-  const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind&&(kind!=='home'||b.recipe===$('homeStyle').value));if(!candidates?.length)return;
+  follower.stop();const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind&&(kind!=='home'||b.recipe===$('homeStyle').value));if(!candidates?.length)return;
   const b=candidates.reduce((a,b)=>Math.hypot(b.origin.x,b.origin.z)<Math.hypot(a.origin.x,a.origin.z)?b:a);
   if(interior===true){
     $('hideRoofs').checked=true;buildingView?.hideRoofs(true);
@@ -82,7 +88,7 @@ function lighting(){
 function streetDebug(){streetView?.debug($('walkDebug').checked,$('vehicleDebug').checked);}
 function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose();});o.removeFromParent();}
 function setWorld(m){
-  const first=!world||world.schemaVersion!==m.definition.schemaVersion||Boolean(world.streets?.buildings?.length)!==Boolean(m.definition.streets?.buildings?.length)||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
+  follower.stop();const first=!world||world.schemaVersion!==m.definition.schemaVersion||Boolean(world.streets?.buildings?.length)!==Boolean(m.definition.streets?.buildings?.length)||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
   world=m.definition;config=m.config;curtainSequence=m.curtains?.sequence??0;clearTimeout(curtainMessageTimer);$('curtainMessage').hidden=true;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
   resetWindow();history.length=0;
   if(buildingView){buildingView.dispose();buildingView=null;}if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
@@ -162,7 +168,7 @@ function connect(){
   clearTimeout(reconnectTimer);connection('Connecting');offset=null;bestRtt=Infinity;
   socket=new WebSocket('ws://'+location.host+'/ws');socket.binaryType='arraybuffer';
   socket.onopen=()=>{connection('Connected','online');ping();};
-  socket.onclose=()=>{inspector.disconnect();residentInspector.disconnect();$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
+  socket.onclose=()=>{follower.stop();inspector.disconnect();residentInspector.disconnect();$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
   socket.onerror=()=>connection('Connection error','offline');
   socket.onmessage=e=>{
     try{
@@ -179,7 +185,7 @@ function connect(){
           if(m.revision===world?.revision){const state=buildingView?.windows.windows.get(m.windowId);curtainMessage(m.ok?(state?.closed?'Curtain closed':'Curtain opened'):(m.error||'Curtain change failed'));}
           break;
         case 'traffic-inspection':inspector.receive(m);break;
-        case 'resident-inspection':residentInspector.receive(m);break;
+        case 'resident-inspection':case 'resident-roster':residentInspector.receive(m);break;
         case 'pong':{
           const now=Date.now(),rtt=now-m.clientTime;
           if(rtt>=0&&rtt<=bestRtt+5){bestRtt=Math.min(bestRtt,rtt);offset=m.serverTime-(now+m.clientTime)/2;}break;
@@ -223,14 +229,15 @@ $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButto
 addEventListener('keydown',e=>{
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
   const key=e.key.toLowerCase();
+  if(residentInspector.allVisible){if(!e.repeat&&key==='n')residentInspector.toggle();return;}
   if(!e.repeat&&key==='b')toggle('statsPanel','statsButton');
   if(!e.repeat&&key==='g')toggle('settingsPanel','settingsButton');
   if(!e.repeat&&key==='v')inspector.toggle();
   if(!e.repeat&&key==='n')residentInspector.toggle();
-  if('wasdqe'.includes(key)&&key.length===1){keys.add(key);e.preventDefault();}
+  if('wasdqe'.includes(key)&&key.length===1){follower.stop();keys.add(key);e.preventDefault();}
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
-addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();residentInspector.resize();});
 const inspector=createTrafficInspector({
   send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
   view:()=>vehicleView,
@@ -239,20 +246,28 @@ const inspector=createTrafficInspector({
   changed:()=>{dirty=true;},
   closeSettings:()=>{residentInspector.close();$('settingsPanel').hidden=true;$('settingsButton').setAttribute('aria-expanded','false');},
   focus:id=>{
-    const p=vehicleView?.pose(id);if(!p)return;
+    follower.stop();const p=vehicleView?.pose(id);if(!p)return;
     controls.target.set(p.x,0,p.z);camera.position.set(p.x+15,12,p.z+17);controls.update();
   }
 });
+function centerSim(id,data,hideInside=true){
+  const i=simSlot(id),x=i>=0?current[i*3]:data.position.x,z=i>=0?current[i*3+1]:data.position.z;
+  if(hideInside&&data.building&&buildingView){$('hideRoofs').checked=true;buildingView.hideRoofs(true);}
+  controls.target.set(x,0,z);camera.position.set(x+7,13,z+7);controls.update();
+}
 const residentInspector=createResidentInspector({
   send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
   revision:()=>world?.revision,
   metadata:()=>({commit:meta?.commit,config,revision:world?.revision}),
   changed:()=>{dirty=true;if(!residentInspector.selected)residentRing.visible=false;},
   closeOther:()=>{inspector.close();$('settingsPanel').hidden=true;$('settingsButton').setAttribute('aria-expanded','false');},
-  focus:(id,data)=>{
-    const i=simSlot(id),x=i>=0?current[i*3]:data.position.x,z=i>=0?current[i*3+1]:data.position.z;
-    if(data.building&&buildingView){$('hideRoofs').checked=true;buildingView.hideRoofs(true);}
-    controls.target.set(x,0,z);camera.position.set(x+7,13,z+7);controls.update();
+  focus:(id,data)=>{follower.stop();centerSim(id,data);},
+  followId:()=>follower.id,
+  selectedChanged:id=>{if(follower.id&&follower.id!==id)follower.stop();},
+  follow:(id,data)=>{
+    if(follower.id===id){follower.stop();return;}
+    if(!haveFrame||simSlot(id)<0)return;
+    centerSim(id,data,false);follower.start(id);
   }
 });
 const picker=new THREE.Raycaster(),cursor=new THREE.Vector2();
@@ -269,7 +284,7 @@ function pickSim(ray){
 }
 function curtainMessage(message){clearTimeout(curtainMessageTimer);$('curtainMessage').textContent=message;$('curtainMessage').hidden=false;curtainMessageTimer=setTimeout(()=>{$('curtainMessage').hidden=true;},2800);}
 let clickStart=null;
-$('viewport').addEventListener('pointerdown',e=>{clickStart=e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;});
+$('viewport').addEventListener('pointerdown',e=>{if(e.button===2)follower.stop();clickStart=e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;});
 $('viewport').addEventListener('pointercancel',()=>{clickStart=null;});
 $('viewport').addEventListener('pointerup',e=>{
   const start=clickStart;clickStart=null;
@@ -296,8 +311,9 @@ function render(now){
     forward.multiplyScalar(z*speed).addScaledVector(right,x*speed);forward.y=y*speed;
     camera.position.add(forward);controls.target.add(forward);
   }
-  controls.update();
   const a=interpolation?Math.min(1,Math.max(0,(now-drawAt)/interval)):1;
+  if(haveFrame)follower.update(ids,count,previous,current,a,controls.target,camera.position);
+  controls.update();
   if(haveFrame&&(dirty||a<1)){
     for(let i=0,j=0;i<count;i++,j+=3){
       const x=previous[j]+(current[j]-previous[j])*a,z=previous[j+1]+(current[j+1]-previous[j+1])*a;
@@ -306,8 +322,9 @@ function render(now){
     }
     mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=a<1;
   }
-  if(residentInspector.selected&&haveFrame){
-    const i=simSlot(residentInspector.selected),j=i*3;
+  const highlight=residentInspector.selected||follower.id;
+  if(highlight&&haveFrame){
+    const i=simSlot(highlight),j=i*3;
     residentRing.visible=i>=0;
     if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
   }else residentRing.visible=false;

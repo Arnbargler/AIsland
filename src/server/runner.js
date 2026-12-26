@@ -93,6 +93,11 @@ export class Runner {
         if(!traffic)throw Error('No test vehicles in current world');
         this.emit({type:'result',requestId:msg.requestId,ok:true,inspection:traffic.inspect(msg.vehicleId)});
       }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
+    }else if(msg.type==='inspect-resident-roster'){
+      try{
+        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; open roster again');
+        this.emit({type:'result',requestId:msg.requestId,ok:true,inspection:this.kernel.inspectResidentRoster()});
+      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='inspect-resident'){
       try{
         if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; select again');

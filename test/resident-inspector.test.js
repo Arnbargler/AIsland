@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createResidentInspector} from '../src/client/resident-inspector.js';
 class Element{
-  constructor(){this.children=[];this.hidden=false;this.disabled=false;this.value='';this.textContent='';}
+  constructor(){this.children=[];this.style={};this.scrollTop=0;this.clientHeight=440;this.hidden=false;this.disabled=false;this.value='';this.textContent='';}
   replaceChildren(...nodes){this.children=nodes;this.textContent='';}
   append(...nodes){this.children.push(...nodes);}
   setAttribute(key,value){this[key]=value;}
@@ -65,5 +65,37 @@ test('named resident roster pages and N identity fields render with opt-in reque
     assert.match(el('residentTraits').children.map(c=>c.textContent).join(' '),/Rebelliousness 87 \/ 100/);
     assert.equal(el('residentIdentityPanel').hidden,false);
     ui.close();now=1503;poll();assert.equal(sent.length,3);
+  }finally{globalThis.document=original.document;globalThis.setInterval=original.setInterval;globalThis.performance=original.performance;}
+});
+
+test('Follow Sim toggles, All Sims opens one full-page roster, filters and returns to selected inspector',()=>{
+  const original={document:globalThis.document,setInterval:globalThis.setInterval,performance:globalThis.performance};
+  const els=new Map(),el=id=>{if(!els.has(id))els.set(id,new Element());return els.get(id);};
+  const sent=[];let now=0,poll,following=0;
+  globalThis.document={hidden:false,getElementById:el,createElement:()=>new Element()};
+  globalThis.setInterval=fn=>{poll=fn;return 1;};
+  globalThis.performance={now:()=>now};
+  try{
+    el('residentPanel').hidden=true;
+    const ui=createResidentInspector({send:m=>(sent.push(m),true),revision:()=>1,focus:()=>{},changed:()=>{},closeOther:()=>{},metadata:()=>({}),
+      followId:()=>following,follow:id=>{following=following===id?0:id;},selectedChanged:id=>{if(following!==id)following=0;}});
+    ui.reset(true);ui.toggle();
+    const detail={tick:10,count:3,stats:{participants:1,chats:0},participants:[{id:1,activity:'outdoor',phase:'moving'}],selected:null};
+    ui.receive({request:sent.at(-1).request,revision:1,ok:true,inspection:detail});
+    now=501;ui.select(1);ui.receive({request:sent.at(-1).request,revision:1,ok:true,inspection:{...detail,selected:{id:1,activity:'outdoor',phase:'moving',position:{x:1,z:2},target:{x:2,z:3},remainingSeconds:null,visits:0,blockedSeconds:0,active:true,traits:{curiosity:80},recent:[]}}});
+    el('residentFollow').onclick();assert.equal(following,1);assert.equal(el('residentFollow').textContent,'Stop following');
+    el('residentFollow').onclick();assert.equal(following,0);assert.equal(el('residentFollow').textContent,'Follow Sim');
+    el('residentFollow').onclick();assert.equal(following,1);
+    now=1002;el('residentAll').onclick();assert.ok(ui.allVisible);assert.ok(el('residentPanel').hidden);
+    assert.equal(sent.at(-1).type,'inspect-resident-roster');const req=sent.at(-1).request;
+    const roster={tick:20,rows:[[1,'Mary','Smith','work','using'],[2,'John','Brown','home','travel'],[3,'Ada','Allen','browse','using']]};
+    ui.receive({request:req,revision:2,ok:true,inspection:roster});assert.equal(el('allSimsList').children.length,0);
+    ui.receive({request:req,revision:1,ok:true,inspection:roster});assert.equal(el('allSimsList').children.length,3);
+    el('allSimsSearch').value='John';el('allSimsSearch').oninput();assert.equal(el('allSimsList').children.length,1);
+    assert.equal(el('allSimsList').children[0].children[1].textContent,'Travelling home');
+    now=1503;poll();assert.equal(sent.length,3,'full roster is not polled at sidebar frequency');
+    now=1600;el('allSimsList').children[0].onclick();assert.equal(ui.allVisible,false);assert.equal(ui.selected,2);assert.equal(following,0);
+    assert.equal(sent.at(-1).type,'inspect-resident');assert.equal(sent.at(-1).residentId,2);
+    ui.reset(false);assert.ok(el('allSimsPage').hidden);now=4000;poll();assert.equal(sent.length,4);
   }finally{globalThis.document=original.document;globalThis.setInterval=original.setInterval;globalThis.performance=original.performance;}
 });

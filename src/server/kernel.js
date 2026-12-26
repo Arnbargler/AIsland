@@ -227,6 +227,29 @@ export class Kernel {
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
       this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+(this.traffic?.hotBytes()??0)};
   }
+  residentActivity(i){
+    const id=this.id[i],r=this.residents?.people.get(id),action=this.activities?.people.get(id);
+    if(action&&action.kind!=='outdoor'&&this.activities.active.has(id))return {activity:action.kind,phase:action.phase};
+    if(!this.active[i])return {activity:'idle',phase:'idle'};
+    if(r?.home){
+      const p=this.residents.bedSlots.get(r.home.slotId)?.position,route=this.street?.routes[i]?.at(-1);
+      if(p&&route&&Math.hypot(p.x-route.x,p.z-route.z)<.01)return {activity:'home',phase:'travel'};
+    }
+    if(this.street?.net.links[this.walkLink[i]]?.kind==='interior')return {activity:'indoors',phase:'moving'};
+    return {activity:'outdoor',phase:'moving'};
+  }
+  inspectResidentRoster(){
+    // A bounded compact read of current living actors, no history, traits,
+    // detailed geometry or persistent subscription. Only on explicit request.
+    const rows=[];
+    for(let i=0;i<this.count;i++){
+      const id=this.id[i],r=this.residents?.people.get(id);
+      if(r&&r.lifeStatus!=='alive')continue;
+      const {activity,phase}=this.residentActivity(i);
+      rows.push([id,r?.firstName??'',r?.lastName??'',activity,phase]);
+    }
+    return {revision:this.world.definition.revision,tick:this.tick,rows};
+  }
   inspectResident(id,offset=0){
     if(!Number.isInteger(offset)||offset<0||offset>MAX_POPULATION)throw Error('Invalid roster offset');
     if(id&&!this.slots.has(id))throw Error('Sim not found');
@@ -253,9 +276,10 @@ export class Kernel {
     }
     if(this.residents){
       const {participants,...roster}=this.residents.page(offset);
-      data.participants=participants;data.roster={...roster,stats:this.residents.stats()};
+      data.participants=participants.map(r=>({...r,...this.residentActivity(this.slots.get(r.id))}));data.roster={...roster,stats:this.residents.stats()};
       if(data.selected){data.selected.identity=this.residents.inspect(id);data.selected.traits=this.residents.traits(id);}
     }
+    if(data.selected)Object.assign(data.selected,this.residentActivity(this.slots.get(id)));
     return data;
   }
   verify(){

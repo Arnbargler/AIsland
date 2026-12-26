@@ -17,7 +17,7 @@ const hostDefault='127.0.0.1';
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
-  ['/shared/streets.js','src/shared/streets.js'],['/shared/windows.js','src/shared/windows.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/street-view.js','src/client/street-view.js'],
+  ['/shared/streets.js','src/shared/streets.js'],['/shared/windows.js','src/shared/windows.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
   ['/buildings/manifest.json','assets/textures/buildings/manifest.json'],['/buildings/building-atlas.png','assets/textures/buildings/building-atlas.png'],['/street/manifest.json','assets/textures/street/manifest.json'],['/street/street-atlas.png','assets/textures/street/street-atlas.png'],
   ['/protocol.js','src/shared/protocol.js'],['/shared/protocol.js','src/shared/protocol.js'],['/vendor/three.module.js','node_modules/three/build/three.module.js'],
   ['/vendor/three.core.js','node_modules/three/build/three.core.js'],
@@ -158,7 +158,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
   });
   wss.on('connection',ws=>{
-    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false};
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false};
     clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
     ws.on('pong',()=>{c.alive=true;});
     json(ws,{type:'hello',meta},true);json(ws,world,true);
@@ -187,6 +187,20 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         try{const result=await command('set-curtain',{revision:m.revision,windowId:m.windowId,closed:m.closed});
           reply({ok:result.ok,error:result.error});}
         catch(e){reply({ok:false,error:e.message});}finally{c.curtainPending=false;}
+      }else if(m.type==='inspect-resident-roster'){
+        // At most one pending inspector operation per connection. Full lists
+        // are opt-in and sampled slowly, not included in pose keyframes.
+        if(!Number.isSafeInteger(m.request)||m.request<=0||!Number.isInteger(m.revision))return;
+        const reply=obj=>json(ws,{type:'resident-roster',request:m.request,revision:m.revision,...obj});
+        if(m.revision!==world.definition.revision){reply({ok:false,error:'World changed; open roster again'});return;}
+        if(c.inspecting||now-c.inspectAt<450||now-c.rosterAt<1800||ws.bufferedAmount>0){reply({ok:false,error:'Roster busy; retrying'});return;}
+        c.inspecting=true;c.inspectAt=c.rosterAt=now;
+        try{
+          const result=await command(m.type,{revision:m.revision});
+          if(world.definition.revision!==m.revision)reply({ok:false,error:'World changed; open roster again'});
+          else reply({ok:result.ok,inspection:result.inspection,error:result.error});
+        }catch(e){reply({ok:false,error:e.message});}
+        finally{c.inspecting=false;}
       }else if(m.type==='inspect-traffic'||m.type==='inspect-resident'){
         // Read-only, opt-in, one outstanding bounded owner request per client.
         const resident=m.type==='inspect-resident',field=resident?'residentId':'vehicleId';

@@ -30,6 +30,46 @@ N JSON export contains the displayed page and selected resident detail;
 it is not a full saved-game roster. N reads are revision-bound and rate
 limited; no extra fields in the binary movement stream.
 
+## Follow and full roster
+
+In N, select a Sim and press **Follow Sim**. The camera centers on and
+tracks the same interpolated stable-ID pose as the displayed capsule.
+Orbit and zoom still work, and closing the inspector does not stop tracking.
+The **Stop following** button in the top bar remains available. Selection
+of a different Sim, explicit camera positioning (center, close-up, fit),
+WASD/QE or right-drag panning cancels tracking, as do reset, disconnect and
+actor removal. Roof visibility remains the existing G preference. This is
+entirely local camera control; no Sim movement, command or activity changes.
+The dense-slot cache re-resolves the stable ID if a slot is swapped.
+
+**All Sims** opens a full-viewport scrollable roster with surname/name
+sorting, IDs, and current activity. Search by name, ID or activity;
+click any row to return to the inspector with that person selected.
+Back/Escape returns without changing the selected person. Named residents
+and anonymous test walkers in supported N modes are included, even when
+not participating in activities. Status is based on live actions/routes:
+assigned but not arrived clerks are not marked working; a physical initial
+home trip is labelled travelling home. No unsupported daily routines are
+inferred from assignments.
+
+The list uses an explicit revision-bound `inspect-resident-roster` request
+with compact ID/name/action/phase tuples. It refreshes at most once per
+two seconds only while visible and the tab is active; server independently
+rate-limits roster requests and uses existing bounded inspector/transport
+backpressure. Live movement frames are unchanged. All living actor IDs
+(up to 10,000) can be scrolled via a virtual row list: only visible rows
+plus a small buffer have DOM elements. No per-tick roster scan or polling
+while closed. Full roster/individual detail activity summaries share
+the same owner read method. Follow uses interpolated movement frames
+client-side whether or not the inspector is open.
+
+Tests cover stable-ID follow through slot changes/removal, preserving
+camera offsets, full-list filtering/render window, name-click selection,
+live-work/home activity labels, rate limiting and stale revisions in
+both owner modes. Final full suite: **99/99 passed** (development host).
+Actual browser UI/camera feel remains for Colossus visual review; no
+movement/traffic behaviour changed and no extended soak needed.
+
 ## Identity and generation
 
 `src/server/residents.js` is the simulation owner's cold resident store.
