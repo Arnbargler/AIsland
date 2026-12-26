@@ -15,7 +15,7 @@ const world=generateWorld(config),buildings=compileWorld(world).streetGeometry.b
 const homes=buildings.filter(b=>b.kind==='home'),never=()=>new Promise(()=>{});
 test('interior atlas is original deterministic shared padded tile data',()=>{
   const t=buildInteriorTextures();assert.deepEqual(t.manifest.materials.map(m=>m.id),Object.keys(INTERIOR_SURFACES));
-  assert.equal(t.atlas.image.width,576);assert.equal(t.atlas.image.height,432);
+  assert.equal(t.atlas.image.width,576);assert.equal(t.atlas.image.height,576);
   for(const [name,bytes] of t.files){
     const actual=readFileSync(new URL('../assets/textures/interiors/'+name,import.meta.url));
     if(name.endsWith('.png'))assertSamePixels(decodeGeneratedPng(actual),t.atlas.image,name);else assert.equal(actual.toString(),bytes);

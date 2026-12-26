@@ -114,7 +114,8 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
       assert.ok(Object.values(a).every(attr=>attr.array.every(Number.isFinite)));
     }
     assert.ok(others.some(m=>m.material.map===old&&m.material.name==='wall-brick'));
-    assert.ok(others.every(m=>m.material.normalMap!==normal));
+    assert.ok(others.filter(m=>!m.userData.furnitureFinish).every(m=>m.material.normalMap!==normal));
+    assert.ok(others.some(m=>m.userData.furnitureFinish&&m.material.name==='home-wood'&&m.material.normalMap===normal));
     view.homeShadows(true);assert.ok(home.every(m=>m.castShadow&&m.receiveShadow));assert.ok(others.every(m=>!m.castShadow));
     view.homeShadows(false);assert.ok(home.every(m=>!m.castShadow));
     view.hideRoofs(true);assert.ok(home.some(m=>!m.visible));assert.ok(view.windows.meshes.every(m=>m.visible));
@@ -225,6 +226,6 @@ test('all five exterior palettes share wood/stone regional batches alongside bou
       assert.equal(found.size,choices.length,role+' colours are present in unchanged regional mesh layout');
     }
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
-    assert.equal(triangles,216044);assert.equal(meshes.length,240);
+    assert.equal(triangles,216044);assert.equal(meshes.length,252);
   }finally{view.dispose();}
 });

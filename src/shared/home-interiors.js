@@ -22,7 +22,11 @@ export const INTERIOR_SURFACES=freeze({
   'interior-lino-check':{color:0xb4afa2,tileMeters:[.60,.60]},
   'interior-lino-speckle':{color:0xb7c2b0,tileMeters:[.72,.72]},
   'interior-carpet':{color:0xffffff,tileMeters:[.50,.50]},
-  'interior-tile':{color:0xd7d6c3,tileMeters:[.60,.60]}
+  'interior-tile':{color:0xd7d6c3,tileMeters:[.60,.60]},
+  'interior-fabric':{color:0xffffff,tileMeters:[.24,.24]},
+  'interior-tweed':{color:0xffffff,tileMeters:[.22,.22]},
+  'interior-plaid':{color:0xffffff,tileMeters:[.30,.30]},
+  'interior-laminate':{color:0xffffff,tileMeters:[.48,.48]}
 });
 export const INTERIOR_FINISHES=freeze({
   'plaster-cream':{surface:'interior-plaster',color:0xf1e3c9,role:'wall'},

@@ -1,6 +1,6 @@
 # Procedural home interiors (2026-12-26)
 
-The user spotted exterior clapboard on the inside of the Cape Cod house ("Faraday cage") and approved separate interior wall surfaces, seeded room finishes and a simple ceiling. Both existing houses share these improvements; the grocer remains the visual comparison baseline. No physical shell, openings, furniture, parking, lot, resident, curtain or movement changes. No new collision bodies, lights, server tick work or per-Sim data.
+The user spotted exterior clapboard on the inside of the Cape Cod house ("Faraday cage") and approved separate interior wall surfaces, seeded room finishes and a simple ceiling. Both existing houses share these improvements; the grocer remains the visual comparison baseline. The subsequent [furniture finish update](FURNITURE_FINISHES.md) expands this atlas to 15 tiles with unchanged original tile hashes and adds no triangles. Counts below are the original interior-only comparison. No physical shell, openings, furniture, parking, lot, resident, curtain or movement changes. No new collision bodies, lights, server tick work or per-Sim data.
 
 ## Room and finish contract
 

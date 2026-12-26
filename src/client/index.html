@@ -13,7 +13,7 @@
     <div class="brand"><strong>AIsland</strong><span>0.1 · Simulation testbed</span></div>
     <div id="connection" class="status" role="status"><i></i> Connecting</div>
     <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div id="fleetSummary" hidden><small>Vehicles</small><strong id="vehicleCount">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small id="fpsLabel">FPS</small><strong id="fps">—</strong></div></div>
-    <nav><button id="stopFollowing" type="button" hidden>Stop following</button><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
+    <nav><button id="firstPerson" type="button" title="F · WASD walk, Shift run, drag to look, Esc return to orbit" aria-pressed="false" disabled>First person</button><button id="stopFollowing" type="button" hidden>Stop following</button><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
   </header>
   <aside class="panel left" id="statsPanel" hidden>
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
@@ -125,7 +125,7 @@
     <header class="all-sims-head"><div><h2>All Sims</h2><p id="allSimsStatus" class="muted" role="status">Loading living Sims…</p></div><label class="all-sims-search"><input id="allSimsSearch" type="search" placeholder="Filter by name, ID or activity" aria-label="Filter Sims" autocomplete="off"></label><button id="allSimsBack" type="button">Back to inspector</button></header>
     <div id="allSimsScroll" class="all-sims-scroll" tabindex="0" aria-label="Living Sim roster"><div id="allSimsSpacer"><div id="allSimsList" class="all-sims-list"></div></div></div>
   </section>
-  <footer><span id="worldInfo">Waiting for map</span><span>Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window: curtains</span><span id="curtainMessage" role="status" hidden></span><span id="stale" role="status"></span></footer>
+  <footer><span id="worldInfo">Waiting for map</span><span id="cameraHelp">Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window: curtains</span><span id="curtainMessage" role="status" hidden></span><span id="stale" role="status"></span></footer>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

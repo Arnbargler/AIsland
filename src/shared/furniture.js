@@ -1,6 +1,7 @@
 // Independent reusable furniture catalogue. Local X across face, +Z toward user.
 // Instance IDs and poses belong to world data, not mesh identities. Geometry,
 // footprints and interaction anchors are compiled from the same rigid transform.
+import {compileFurnitureFinishes} from './furniture-finishes.js';
 const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
 const fail=m=>{throw Error('Invalid furniture: '+m);};
 const id=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,60}$/.test(v);
@@ -106,13 +107,13 @@ export function rectFor(pose,r){
 export const rectanglesOverlap=(a,b)=>a.minX<b.maxX-1e-7&&a.maxX>b.minX+1e-7&&a.minZ<b.maxZ-1e-7&&a.maxZ>b.minZ+1e-7;
 export const rectangleFits=(a,b)=>a.minX>=b.minX-1e-7&&a.maxX<=b.maxX+1e-7&&a.minZ>=b.minZ-1e-7&&a.maxZ<=b.maxZ+1e-7;
 const vector=(pose,x,z)=>({x:pose.right.x*x+pose.front.x*z,z:pose.right.z*x+pose.front.z*z});
-export function compileFurniture(placements,building){
+export function compileFurniture(placements,building,seed=42){
   if(!Array.isArray(placements)||placements.length>64)fail('placement count');
   const ids=new Set(),out=[];
   for(const p of placements){
     const model=Object.hasOwn(FURNITURE_CATALOG,p?.model)?FURNITURE_CATALOG[p.model]:null;
     if(!p||!model||!id(p.id)||ids.has(p.id)||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isInteger(p.rotation)||p.rotation<0||p.rotation>3)fail('placement '+p?.id);
-    const keys=['id','model','x','z','rotation',...(model.stock?['stock']:[])];
+    const keys=['id','model','x','z','rotation',...(model.stock?['stock']:[]),...(Object.hasOwn(p,'appearance')?['appearance']:[])];
     if(Object.keys(p).length!==keys.length||!keys.every(k=>Object.hasOwn(p,k))||(model.stock&&!model.stock.includes(p.stock)))fail('fields/stock '+p.id);
     ids.add(p.id);
     const [r,f]=quarterAxes(p.rotation),origin=transform(building,p.x,p.z);
@@ -127,8 +128,9 @@ export function compileFurniture(placements,building){
     const slots=model.slots.map(s=>({id:uid+':'+s.id,furniture:uid,role:s.role,position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
     // Instance pose and model remain independent from the building shell. Later
     // live movement will update the authoritative pose and revalidate access.
+    const appearance=compileFurnitureFinishes(building,p,model.parts,seed);
     out.push({id:uid,placement:p.id,model:model.id,stock:p.stock??null,movable:model.movable,...pose,bounds,slots,
-      parts:model.parts.map(part=>part.material==='stock'?{...part,material:p.stock}:part)});
+      parts:model.parts.map(part=>part.material==='stock'?{...part,material:p.stock}:part),...(appearance?{appearance}:{})});
   }
   return out.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
 }

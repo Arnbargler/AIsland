@@ -1,0 +1,84 @@
+export const WALK_EYE_HEIGHT=1.65,WALK_RADIUS=.24;
+const CELL=8,EPS=.00001,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const key=(x,z)=>x+':'+z;
+function intersects(x,z,nx,nz,r){
+  let lo=0,hi=1;
+  for(const [a,b,min,max] of [[x,nx,r.minX,r.maxX],[z,nz,r.minZ,r.maxZ]]){
+    const d=b-a;
+    if(d===0){if(a<min||a>max)return false;continue;}
+    const t=(min-a)/d,u=(max-a)/d;
+    lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    if(lo>hi)return false;
+  }
+  return lo<=hi;
+}
+// Index once per world or first entry; grid entries contain radius-expanded
+// conservative rectangles. Sweeps never pass through walls/furniture.
+export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS){
+  const b={minX:bounds.minX+radius,maxX:bounds.maxX-radius,minZ:bounds.minZ+radius,maxZ:bounds.maxZ-radius},cells=new Map();
+  const within=(x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
+  function visit(x,z,nx,nz,fn){
+    for(let ix=Math.floor(Math.min(x,nx)/CELL);ix<=Math.floor(Math.max(x,nx)/CELL);ix++)
+      for(let iz=Math.floor(Math.min(z,nz)/CELL);iz<=Math.floor(Math.max(z,nz)/CELL);iz++)
+        if(fn(ix,iz))return true;
+    return false;
+  }
+  for(const r of rectangles){
+    const p={minX:r.minX-radius,maxX:r.maxX+radius,minZ:r.minZ-radius,maxZ:r.maxZ+radius};
+    visit(p.minX,p.minZ,p.maxX,p.maxZ,(x,z)=>{const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);});
+  }
+  function clear(x,z,nx=x,nz=z){
+    if(!within(x,z)||!within(nx,nz))return false;
+    return !visit(x,z,nx,nz,(ix,iz)=>cells.get(key(ix,iz))?.some(r=>intersects(x,z,nx,nz,r)));
+  }
+  function drop(x,z){
+    x=clamp(x,b.minX,b.maxX);z=clamp(z,b.minZ,b.maxZ);
+    if(clear(x,z))return {x,z};
+    // Preserve the camera's ground projection when clear; otherwise try
+    // nearby free points at progressively increasing radial distances.
+    for(let r=.25;r<=24;r+=.25){
+      const n=Math.max(16,Math.ceil(2*Math.PI*r/.25));
+      for(let i=0;i<n;i++){
+        const a=2*Math.PI*i/n,nx=x+Math.cos(a)*r,nz=z+Math.sin(a)*r;
+        if(clear(nx,nz))return {x:nx,z:nz};
+      }
+    }
+    return null;
+  }
+  function step(x,z,dx,dz){
+    let nx=clamp(x+dx,b.minX,b.maxX),nz=clamp(z+dz,b.minZ,b.maxZ);
+    if(clear(x,z,nx,nz))return {x:nx,z:nz};
+    // Slide along a wall. Prefer preserving the larger movement component.
+    for(const axis of Math.abs(dx)>=Math.abs(dz)?['x','z']:['z','x']){
+      const tx=axis==='x'?nx:x,tz=axis==='z'?nz:z;
+      if(clear(x,z,tx,tz)){x=tx;z=tz;}
+      else{
+        // Approach collision closely without entering expanded footprint.
+        let lo=0,hi=1;
+        for(let i=0;i<12;i++){
+          const m=(lo+hi)/2;
+          if(clear(x,z,x+(tx-x)*m,z+(tz-z)*m))lo=m;else hi=m;
+        }
+        const fraction=Math.max(0,lo-EPS);x+=(tx-x)*fraction;z+=(tz-z)*fraction;
+      }
+    }
+    return {x,z};
+  }
+  return {clear,drop,step};
+}
+export function createWalkCamera(space,origin,direction){
+  const p=space.drop(origin.x,origin.z);if(!p)return null;
+  let x=p.x,z=p.z,yaw=Math.hypot(direction.x,direction.z)>1e-8?Math.atan2(direction.x,-direction.z):0,pitch=0;
+  function look(dx,dy){yaw+=dx*.004;pitch=clamp(pitch-dy*.004,-Math.PI*.475,Math.PI*.475);}
+  // Drag right turns right; positive pitch looks up. Walking is level
+  // irrespective of pitch, with normalized diagonal speed.
+  function move(keys,dt){
+    const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a')),length=Math.hypot(forward,side);
+    if(!length||dt<=0)return;
+    const speed=(keys.has('shift')?4.5:1.8)*Math.min(.1,dt)/length;
+    const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed,dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*side)*speed;
+    const next=space.step(x,z,dx,dz);x=next.x;z=next.z;
+  }
+  function pose(){return {x,y:WALK_EYE_HEIGHT,z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)};}
+  return {look,move,pose};
+}

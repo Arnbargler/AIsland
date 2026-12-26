@@ -57,6 +57,25 @@ function sample(id,x,y,seed){
       const fleck=hash(x,y,seed+99);return shade(fleck>.92?[142,159,143]:fleck<.06?[222,211,176]:[184,193,169],cloud+grain*8+4*wave(u*17,v*13));
     }
     case 'interior-carpet':return shade([210,210,210],grain*24+cloud+5*((x+y)%2?1:-1));
+    case 'interior-fabric':{
+      const weave=5*Math.cos(TAU*u*32)+4*Math.cos(TAU*v*32)+3*Math.cos(TAU*(u+v)*32);
+      return shade([216,216,216],weave+grain*9+cloud);
+    }
+    case 'interior-tweed':{
+      const a=Math.floor(x/2),b=Math.floor(y/2);
+      const thread=((a+b)%2?11:-11)+18*(hash(a,b,seed+71)-.5);
+      return shade([202,202,202],thread+grain*13+cloud);
+    }
+    case 'interior-plaid':{
+      const a=distance(u*2),b=distance(v*2);
+      const band=a<.13||b<.13?-38:0,overlap=a<.13&&b<.13?-21:0;
+      const pin=(a>.17&&a<.21)||(b>.17&&b<.21)?25:0;
+      return shade([213,213,213],band+overlap+pin+grain*7+3*((x+y)%2?1:-1));
+    }
+    case 'interior-laminate':{
+      const speck=hash(x,y,seed+91),mottle=7*wave(u*11,v*9)+4*wave(u*23,v*17);
+      return shade([218,218,218],mottle+grain*7+(speck>.94?-24:speck<.06?13:0));
+    }
     case 'interior-tile':{
       const a=fract(u*4),b=fract(v*4),row=Math.floor(v*4),col=Math.floor(u*4);
       const line=a<.045||b<.045?[139,140,130]:a<.075||b<.075?[241,238,216]:[216,219,203];
@@ -72,7 +91,7 @@ export function buildInteriorTextures(seed=42){
     }
     return {id,tileMeters,image:{width:S,height:S,data}};
   });
-  const atlas=packAtlas(tiles,8),manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original deterministic procedural AIsland plaster, wallpapers, wood, linoleum, carpet and ceramic tile.',
+  const atlas=packAtlas(tiles,8),manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original deterministic procedural AIsland plaster, wallpapers, wood, linoleum, carpet and ceramic tile, woven fabrics, tweed, plaid and laminate.',
     atlas:{file:'interior-atlas.png',width:atlas.image.width,height:atlas.image.height,paddingPixels:8,origin:'top-left'},
     materials:tiles.map((t,i)=>({id:t.id,tileMeters:t.tileMeters,atlasRegionPx:atlas.regions[i],rgbSha256:createHash('sha256').update(t.image.data).digest('hex')}))};
   return {atlas,manifest,files:new Map([['interior-atlas.png',encodePng(atlas.image)],['manifest.json',JSON.stringify(manifest,null,2)+'\n']])};
@@ -80,5 +99,5 @@ export function buildInteriorTextures(seed=42){
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const out=resolve(ROOT,'assets/textures/interiors');mkdirSync(out,{recursive:true});
   for(const [name,bytes] of buildInteriorTextures().files)writeFileSync(resolve(out,name),bytes);
-  console.log('Generated eleven shared interior materials in '+out);
+  console.log('Generated '+Object.keys(INTERIOR_SURFACES).length+' shared interior materials in '+out);
 }

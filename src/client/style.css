@@ -19,3 +19,5 @@
 .all-sims-row strong,.all-sims-row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.all-sims-row span{color:#c8d8dc;font-size:11px}
 #residentPanel .inspector-actions{flex-wrap:wrap}#stopFollowing{color:#ffed63}
 @media(max-width:600px){.all-sims-page{padding:10px}.all-sims-search{order:3;width:100%}}
+
+#firstPerson[aria-pressed=true]{background:#35515b;border-color:#83aaad;color:#b9f5e4} .top nav{flex-wrap:wrap}

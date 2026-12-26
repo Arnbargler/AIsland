@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "seed": 42,
   "colorSpace": "sRGB",
-  "provenance": "Original deterministic procedural AIsland plaster, wallpapers, wood, linoleum, carpet and ceramic tile.",
+  "provenance": "Original deterministic procedural AIsland plaster, wallpapers, wood, linoleum, carpet and ceramic tile, woven fabrics, tweed, plaid and laminate.",
   "atlas": {
     "file": "interior-atlas.png",
     "width": 576,
-    "height": 432,
+    "height": 576,
     "paddingPixels": 8,
     "origin": "top-left"
   },
@@ -175,6 +175,66 @@
         "height": 128
       },
       "rgbSha256": "dc4c87b572fafbe0b4c56a4ba08c5d90f86e087dfcf49bf458f00c368245a039"
+    },
+    {
+      "id": "interior-fabric",
+      "tileMeters": [
+        0.24,
+        0.24
+      ],
+      "atlasRegionPx": {
+        "id": "interior-fabric",
+        "x": 440,
+        "y": 296,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "3ea94d1e28e33dc2caece25c2bf07ba0dc66a399f5d232e25322733f52d091d2"
+    },
+    {
+      "id": "interior-tweed",
+      "tileMeters": [
+        0.22,
+        0.22
+      ],
+      "atlasRegionPx": {
+        "id": "interior-tweed",
+        "x": 8,
+        "y": 440,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "bb1566745a27f5c15f3bcf396194bed1bfeed03ec4d0f16c1c2d28627cbd1b4d"
+    },
+    {
+      "id": "interior-plaid",
+      "tileMeters": [
+        0.3,
+        0.3
+      ],
+      "atlasRegionPx": {
+        "id": "interior-plaid",
+        "x": 152,
+        "y": 440,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "ee2a8320ae6e7af67ed1f2737cd8dcd4a261adbd0708ef5a75a242a57fab0717"
+    },
+    {
+      "id": "interior-laminate",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "atlasRegionPx": {
+        "id": "interior-laminate",
+        "x": 296,
+        "y": 440,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "f22db1c90f63b5cc4172f21077569b8db3499b19ab09f04a7113b2653640be81"
     }
   ]
 }

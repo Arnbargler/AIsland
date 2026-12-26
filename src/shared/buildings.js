@@ -124,7 +124,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
       if(!fits(worldRect(b,part),lot.footprint))fail('part outside lot '+part.id);
       if(part.solid)b.walls.push({...worldRect(b,part),id:b.id+':'+part.id});
     }
-    b.furniture=compileFurniture(Object.hasOwn(p,'furniture')?p.furniture:recipe.furniture,b);
+    b.furniture=compileFurniture(Object.hasOwn(p,'furniture')?p.furniture:recipe.furniture,b,seed);
     b.slots=b.furniture.flatMap(f=>f.slots);
     for(const f of b.furniture)b.walls.push({...f.bounds,id:f.id});
     b.parking=recipe.parking.map(s=>{
