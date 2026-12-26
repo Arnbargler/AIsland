@@ -7,6 +7,8 @@ import {createRenderLoop} from '/render-loop.js';
 import {makeVehicleView} from '/vehicle-view.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
 import {createResidentInspector} from '/resident-inspector.js';
+import {VISUAL_THEMES,DEFAULT_VISUAL_THEME} from '/shared/visual-themes.js';
+import {createThemeSwitcher} from '/theme-loader.js';
 import {createWalkSpace,createWalkCamera} from '/walk-camera.js';
 import {LAMP_BASE_RADIUS} from '/shared/streets.js';
 import {createSimFollower} from '/sim-follow.js';
@@ -17,6 +19,25 @@ let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
 let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,curtainMessageTimer;
+let desiredTheme=DEFAULT_VISUAL_THEME;
+try{const saved=localStorage.getItem('aisland.visualTheme');if(Object.hasOwn(VISUAL_THEMES,saved))desiredTheme=saved;}catch{}
+for(const theme of Object.values(VISUAL_THEMES)){
+  const option=document.createElement('option');option.value=theme.id;option.textContent=theme.label;$('visualTheme').append(option);
+}
+$('visualTheme').value=desiredTheme;
+function applyVisualTheme(pack){streetView?.applyVisualTheme(pack);buildingView?.applyVisualTheme(pack);}
+const themes=createThemeSwitcher({install:applyVisualTheme,onStatus:(state,id,message)=>{
+  if(state==='loading')$('themeStatus').textContent='Loading '+VISUAL_THEMES[id].label+'…';
+  else if(state==='ready'){
+    desiredTheme=id;$('visualTheme').value=id;$('themeStatus').textContent='Theme applied locally';
+    try{localStorage.setItem('aisland.visualTheme',id);}catch{}
+  }else{
+    desiredTheme=themes.current?.theme.id??DEFAULT_VISUAL_THEME;$('visualTheme').value=desiredTheme;
+    $('themeStatus').textContent='Theme unavailable: '+message;
+  }
+}});
+$('visualTheme').onchange=()=>{desiredTheme=$('visualTheme').value;themes.select(desiredTheme);};
+
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x324750);
 const skyLight=new THREE.HemisphereLight(0xe4f3f9,0x748177,2.0);scene.add(skyLight);
 const sun=new THREE.DirectionalLight(0xfff2dc,2.1);sun.position.set(100,200,100);scene.add(sun,sun.target,obstacles);
@@ -154,9 +175,9 @@ function setWorld(m){
   if(buildingView){buildingView.dispose();buildingView=null;}if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
   if(world.schemaVersion===2){
-    streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;});scene.add(streetView.group);
+    streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;},undefined,{themeManaged:true});scene.add(streetView.group);
     if(streetView.compiled.buildings.length){
-      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
+      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
     }
     if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);}
     if(first){$('grid').checked=false;$('markerScale').value='1';markerScale=1;}
@@ -165,7 +186,7 @@ function setWorld(m){
   ground=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({color:0x7d9389}));
   ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
   const buildings=streetView?.compiled.buildings??[],shops=buildings.filter(b=>b.kind==='shop'),homes=buildings.filter(b=>b.kind==='home');
-  $('streetClose').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
+  $('streetClose').hidden=$('themeRow').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
   $('homeStyleRow').hidden=$('homeClose').hidden=$('homeInterior').hidden=$('homeTextureStatus').hidden=$('interiorTextureStatus').hidden=$('homeShadowsRow').hidden=!homes.length;
   if(homes.length)$('homeTextureStatus').textContent='Loading home material atlases…';
   for(const option of $('homeStyle').options)option.disabled=!homes.some(b=>b.recipe===option.value);
@@ -184,6 +205,7 @@ function setWorld(m){
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+shops.length+' shops · '+homes.length+' homes':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
   inspector.reset(!!vehicleView);residentInspector.reset(!!(config.activities||config.pedestrianRecovery||config.residents));residentSlot=-1;residentRing.visible=false;
+  if(streetView){if(themes.current)applyVisualTheme(themes.current);if(!themes.current&&!themes.pending)themes.select(desiredTheme);}
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
 const cap=(a,v)=>{if(a.length<1200)a.push(v);};
@@ -426,7 +448,7 @@ function rows(id,values){
 }
 function updateUI(){
   const s=serverStats||{},t=transport||{},now=performance.now(),duration=(now-windowStart)/1000;
-  local={windowSeconds:duration,fps:frames/duration,visibility:document.visibilityState,vehicles:vehicleView?.count??0,renderMode:$('uncapped').checked?'uncapped-submission':'display-sync',night:$('night').checked,camera:{mode:walk?'first-person':'orbit',position:camera.position.toArray(),target:controls.target.toArray()},receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
+  local={windowSeconds:duration,visualTheme:themes.current?.theme.id??null,fps:frames/duration,visibility:document.visibilityState,vehicles:vehicleView?.count??0,renderMode:$('uncapped').checked?'uncapped-submission':'display-sync',night:$('night').checked,camera:{mode:walk?'first-person':'orbit',position:camera.position.toArray(),target:controls.target.toArray()},receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
     frame:summary(frameTimes),arrival:summary(arrivalTimes),age:summary(ageTimes),decode:summary(decodeTimes),
     drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
     instanceUploadBytes:(count+(vehicleView?.count??0)*7)*64,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
@@ -537,7 +559,7 @@ function updateUI(){
 }
 setInterval(updateUI,1000);
 $('export').onclick=()=>{
-  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{markerScale,interpolation,antialias:$('aa').checked,homeShadows:$('homeShadows').checked,homeShadowsActive:shadowActive,grid:$('grid').checked,night:$('night').checked,uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,hideRoofs:$('hideRoofs').checked,pixelRatio:renderer.getPixelRatio()},
+  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{visualTheme:themes.current?.theme.id??null,markerScale,interpolation,antialias:$('aa').checked,homeShadows:$('homeShadows').checked,homeShadowsActive:shadowActive,grid:$('grid').checked,night:$('night').checked,uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,hideRoofs:$('hideRoofs').checked,pixelRatio:renderer.getPixelRatio()},
     browser:navigator.userAgent,server:serverStats,transport,client:local,windows:history};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='aisland-profile-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

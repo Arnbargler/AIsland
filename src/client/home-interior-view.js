@@ -3,7 +3,7 @@
 import {INTERIOR_FINISHES,INTERIOR_SURFACES} from '../shared/home-interiors.js';
 import {HOME_FINISHES} from '../shared/home-finishes.js';
 const paint={material:'interior-plaster',tint:0xf5f2e7};
-const prop=id=>{const f=INTERIOR_FINISHES[id]??HOME_FINISHES[id];return {material:f.surface,tint:f.color};};
+const prop=id=>{const f=INTERIOR_FINISHES[id]??HOME_FINISHES[id];return {material:f.surface,tint:f.color,finish:id};};
 export const isInteriorMaterial=id=>Object.hasOwn(INTERIOR_SURFACES,id);
 const sideAxis={front:['z',1],back:['z',-1],left:['x',-1],right:['x',1]};
 const min=a=>'min'+a.toUpperCase(),max=a=>'max'+a.toUpperCase();

@@ -1,4 +1,6 @@
-# Visual direction — 1950s North American metropolis
+# Visual direction — initial 1950s North American metropolis
+
+**2026-12-26 update:** User likes existing modular buildings but wants interchangeable [1950s, 1980s and Modern texture packs](VISUAL_THEMES.md). The following approved concepts are the original architectural references, not a restriction on selectable visual era.
 
 **Agreed 2026-12-25.** AIsland's approximately 1 km × 1 km city should evoke a mid-century North American metropolis using a coherent mix of three selected architectural styles. The emphasis is on the character of the buildings and streets, not a prescribed city layout or a photorealistic period reconstruction. Design original, modular low-poly assets from scratch.
 

@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 1,
+  "id": "modern",
+  "provenance": "Original deterministic AIsland material reinterpretations and existing original atlas-derived surfaces; no external images.",
+  "sheets": [
+    {
+      "file": "large.png",
+      "width": 1152,
+      "height": 864,
+      "patches": [
+        {
+          "family": "homes",
+          "id": "home-siding-photo",
+          "source": {
+            "x": 0,
+            "y": 0,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "8f82aa4c0b8bfee647fdce1d0f8b2d6c85da3f1e1749eea2879d28d38385eaa3"
+        },
+        {
+          "family": "homeNormal",
+          "id": "home-siding-photo",
+          "source": {
+            "x": 288,
+            "y": 0,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "1d686edca57331c384f003fca8470ee241fa43ffcc64069045909e381370529d"
+        },
+        {
+          "family": "homes",
+          "id": "home-shingles",
+          "source": {
+            "x": 576,
+            "y": 0,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "9f04dd6b842cd1e4e55c70d69722f1569eeee3cfbe2ad24481ad8f4b821dd2f1"
+        },
+        {
+          "family": "homeNormal",
+          "id": "home-shingles",
+          "source": {
+            "x": 864,
+            "y": 0,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "e008689d6212c1850d1f329fef1a96adc4fce5c15384266dd175c586573b70dd"
+        },
+        {
+          "family": "buildings",
+          "id": "wall-brick",
+          "source": {
+            "x": 0,
+            "y": 288,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "17bce45981c34e7102b75235138b09f2d7993474c86ae42c8c3310378b051f05"
+        },
+        {
+          "family": "buildings",
+          "id": "cream-stone",
+          "source": {
+            "x": 288,
+            "y": 288,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "79f075bbd127dc2bb4ba95bf06202b4716f83a093e6d91dfe63fc7bf3c05d8f3"
+        },
+        {
+          "family": "buildings",
+          "id": "shop-floor",
+          "source": {
+            "x": 576,
+            "y": 288,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "1573a50ded34d6c547dd6983910fec9278b2479536e6979f27d258383dc8ce1a"
+        },
+        {
+          "family": "buildings",
+          "id": "grocer-sign",
+          "source": {
+            "x": 864,
+            "y": 288,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "6008155d497a68916ba8b1b65748830a02b341033ff4156afd63d18e99849188"
+        },
+        {
+          "family": "street",
+          "id": "sidewalk-brick",
+          "source": {
+            "x": 0,
+            "y": 576,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "75225cc2aee4c2a8be167abd1f7ab7c9b144e9c756060b8f468686835cbb6962"
+        },
+        {
+          "family": "street",
+          "id": "sidewalk-concrete",
+          "source": {
+            "x": 288,
+            "y": 576,
+            "width": 288,
+            "height": 288
+          },
+          "rgbSha256": "488a97bd60956a28b1a54a14722957bbba297a9531bd1b3911682ebd29c73e27"
+        }
+      ]
+    },
+    {
+      "file": "small.png",
+      "width": 576,
+      "height": 576,
+      "patches": [
+        {
+          "family": "interiors",
+          "id": "interior-plaster",
+          "source": {
+            "x": 0,
+            "y": 0,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "5faf907915e952bc1c06a365f6093c24e6285edc41c5102fa2273eacd3c9f9d4"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-floral",
+          "source": {
+            "x": 144,
+            "y": 0,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "b8b63ccfa653a0ffcf3a5bee822bcca8c6a4dc1ab2b5a998455e63381ee77f48"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-stripe",
+          "source": {
+            "x": 288,
+            "y": 0,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "6d62f4e12d37315a4d9d1a5b6188a4ea4e1d1492d6b2c0d9ff412cfce3b8a436"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-diamond",
+          "source": {
+            "x": 432,
+            "y": 0,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "f1785a19988e50a51dc142b192d63fad1b643b4db5214d14f43ee3edf1af8a2d"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-atomic",
+          "source": {
+            "x": 0,
+            "y": 144,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "18b7c878a9a8b1a6b2c9f1aeb1eab83e4c2ae5f452fff1011c8e6a63d78afa65"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-panel",
+          "source": {
+            "x": 144,
+            "y": 144,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "99de09ad9cf716dd4a47f28b0b7a80767f2bceae534ecdd0d453ff8d8a5db9da"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-hardwood",
+          "source": {
+            "x": 288,
+            "y": 144,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "35f3c14469871f255985603a8625a8dd452ed3e08c6e0ed1ca4823b7792ee50b"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-lino-check",
+          "source": {
+            "x": 432,
+            "y": 144,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "a203ae2131c5223a879f5ff99aad5552fa9693cf039af88e7042a0e7e076651b"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-lino-speckle",
+          "source": {
+            "x": 0,
+            "y": 288,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "370e313ee5d6a65e28e3db03c791fd5aaad9f27b815120dc8253e64882b31708"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-carpet",
+          "source": {
+            "x": 144,
+            "y": 288,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "7510c744f832a71ff9945f2d9526a3390447113a8b4612734b07640072fff43b"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-tile",
+          "source": {
+            "x": 288,
+            "y": 288,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "a203ae2131c5223a879f5ff99aad5552fa9693cf039af88e7042a0e7e076651b"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-fabric",
+          "source": {
+            "x": 432,
+            "y": 288,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "1be1f97830392487eac2c2dd8c051e213c11a99f0622eb6526995f63bfc2e83f"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-tweed",
+          "source": {
+            "x": 0,
+            "y": 432,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "d5b2fe016dd62bfcb9b93a2545e4fcd98744f12f317e2c3c3cfadafa3b4ef120"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-plaid",
+          "source": {
+            "x": 144,
+            "y": 432,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "66cc235c68f0a3f87733c17d7f55545d93ef4548c2c51c327b2120f700ab6a13"
+        },
+        {
+          "family": "interiors",
+          "id": "interior-laminate",
+          "source": {
+            "x": 288,
+            "y": 432,
+            "width": 144,
+            "height": 144
+          },
+          "rgbSha256": "7505e2afc6abd8a2ae09caa45a4bca947793896e39e6e3bfe1a2e1dc543b08cb"
+        }
+      ]
+    }
+  ],
+  "curtains": {
+    "file": "curtains.png",
+    "width": 512,
+    "height": 256
+  }
+}

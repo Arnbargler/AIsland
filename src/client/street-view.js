@@ -11,6 +11,12 @@ export function makeAtlasLoader(manifestUrl,atlasUrl,analyzeTile){
     const manifest=await response.json();
     const texture=await new THREE.TextureLoader().loadAsync(atlasUrl);
     texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=1;
+    return analyzeAtlas(texture,manifest,analyzeTile);
+  })().catch(e=>{atlasPromise=null;throw e;});
+  return atlasPromise;
+  };
+}
+export function analyzeAtlas(texture,manifest,analyzeTile){
     // Calculate each tile's linear-light mean once, for distant minification.
     // The packed atlas is shared; no per-lot textures or runtime image generation.
     const canvas=document.createElement('canvas');canvas.width=manifest.atlas.width;canvas.height=manifest.atlas.height;
@@ -24,9 +30,6 @@ export function makeAtlasLoader(manifestUrl,atlasUrl,analyzeTile){
         region:new THREE.Vector4(r.x/canvas.width,1-(r.y+r.height)/canvas.height,r.width/canvas.width,r.height/canvas.height),...analyzeTile?.(m.id,data)});
     }
     return {texture,tiles,padding:manifest.atlas.paddingPixels};
-  })().catch(e=>{atlasPromise=null;throw e;});
-  return atlasPromise;
-  };
 }
 const loadAtlas=makeAtlasLoader('/street/manifest.json','/street/street-atlas.png');
 // Optional readable-sign policy preserves fine lettering by limiting its
@@ -34,6 +37,10 @@ const loadAtlas=makeAtlasLoader('/street/manifest.json','/street/street-atlas.pn
 // Ordinary surfaces retain the original derivative-driven policy.
 export function atlasMaterial(material,atlas,id,detailRange=null,applyColor=null){
   const t=atlas.tiles.get(id);if(!t)throw Error('Missing material '+id);
+  // Three caches onBeforeCompile uniforms per material/program. A live
+  // atlas replacement must release that cache even when shader source
+  // and program key are identical. Material object/mesh identity stays.
+  if(material.map&&material.map!==atlas.texture)material.dispose();
   material.color.set(0xffffff);material.map=atlas.texture;
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{tileRegion:{value:t.region},tileMeters:{value:t.metres},tilePixels:{value:t.pixels},tileMean:{value:t.mean},tileSafe:{value:atlas.padding/2}});
@@ -83,7 +90,7 @@ function instances(geometry,material,lamps,y){
   const mesh=new THREE.InstancedMesh(geometry,material,lamps.length),m=new THREE.Matrix4();
   lamps.forEach((p,i)=>mesh.setMatrixAt(i,m.makeTranslation(p.x,y,p.z)));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();return mesh;
 }
-export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtlas){
+export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtlas,options={}){
   const c=compileStreets(world.streets,world.bounds,world.seed),group=new THREE.Group(),materials=new Map();
   let disposed=false;
   function surface(id,rects,y){
@@ -131,8 +138,12 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const walkDebug=lines(walkLines,0x66e9b1),vehicleDebug=lines(vehicleLines,0xffb456);
   function debug(walk,vehicle){walkDebug.visible=walk;vehicleDebug.visible=vehicle;}
 
-  atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,atlas,id);onTextureStatus('loaded');})
+  function applyVisualTheme(pack){
+    if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,pack.street,id);
+    iron.color.setHex(pack.theme.materialColors['lamp-metal']??0x20292a);onTextureStatus('loaded');
+  }
+  if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,atlas,id);onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
   function dispose(){disposed=true;const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,night,debug,dispose};
+  return {group,compiled:c,night,debug,dispose,applyVisualTheme};
 }

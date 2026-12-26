@@ -22,19 +22,19 @@ function distance(x,y,a,b){
   const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));
   return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);
 }
-export function grocerTile(size=256){
+export function grocerTile(size=256,style={}){
   const data=Buffer.alloc(size*size*3),aspect=4.7/.60,word='GROCER',gh=.78,gw=gh*.9,gap=.22,total=word.length*gw+(word.length-1)*gap;
-  const bg=[38,76,63],ink=[242,220,173];
+  const bg=style.bg??[38,76,63],ink=style.ink??[242,220,173];
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=((x+.5)/size-.5)*aspect,v=(y+.5)/size,edge=Math.min((.5-Math.abs(u/aspect))*aspect,v,1-v);let alpha=0;
     // Thin painted border, no individual letter or border meshes.
-    if(edge>.04&&edge<.085)alpha=1;
+    if(style.border!==false&&edge>.04&&edge<.085)alpha=1;
     const at=(u+total/2)/(gw+gap),i=Math.floor(at);
     if(i>=0&&i<word.length){
       const lx=(u+total/2-i*(gw+gap))/gw,ly=(v-(1-gh)/2)/gh,points=glyph[word[i]];
       if(lx>-.3&&lx<1.3&&ly>-.3&&ly<1.3){
         let d=Infinity;for(let j=1;j<points.length;j++)d=Math.min(d,distance(lx*gw,ly*gh,points[j-1].map((p,k)=>p*(k?gh:gw)),points[j].map((p,k)=>p*(k?gh:gw))));
-        alpha=Math.max(alpha,Math.max(0,Math.min(1,(.065-d)*size/aspect+.5)));
+        alpha=Math.max(alpha,Math.max(0,Math.min(1,((style.stroke??.065)-d)*size/aspect+.5)));
       }
     }
     for(let k=0;k<3;k++)data[(y*size+x)*3+k]=Math.round(bg[k]+(ink[k]-bg[k])*alpha);

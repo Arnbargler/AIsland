@@ -7,9 +7,9 @@ import {createHash} from 'node:crypto';
 import {CURTAIN_STYLES,CURTAIN_ATLAS,windowHash} from '../src/shared/windows.js';
 import {encodePng} from './textures.js';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..'),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export function buildCurtainTextures(){
+export function buildCurtainTextures(styles=CURTAIN_STYLES){
   const {tileSize:s,padding:p,columns,width,height}=CURTAIN_ATLAS,inner=s-2*p,data=Buffer.alloc(width*height*3),materials=[];
-  for(const [i,style] of CURTAIN_STYLES.entries()){
+  for(const [i,style] of styles.entries()){
     const tile=Buffer.alloc(inner*inner*3),rgb=[style.color>>16,(style.color>>8)&255,style.color&255];
     for(let y=0;y<inner;y++)for(let x=0;x<inner;x++){
       const u=(x+.5)/inner,v=(y+.5)/inner,tau=2*Math.PI;

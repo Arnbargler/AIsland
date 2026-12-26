@@ -12,7 +12,7 @@ function loadCurtainAtlas(){
 }
 // One true, double-sided transparent quad per physical window, region
 // batched; no box sides, curtains, rods, or extra per-window mesh objects.
-export function makeWindowView(buildings,{onStatus=()=>{},loader=loadCurtainAtlas,regionSize=256}={}){
+export function makeWindowView(buildings,{onStatus=()=>{},loader=loadCurtainAtlas,regionSize=256,themeManaged=false}={}){
   const meshes=[],windows=new Map(),batches=new Map(),raycaster=new THREE.Raycaster(),color=new THREE.Color();
   const fallback=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);fallback.needsUpdate=true;
   const atlas={value:fallback},ready={value:0};
@@ -92,9 +92,9 @@ if (closedCurtain > 0.5) {
     g.setAttribute('curtainTint',new THREE.Float32BufferAttribute(batch.tints,3));g.setAttribute('curtainClosed',new THREE.Float32BufferAttribute(batch.flags,1).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(batch.indices);g.computeBoundingBox();g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,material);mesh.userData.windowIds=batch.ids;batch.mesh=mesh;meshes.push(mesh);
-    for(const id of batch.ids){const s=windows.get(id);s.attribute=g.getAttribute('curtainClosed');delete s.batch;}
+    for(const id of batch.ids){const s=windows.get(id);s.attribute=g.getAttribute('curtainClosed');s.tintAttribute=g.getAttribute('curtainTint');delete s.batch;}
   }
-  if(windows.size)loader().then(t=>{if(!disposed){atlas.value=t;ready.value=1;onStatus('loaded');}}).catch(e=>{if(!disposed)onStatus('Curtain colour fallback: '+e.message);});
+  if(!themeManaged&&windows.size)loader().then(t=>{if(!disposed){atlas.value=t;ready.value=1;onStatus('loaded');}}).catch(e=>{if(!disposed)onStatus('Curtain colour fallback: '+e.message);});
   function set(id,closed){
     const s=windows.get(id);if(!s||typeof closed!=='boolean'||s.closed===closed)return false;
     s.closed=closed;
@@ -112,7 +112,17 @@ if (closedCurtain > 0.5) {
     const id=hit.object.userData.windowIds[Math.floor(hit.faceIndex/2)],s=windows.get(id);
     return s?{id,closed:s.closed}:null;
   }
+  function applyVisualTheme(pack){
+    if(disposed)return;
+    atlas.value=pack.curtains;ready.value=1;
+    for(const s of windows.values()){
+      color.setHex(pack.theme.curtainStyles[s.descriptor.style].color);
+      for(let j=0;j<4;j++)s.tintAttribute.setXYZ(s.base+j,color.r,color.g,color.b);
+      s.tintAttribute.needsUpdate=true;
+    }
+    onStatus('loaded');
+  }
   function night(enabled){material.emissiveIntensity=enabled?.09:0;}
   function dispose(){disposed=true;material.dispose();fallback.dispose();for(const mesh of meshes)mesh.geometry.dispose();}
-  return {meshes,windows,material,set,snapshot,pick,night,dispose};
+  return {meshes,windows,material,set,snapshot,pick,night,dispose,applyVisualTheme};
 }

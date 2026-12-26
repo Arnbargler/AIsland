@@ -21,3 +21,5 @@
 @media(max-width:600px){.all-sims-page{padding:10px}.all-sims-search{order:3;width:100%}}
 
 #firstPerson[aria-pressed=true]{background:#35515b;border-color:#83aaad;color:#b9f5e4} .top nav{flex-wrap:wrap}
+
+#themeRow select{width:176px;max-width:65%}

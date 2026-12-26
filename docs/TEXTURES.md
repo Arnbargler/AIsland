@@ -45,3 +45,5 @@ Opaque albedo textures only for this set; no normal/displacement maps, individua
 ## Verification
 
 Five texture regression tests cover validated recipes/brick bonds and reserved IDs, deterministic and seed-varying pixels, exact atlas tile plus wrapped-gutter contents, lossless PNG scanlines, and regeneration of the committed four tiles, atlas, preview and manifest using canonical pixel comparisons. PNGs were also independently decoded/verified as RGB files in development. All 19 automated project tests passed locally after adding the texture utility. No Colossus or browser rendering measurements claimed for the standalone texture tests; the user approved the preview and the first street runtime is now available separately in Phase 2A.
+
+The [visual theme packs](VISUAL_THEMES.md) preserve this original street atlas for 1950s and optionally compose alternate brick-verge/concrete tile cells for 1980s and Modern. Geometry and metre scales are unchanged.

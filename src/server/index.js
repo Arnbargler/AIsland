@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {Worker} from 'node:worker_threads';
 import {performance,monitorEventLoopDelay} from 'node:perf_hooks';
 import {WebSocketServer,WebSocket} from 'ws';
+import {VISUAL_THEMES,DEFAULT_VISUAL_THEME,THEME_PACK_FILES} from '../shared/visual-themes.js';
 import {DEFAULT_CONFIG,validateConfig} from './kernel.js';
 import {Runner} from './runner.js';
 import {summarize} from './metrics.js';
@@ -23,6 +24,7 @@ const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
   ['/shared/streets.js','src/shared/streets.js'],['/shared/windows.js','src/shared/windows.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
+  ['/theme-loader.js','src/client/theme-loader.js'],['/shared/visual-themes.js','src/shared/visual-themes.js'],
   ['/shared/furniture-finishes.js','src/shared/furniture-finishes.js'],['/walk-camera.js','src/client/walk-camera.js'],
   ['/shared/home-interiors.js','src/shared/home-interiors.js'],['/home-interior-view.js','src/client/home-interior-view.js'],['/interior-material.js','src/client/interior-material.js'],['/interiors/manifest.json','assets/textures/interiors/manifest.json'],['/interiors/interior-atlas.png','assets/textures/interiors/interior-atlas.png'],
   ['/buildings/manifest.json','assets/textures/buildings/manifest.json'],['/buildings/building-atlas.png','assets/textures/buildings/building-atlas.png'],['/street/manifest.json','assets/textures/street/manifest.json'],['/street/street-atlas.png','assets/textures/street/street-atlas.png'],
@@ -30,6 +32,7 @@ const staticFiles=new Map([
   ['/vendor/three.core.js','node_modules/three/build/three.core.js'],
   ['/vendor/OrbitControls.js','node_modules/three/examples/jsm/controls/OrbitControls.js']
 ]);
+for(const id of Object.keys(VISUAL_THEMES))if(id!==DEFAULT_VISUAL_THEME)for(const file of THEME_PACK_FILES)staticFiles.set('/themes/'+id+'/'+file,'assets/textures/themes/'+id+'/'+file);
 function gitInfo(){
   try{return execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8',timeout:1000,stdio:['ignore','pipe','ignore']}).trim();}
   catch{return 'unknown';}

@@ -14,7 +14,8 @@
     "building-textures": "node tools/building-textures.js",
     "curtain-textures": "node tools/curtain-textures.js",
     "home-textures": "node tools/home-textures.js",
-    "interior-textures": "node tools/interior-textures.js"
+    "interior-textures": "node tools/interior-textures.js",
+    "theme-textures": "node tools/theme-textures.js"
   },
   "dependencies": {
     "three": "0.180.0",
