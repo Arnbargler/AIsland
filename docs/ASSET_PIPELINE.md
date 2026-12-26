@@ -1,5 +1,7 @@
 # Original modular asset pipeline
 
+**Home visual update:** [Hybrid home visual detail](HOME_VISUAL_DETAIL.md) records the approved level 3/4 photographic texture/normal atlas and render-only modular trim, gutter, roof and optional bounded shadow implementation for the two existing home designs. Grocery and furniture art are unchanged for comparison.
+
 The current glazing/curtain implementation is documented in [Windows and curtains](WINDOWS_AND_CURTAINS.md); it supersedes any earlier opaque test-pane rendering.
 
 The new world should look like one coherent place, but should not require making every building (or every window) from scratch. The first artwork milestone is a single original kit, not an entire city.

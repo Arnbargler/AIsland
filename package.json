@@ -12,7 +12,8 @@
     "bench": "node tools/bench.js",
     "textures": "node tools/textures.js",
     "building-textures": "node tools/building-textures.js",
-    "curtain-textures": "node tools/curtain-textures.js"
+    "curtain-textures": "node tools/curtain-textures.js",
+    "home-textures": "node tools/home-textures.js"
   },
   "dependencies": {
     "three": "0.180.0",

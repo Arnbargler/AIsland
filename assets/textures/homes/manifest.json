@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "colorSpace": "sRGB",
+  "provenance": "Original AI-generated photographic material sheet, author-normalized full-course crops, wrapped edge preparation and derived tangent-space relief. No external artwork.",
+  "atlas": {
+    "file": "home-atlas.png",
+    "normalFile": "home-normal.png",
+    "width": 576,
+    "height": 576,
+    "paddingPixels": 16,
+    "origin": "top-left"
+  },
+  "materials": [
+    {
+      "id": "home-brick",
+      "tileMeters": [
+        0.72,
+        0.64
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 16,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "66d726b3868ff41dd62849d3e5b80f668e364e65bcfbd7cc9e1a60ccec23b103",
+      "normalSha256": "6ca65b4b583e3a2b69264c8ca55cbef54508a9272cf744b79e3d1db714ed85e2"
+    },
+    {
+      "id": "home-siding-photo",
+      "tileMeters": [
+        1.3,
+        1.08
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 16,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "63fea48b5b2bfc39b1253ebe9a04dd1c378dda662121700b8c4222ddede6b729",
+      "normalSha256": "01040de184b5e3cde1be7bb342d513208c39c9e657f06d40a4c2109ad46f82e4"
+    },
+    {
+      "id": "home-shingles",
+      "tileMeters": [
+        1.45,
+        0.84
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "d7559fed59c3a92d06f4b2446fa73508a46f5f3c575472fb65f9ee64c5b19def",
+      "normalSha256": "5c20502da3ec172b4b524aae42b7d270dcdf4e86c553c03c46106f52aebd1660"
+    },
+    {
+      "id": "home-foundation",
+      "tileMeters": [
+        0.8,
+        0.8
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 304,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "338c8bc85355cb15f290e243b9a79d5387f10be77db526d970b45ae76c072c62",
+      "normalSha256": "71859c2d05639dd62bd1d96cc6eb06523fe03261d28358a5d8bbe8ae8978ba93"
+    }
+  ]
+}
