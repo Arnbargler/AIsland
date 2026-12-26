@@ -5,12 +5,8 @@ import {staticClear} from '../shared/world.js';
 import {MEMORY_POLICY} from './navigation-memory.js';
 const CLEAR=2*WALK_RADIUS+.12,ARRIVAL=.08,CLAIM_CLEAR=2*WALK_RADIUS+2*ARRIVAL+.02;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const mix=n=>{n=Math.imul(n^(n>>>16),0x21f0aaad);n=Math.imul(n^(n>>>15),0x735a2d97);return (n^(n>>>15))>>>0;};
-const initial=(seed,id)=>mix(seed^Math.imul(id,0x9e3779b1));
-export function personality(seed,id){
-  const n=initial(seed,id);
-  return Object.fromEntries(['curiosity','sociability','chattiness','restlessness'].map((name,i)=>[name,mix(n+i+1)%101]));
-}
+import {mix,initial,personality} from './personality.js';
+export {personality} from './personality.js';
 export class Activities {
   constructor(k){
     this.k=k;this.street=k.street;this.net=k.street.net;
@@ -49,7 +45,7 @@ export class Activities {
   position(i){return {x:this.k.x[i],z:this.k.z[i]};}
   record(id){
     let r=this.people.get(id);
-    if(!r){r={id,rng:initial(this.k.config.seed,id),traits:personality(this.k.config.seed,id),kind:'outdoor',phase:'moving',venue:null,slot:null,partner:0,due:0,visitSteps:0,visits:0,recent:[],history:[]};this.people.set(id,r);}
+    if(!r){r={id,rng:initial(this.k.config.seed,id),traits:this.k.residents?.traits(id)??personality(this.k.config.seed,id),kind:'outdoor',phase:'moving',venue:null,slot:null,partner:0,due:0,visitSteps:0,visits:0,recent:[],history:[]};this.people.set(id,r);}
     return r;
   }
   note(r,action,detail=''){
@@ -154,6 +150,18 @@ export class Activities {
     // an expired live claim or a fabricated arrival/completion.
     this.note(r,'reconsidered destination',reason);
     return this.decide(i,r,v,false,true);
+  }
+  seedResidents(){
+    // Only the roster's assigned employee may start the test work action.
+    // Assignment and physical arrival still stay separate.
+    for(const job of this.k.residents.jobs.values()){
+      const id=this.k.residents.jobOwners.get(job.id);if(id===undefined)continue;
+      const i=this.k.slots.get(id),v=this.venues.get(job.building),work=v?.slots.find(s=>s.id===job.slot);
+      if(!work||i===undefined)continue;
+      const r=this.record(id);
+      if(this.travel(i,r,work,'work'))this.street.initialVisits++;
+      else {this.counters.planFailures++;this.note(r,'initial commute unavailable',job.id);}
+    }
   }
   seed(used=new Set()){
     // Nearby existing movers only; no extra spawns or artificial poses.
@@ -279,7 +287,7 @@ export class Activities {
     if(id){
       const i=k.slots.get(id),r=this.people.get(id),deadline=r?.due||this.people.get(r?.partner)?.due||0;
       selected={id,activity:r?.kind??'outdoor',phase:r?.phase??'moving',building:r?.venue??this.inside(i)?.id??null,partner:r?.partner??0,
-        traits:r?.traits??personality(k.config.seed,id),position:this.position(i),target:{x:k.tx[i],z:k.tz[i]},object:r?.slot?.furniture??null,
+        traits:r?.traits??k.residents?.traits(id)??personality(k.config.seed,id),position:this.position(i),target:{x:k.tx[i],z:k.tz[i]},object:r?.slot?.furniture??null,
         slot:r?.slot?.id??null,remainingSeconds:deadline?Math.max(0,(deadline-k.tick)/k.config.hz):null,visits:r?.visits??0,
         recent:r?.history.slice()??[],blockedSeconds:k.blocked[i]/k.config.hz,active:!!k.active[i],
         ...(k.recovery?{movementRecovery:k.recovery.inspect(id),navigationIntent:this.canReconsider(i)?'Optional activity':k.street.intents[i]}:{})};
@@ -291,6 +299,7 @@ export class Activities {
     for(const [id,r] of this.people){
       const i=k.slots.get(id);if(i===undefined)return false;
       if(r.slot&&(this.claims.get(r.slot.id)!==id||r.slot.conflicts.some(s=>this.claims.has(s))))return false;
+      if(k.residents&&r.kind==='work'&&k.residents.jobs.get(k.residents.people.get(id)?.jobId)?.slot!==r.slot?.id)return false;
       if(r.due&&!this.events.get(r.due)?.has(id))return false;
       if(r.partner&&this.people.get(r.partner)?.partner!==id)return false;
       if(r.phase==='using'&&(k.active[i]||!r.slot||dist(this.position(i),r.slot.position)>ARRIVAL+1e-6))return false;

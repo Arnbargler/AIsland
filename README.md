@@ -2,7 +2,7 @@
 
 A browser-first living island simulation, built from a clean slate with Node.js and Three.js.
 
-AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a town; this project is our opportunity to design the engine, world and assets together. The [original project](https://github.com/Arnbargler/AIworld) remains the playable prototype and historical reference. **No old implementation code, models, textures or other assets are being imported.**
+AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a town; this project is our opportunity to design the engine, world and assets together. The [original project](https://github.com/Arnbargler/AIworld) remains the playable prototype and historical reference. **No old implementation code, models or textures are being imported.** The user expressly authorized reuse of the old name lists only.
 
 ## Phase 1 complete — moving-entity testbed
 
@@ -33,6 +33,8 @@ For the first residential recipes, add `--homes=12` (or Test homes in G). Brick 
 All shop and home windows now use transparent glazing and matching unit-level curtain fabrics. Left-click glass to open/close curtains; Sims can also operate physically reachable panes. B reports curtain state and changes. See [Windows and curtains](docs/WINDOWS_AND_CURTAINS.md).
 
 The [Colossus mixed-city acceptance results](docs/COLOSSUS_MIXED_CITY_2026-12-26.md) record 1,000 Sims, 600 vehicles, 50 shops and 64 homes with live activities and improved recovery; the user accepts natural congestion and wants to discuss [resident architecture](docs/RESIDENT_ARCHITECTURE.md) next.
+
+Enable **Resident identities, homes and jobs** in G or use `--residents=1 --count=120 --homes=64 --shops=50 --activities=1` alongside `--layout=streets`. N shows the named paged roster and individual traits, relationships, assigned homes/beds and actual job positions. B reports real capacities and assignments. See [resident identity implementation](docs/RESIDENTS.md). Existing anonymous test modes remain available.
 
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 

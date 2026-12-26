@@ -1,6 +1,6 @@
 # Resident architecture — proposal for discussion
 
-**Status: proposed, not yet implemented or approved.** The existing movement,
+**Status: roster/identity, personality, household and job assignment approved and implemented in [RESIDENTS](RESIDENTS.md); calendar, needs, schedules, and richer policies remain proposals.** The existing movement,
 traffic, modular building/interaction and shop activity testbed remains the
 baseline. Current user acceptance: [Colossus mixed city](COLOSSUS_MIXED_CITY_2026-12-26.md).
 Use small vertical slices and preserve deterministic regression fixtures.
@@ -171,9 +171,10 @@ real LAN B/N samples. Match the soak length to the change: verify full
 simulated day cycles for schedule changes, no prolonged soak for a cosmetic
 or documentation edit.
 
-Questions for user: initial household model (single/couple/roommates versus
-families/children immediately); preferred trait list and scale; what time
-ratio should the first day cycle use; what real-world job assignment rules
-should govern the first city; should some people simply be unemployed
-or all working-age residents seek employment? No implementation beyond
-current approved milestone before discussion.
+Resolved: initial population consists of 30-year-old male/female adults,
+initial double-bed assignments are opposite-sex pairs, single-bed cohabitants
+may have any sex combination, and households/relationships are separate.
+15 named traits including rebelliousness are generated; only existing four
+are consumed for now. Unassigned homes/jobs are explicit. Still discuss
+calendar/time ratio, needs, later work scheduling/role policies and birth/death
+events. No implementation beyond the current approved milestone before discussion.

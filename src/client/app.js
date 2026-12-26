@@ -112,11 +112,11 @@ function setWorld(m){
   }
   if(first){if(shops.length)shopClose();else if(homes.length)buildingClose('home');else if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
-  $('shops').value=config.shops??0;$('homes').value=config.homes??0;$('activities').checked=!!config.activities;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
+  $('shops').value=config.shops??0;$('homes').value=config.homes??0;$('activities').checked=!!config.activities;$('residents').checked=!!config.residents;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+shops.length+' shops · '+homes.length+' homes':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
-  inspector.reset(!!vehicleView);residentInspector.reset(!!(config.activities||config.pedestrianRecovery));residentSlot=-1;residentRing.visible=false;
+  inspector.reset(!!vehicleView);residentInspector.reset(!!(config.activities||config.pedestrianRecovery||config.residents));residentSlot=-1;residentRing.visible=false;
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
 const cap=(a,v)=>{if(a.length<1200)a.push(v);};
@@ -198,11 +198,12 @@ function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringif
 setInterval(()=>{bestRtt=Infinity;ping();},5000);
 function fleetSettings(defaults=false){
   const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=$('shops').disabled=$('homes').disabled=$('pedestrianRecovery').disabled=$('trafficDistribution').disabled=!streets;
+  $('residents').disabled=!streets;if(!streets)$('residents').checked=false;$('residentModeHelp').hidden=!$('residents').checked;
   $('activities').disabled=!streets||Number($('shops').value)<=0;if($('activities').disabled)$('activities').checked=false;
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
-$('layout').onchange=()=>fleetSettings(true);$('shops').oninput=()=>fleetSettings();
-function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,shops:Number($('shops').value),homes:Number($('homes').value),pedestrianRecovery:$('pedestrianRecovery').checked,activities:$('activities').checked}:{})};}
+$('layout').onchange=()=>fleetSettings(true);$('shops').oninput=()=>fleetSettings();$('residents').onchange=()=>fleetSettings();
+function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,shops:Number($('shops').value),homes:Number($('homes').value),pedestrianRecovery:$('pedestrianRecovery').checked,activities:$('activities').checked,residents:$('residents').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -336,6 +337,11 @@ function updateUI(){
       ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
       ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[['Home bed positions',b.bedSlots],['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / closed curtains',s.curtains.windows+' / '+s.curtains.closed],['Curtain changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
+    $('rosterPanel').hidden=!s.residents;
+    if(s.residents){const r=s.residents;rows('rosterStats',[
+      ['Residents (male / female)',r.total+' ('+r.male+' / '+r.female+')'],['Housed / no home assigned',r.housed+' / '+r.unassignedHome],
+      ['Occupied / total units',r.occupiedUnits+' / '+r.homeUnits],['Bed positions / vacant',r.bedPositions+' / '+r.vacantBeds],
+      ['Employed / no job assigned',r.employed+' / '+r.unassignedJob],['Job positions / vacant',r.jobPositions+' / '+r.vacantJobs],['Residents with partners',r.paired]]);}
     $('activitiesPanel').hidden=!s.activities;
     if(s.activities){const v=s.activities;rows('activitiesStats',[
       ['Participants / traveling',v.participants+' / '+v.traveling],['Idle controllers / clerks',v.stationary+' / '+v.working],

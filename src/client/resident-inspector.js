@@ -1,28 +1,49 @@
 // Read-only, bounded and entirely opt-in (no updates while hidden/closed).
 const $=id=>document.getElementById(id);
 const label=r=>r.activity==='clerk-chat'?'Approach clerk':r.activity==='work'?'Clerk':r.activity==='chat'?'Conversation':r.activity==='browse'?'Browse':r.activity==='wander'?'Wander':r.activity==='leave'?'Leave shop':'Outdoor walk';
+const name=r=>r?.firstName?r.firstName+' '+r.lastName:'Sim #'+r?.id;
 const point=p=>p?Math.round(p.x*10)/10+', '+Math.round(p.z*10)/10:'—';
 export function createResidentInspector({send,revision,focus,changed,closeOther,metadata}){
   const panel=$('residentPanel'),button=$('residentButton');
-  let enabled=false,selected=0,serial=0,pending=null,lastSent=-Infinity,last=null;
+  let enabled=false,selected=0,serial=0,pending=null,lastSent=-Infinity,last=null,offset=0;
   function rows(id,entries){
     const dl=$(id);dl.replaceChildren();
     for(const [k,v] of entries){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=String(v);dl.append(dt,dd);}
   }
   function show(data){
     last=data;const s=data.stats;
-    $('residentStatus').textContent='Tick '+data.tick.toLocaleString()+' · '+s.participants+(data.navigationOnly?' tracked walkers':' participating · '+s.chats+' chats');
+    const roster=data.roster;
+    $('residentStatus').textContent='Tick '+data.tick.toLocaleString()+' · '+(roster?roster.total+' residents · '+roster.stats.housed+' housed · '+roster.stats.employed+' employed':s.participants+(data.navigationOnly?' tracked walkers':' participating · '+s.chats+' chats'));
+    $('residentPages').hidden=!roster;
+    $('residentListTitle').textContent=roster?'Resident roster':data.navigationOnly?'Tracked walkers':'Active shop participants';
+    $('residentListHelp').textContent=roster?'32 residents per page. Select any Sim by name here, by ID, or by clicking in the world.':'Up to 32 active Sims shown; any Sim can be inspected by ID or clicked while this panel is open.';
+    if(roster){offset=roster.offset;$('residentPageLabel').textContent=(roster.total?offset+1:0)+'–'+Math.min(offset+roster.limit,roster.total)+' / '+roster.total;
+      $('residentPrev').disabled=offset===0;$('residentNext').disabled=offset+roster.limit>=roster.total;}
     const list=$('residentList');list.replaceChildren();
-    if(!data.participants.length)list.textContent=data.navigationOnly?'No tracked walkers. Select a Sim by ID or click one.':'No active shop participants.';
+    if(!data.participants.length)list.textContent=roster?'No residents.':data.navigationOnly?'No tracked walkers. Select a Sim by ID or click one.':'No active shop participants.';
     for(const r of data.participants){
       const b=document.createElement('button'),strong=document.createElement('strong'),span=document.createElement('span');
-      b.type='button';b.setAttribute('aria-pressed',String(selected===r.id));strong.textContent='Sim #'+r.id;
+      b.type='button';b.setAttribute('aria-pressed',String(selected===r.id));strong.textContent=roster?name(r)+' · #'+r.id:'Sim #'+r.id;
       span.textContent=label(r)+' · '+r.phase+(r.partner?' · #'+r.partner:'');b.append(strong,span);b.onclick=()=>select(r.id);list.append(b);
     }
     const r=data.selected,valid=r&&r.id===selected;
     $('residentDetail').hidden=!valid;$('residentFocus').disabled=!valid;$('residentExport').disabled=false;
     if(!valid)return;
-    $('residentSelected').textContent='Sim #'+r.id+' · '+label(r);
+    const identity=r.identity;
+    $('residentSelected').textContent=(identity?name(identity)+' · #'+r.id:'Sim #'+r.id)+' · '+label(r);
+    $('residentIdentityPanel').hidden=!identity;
+    if(identity){
+      const h=identity.home,j=identity.job,p=identity.partner;
+      rows('residentIdentity',[
+        ['First name',identity.firstName],['Last name',identity.lastName],['Sex',identity.sex],['Age',identity.age],['Date of birth',identity.birthDate],
+        ['Life status',identity.lifeStatus],['Date of death',identity.deathDate??'—'],['Parent IDs',identity.parentIds.join(', ')||'—'],['Child IDs',identity.childIds.join(', ')||'—'],
+        ['Relationship',p?p.relationship:'Single'],['Partner',p?name(p)+' (#'+p.id+')':'—'],
+        ['Home',h?h.building:'Unassigned'],['Housing unit / household',h?h.unitId:'—'],['Home design',h?h.recipe:'—'],
+        ['Assigned bed',h?h.bedId:'—'],['Bed type',h?h.bedCapacity===2?'Double':'Single':'—'],['Bed position ID',h?h.slotId:'—'],['Home target (m)',h?point(h.position):'—'],
+        ['Household members',h?h.members.map(m=>name(m)+' (#'+m.id+', '+m.sex+', '+m.relationship+')').join(' | ')||'Lives alone':'—'],
+        ['Job role',j?j.role==='grocery-clerk'?'Grocery clerk':j.role:'Unassigned'],['Employment status',j?j.status:'Unassigned'],
+        ['Workplace',j?j.building:'—'],['Job position ID',j?j.id:'—'],['Work use position',j?j.slot:'—'],['Work target (m)',j?point(j.position):'—']]);
+    }
     rows('residentFields',[['Activity',label(r)],['Phase',r.phase],['Building',r.building??'—'],['Object',r.object??'—'],['Use position',r.slot??'—'],
       ['Conversation partner',r.partner?'Sim #'+r.partner:'—'],['Position (m)',point(r.position)],['Destination (m)',point(r.target)],
       ['Activity remaining',r.remainingSeconds===null?'—':r.remainingSeconds.toFixed(1)+' s'],['Visit count',r.visits],['Walking controller',r.active?'Active':'Idle'],['Blocked time',r.blockedSeconds.toFixed(2)+' s'],
@@ -45,11 +66,11 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     const now=performance.now();
     if(pending&&now-pending.at<6000)return;
     if(now-lastSent<500)return;
-    const m={type:'inspect-resident',request:++serial,revision:revision(),residentId:selected};
+    const m={type:'inspect-resident',request:++serial,revision:revision(),residentId:selected,offset};
     if(send(m)){pending={request:m.request,at:now};lastSent=now;}
   }
   function clear(){
-    selected=0;pending=null;last=null;$('residentId').value='';$('residentDetail').hidden=true;$('residentList').replaceChildren();$('residentFocus').disabled=$('residentExport').disabled=true;changed();
+    offset=0;$('residentPages').hidden=true;selected=0;pending=null;last=null;$('residentId').value='';$('residentDetail').hidden=true;$('residentList').replaceChildren();$('residentFocus').disabled=$('residentExport').disabled=true;changed();
   }
   function close(){panel.hidden=true;button.setAttribute('aria-expanded','false');pending=null;changed();}
   function open(){
@@ -61,6 +82,8 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     selected=id;$('residentId').value=id;$('residentDetail').hidden=true;$('residentFocus').disabled=$('residentExport').disabled=true;pending=null;last=null;
     $('residentStatus').textContent='Inspecting Sim #'+id+'…';open();changed();poll();
   }
+  function changePage(delta){if(!last?.roster)return;offset=Math.max(0,Math.min(last.roster.offset+delta*last.roster.limit,last.roster.total-1));pending=null;poll();}
+  $('residentPrev').onclick=()=>changePage(-1);$('residentNext').onclick=()=>changePage(1);
   button.onclick=()=>panel.hidden?open():close();$('residentClose').onclick=close;
   $('residentFind').onsubmit=e=>{e.preventDefault();select(Number($('residentId').value));};
   $('residentFocus').onclick=()=>{if(last?.selected?.id===selected)focus(selected,last.selected);};

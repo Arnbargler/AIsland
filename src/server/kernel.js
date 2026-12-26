@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
 import {Curtains} from './curtains.js';
+import {Residents} from './residents.js';
 import {PedestrianRecovery} from './pedestrian-recovery.js';
 import {StreetWalking} from './street-walking.js';
 import {Activities,personality} from './activities.js';
@@ -23,12 +24,14 @@ export function validateConfig(c) {
   const homes=c.homes??0;if(!num(homes,0,MAX_TEST_HOMES)||(!streets&&homes))throw Error('Invalid test home count (0–64, streets only)');
   const pedestrianRecovery=c.pedestrianRecovery??false;
   if(typeof pedestrianRecovery!=='boolean'||(pedestrianRecovery&&!streets))throw Error('Pedestrian recovery requires streets (boolean option)');
+  const residents=c.residents??false;
+  if(typeof residents!=='boolean'||(residents&&!streets))throw Error('Resident identities require streets (boolean option)');
   const activities=c.activities??false;
   if(typeof activities!=='boolean'||(activities&&(!streets||!shops)))throw Error('Live activities require test shops');
   const trafficDistribution=c.trafficDistribution===undefined?'centralized':c.trafficDistribution;
   if(!['centralized','distributed'].includes(trafficDistribution)||(!streets&&trafficDistribution==='distributed'))throw Error('Invalid traffic distribution (centralized or distributed; distributed requires streets)');
   // Omit the default to preserve earlier canonical configs and replay digests.
-  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(pedestrianRecovery?{pedestrianRecovery:true}:{}),...(activities?{activities:true}:{})}:{})};
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(streets?{layout:c.layout,cars,buses,...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(pedestrianRecovery?{pedestrianRecovery:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{})}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {
@@ -49,12 +52,24 @@ export class Kernel {
     this.arrivals=0;this.failedPlans=0;this.blockedSteps=0;this.blockedNow=0;this.maxStopped=0;this.moved=0;
     this.spawnState=(this.config.seed^0xa9d38e51)>>>0;
     for(let i=0;i<config.count;i++) this.spawn();
+    this.residents=this.config.residents?new Residents(this):null;
     this.activities=this.config.activities?new Activities(this):null;
     // Reserve nearby existing walkers for the new residential inspection
     // before the commercial test recruits its own movers. No new actors.
-    const homeVisitors=this.config.homes?this.street.seedHomeVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='home')):undefined;
-    if(this.activities)this.activities.seed(homeVisitors?new Set([...homeVisitors].map(i=>this.id[i])):undefined);
-    else if(this.street?.hasBuildings)this.street.seedShopVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='shop'),homeVisitors);
+    if(this.residents){
+      // Initial work experiment uses real employees. A small first physical
+      // trip home for other housed residents previews assignments, not sleep.
+      if(this.activities)this.activities.seedResidents();
+      for(const r of this.residents.people.values()){
+        if(!r.home||this.activities?.active.has(r.id))continue;
+        const i=this.slots.get(r.id),p=this.residents.bedSlots.get(r.home.slotId).position;
+        if(this.street.plan(i,p.x,p.z))this.street.initialHomeVisits++;
+      }
+    }else{
+      const homeVisitors=this.config.homes?this.street.seedHomeVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='home')):undefined;
+      if(this.activities)this.activities.seed(homeVisitors?new Set([...homeVisitors].map(i=>this.id[i])):undefined);
+      else if(this.street?.hasBuildings)this.street.seedShopVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='shop'),homeVisitors);
+    }
     this.traffic=this.street&&(this.config.cars+this.config.buses)>0?new Traffic(this,this.config.cars,this.config.buses):null;
   }
   randomFor(i){
@@ -81,13 +96,13 @@ export class Kernel {
       this.random[i]=(Math.imul(this.id[i],0x9e3779b1)^this.config.seed)>>>0;
       this.x[i]=this.prevX[i]=x;this.z[i]=this.prevZ[i]=z;this.speed[i]=1.05+this.randomFor(i)*.65;
       this.corner[i]=this.exit[i]=-1;if(onStreet)this.walkLink[i]=onStreet.link;this.grid.insert(i,x,z);this.count++;
-      this.chooseTarget(i);return this.id[i];
+      this.chooseTarget(i);this.residents?.add(this.id[i]);return this.id[i];
     }
     throw new Error('Cannot spawn population with clearance in this map; increase map size or lower count');
   }
   remove(id){
     const i=this.slots.get(id);if(i===undefined)return false;
-    this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
+    this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);this.residents?.remove(id);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
     if(i!==last){
       this.grid.remove(last);
       for(const a of Object.values(this.fields))a[i]=a[last];
@@ -205,32 +220,43 @@ export class Kernel {
       ...(this.street?{routeLinks:this.street.net.links.length,routeNodes:this.street.net.points.length}:{}),
       ...(this.traffic?{traffic:this.traffic.stats()}:{}),
       ...(this.activities?{activities:this.activities.stats()}:{}),
+      ...(this.residents?{residents:this.residents.stats()}:{}),
       ...(this.recovery?{pedestrianRecovery:this.recovery.stats()}:{}),
       ...(this.curtains?{curtains:this.curtains.stats()}:{}),
       ...(this.world.streetGeometry?.buildings.length?{buildings:this.street.buildingStats()}:{}),
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
       this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+(this.traffic?.hotBytes()??0)};
   }
-  inspectResident(id){
-    if(this.activities)return this.activities.inspect(id);
-    if(!this.recovery)throw Error('Live activities and pedestrian recovery are disabled');
+  inspectResident(id,offset=0){
+    if(!Number.isInteger(offset)||offset<0||offset>MAX_POPULATION)throw Error('Invalid roster offset');
     if(id&&!this.slots.has(id))throw Error('Sim not found');
-    const participants=[];
-    for(const [id,s] of this.recovery.states){
-      if(!this.active[this.slots.get(id)])continue;
-      participants.push({id,activity:'outdoor',phase:s.mode,building:null,partner:0});
-      if(participants.length===32)break;
+    if(!this.activities&&!this.recovery&&!this.residents)throw Error('Live activities, resident identities and pedestrian recovery are disabled');
+    let data;
+    if(this.activities)data=this.activities.inspect(id);
+    else{
+      const participants=[];
+      for(const [rid,s] of this.recovery?.states??[]){
+        if(!this.active[this.slots.get(rid)])continue;
+        participants.push({id:rid,activity:'outdoor',phase:s.mode,building:null,partner:0});
+        if(participants.length===32)break;
+      }
+      let selected=null;
+      if(id){
+        const i=this.slots.get(id);
+        selected={id,activity:'outdoor',phase:'moving',building:this.street.net.links[this.walkLink[i]].building??null,partner:0,
+          position:{x:this.x[i],z:this.z[i]},target:{x:this.tx[i],z:this.tz[i]},object:null,slot:null,
+          remainingSeconds:null,visits:0,traits:this.residents?.traits(id)??personality(this.config.seed,id),recent:[],blockedSeconds:this.blocked[i]/this.config.hz,
+          active:!!this.active[i],...(this.recovery?{navigationIntent:this.street.intents[i],movementRecovery:this.recovery.inspect(id)}:{})};
+      }
+      data={revision:this.world.definition.revision,tick:this.tick,count:this.count,stats:{participants:this.recovery?.states.size??0,chats:0},
+        participants,selected,navigationOnly:!this.residents};
     }
-    let selected=null;
-    if(id){
-      const i=this.slots.get(id);
-      selected={id,activity:'outdoor',phase:'moving',building:this.street.net.links[this.walkLink[i]].building??null,partner:0,
-        position:{x:this.x[i],z:this.z[i]},target:{x:this.tx[i],z:this.tz[i]},object:null,slot:null,
-        remainingSeconds:null,visits:0,traits:personality(this.config.seed,id),recent:[],blockedSeconds:this.blocked[i]/this.config.hz,
-        active:!!this.active[i],navigationIntent:this.street.intents[i],movementRecovery:this.recovery.inspect(id)};
+    if(this.residents){
+      const {participants,...roster}=this.residents.page(offset);
+      data.participants=participants;data.roster={...roster,stats:this.residents.stats()};
+      if(data.selected){data.selected.identity=this.residents.inspect(id);data.selected.traits=this.residents.traits(id);}
     }
-    return {revision:this.world.definition.revision,tick:this.tick,count:this.count,stats:{participants:this.recovery.states.size,chats:0},
-      participants,selected,navigationOnly:true};
+    return data;
   }
   verify(){
     if(this.slots.size!==this.count)return false;
@@ -250,7 +276,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.memory.verify())&&(!this.curtains||this.curtains.verify());
+    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.memory.verify())&&(!this.curtains||this.curtains.verify())&&(!this.residents||this.residents.verify());
   }
   digest(){
     const hash=createHash('sha256');
@@ -261,6 +287,7 @@ export class Kernel {
     if(this.activities)hash.update(JSON.stringify(this.activities.digest()));
     if(this.recovery)hash.update(JSON.stringify(this.recovery.digest()));
     if(this.curtains)hash.update(JSON.stringify(this.curtains.digest()));
+    if(this.residents)hash.update(JSON.stringify(this.residents.digest()));
     return hash.digest('hex');
   }
 }

@@ -191,13 +191,13 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         // Read-only, opt-in, one outstanding bounded owner request per client.
         const resident=m.type==='inspect-resident',field=resident?'residentId':'vehicleId';
         const valid=Number.isSafeInteger(m.request)&&m.request>0&&Number.isInteger(m.revision)&&
-          Number.isInteger(m[field])&&m[field]>=0&&m[field]<=0xffffffff;
+          Number.isInteger(m[field])&&m[field]>=0&&m[field]<=0xffffffff&&(!resident||m.offset===undefined||(Number.isInteger(m.offset)&&m.offset>=0&&m.offset<=10000));
         if(!valid)return;
         const reply=obj=>json(ws,{type:resident?'resident-inspection':'traffic-inspection',request:m.request,revision:m.revision,...obj});
         if(c.inspecting||now-c.inspectAt<450){reply({ok:false,error:'Inspector busy; retry'});return;}
         c.inspectAt=now;c.inspecting=true;
         try{
-          const result=await command(m.type,{revision:m.revision,[field]:m[field]});
+          const result=await command(m.type,{revision:m.revision,[field]:m[field],...(resident?{offset:m.offset??0}:{})});
           if(world.definition.revision!==m.revision)reply({ok:false,error:'World changed; select again'});
           else reply({ok:result.ok,inspection:result.inspection,error:result.error});
         }catch(e){reply({ok:false,error:e.message});}
@@ -235,13 +235,14 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','traffic-distribution','pedestrian-recovery','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','traffic-distribution','pedestrian-recovery','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
   const activityOption=String(value('activities','0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
-  const config=validateConfig({pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',1000)),hz:Number(value('hz',60)),
+  const residentOption=String(value('residents','0'));if(!['0','1'].includes(residentOption))throw Error('Use --residents=0 or 1');
+  const config=validateConfig({residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',1000)),hz:Number(value('hz',60)),
     publishHz:Number(value('publish-hz',30)),seed:Number(value('seed',42)),size:Number(value('size',1000)),layout:value('layout','primitive'),trafficDistribution:value('traffic-distribution','centralized'),...(value('cars',undefined)!==undefined?{cars:Number(value('cars',undefined))}:{}),...(value('buses',undefined)!==undefined?{buses:Number(value('buses',undefined))}:{}),...(value('shops',undefined)!==undefined?{shops:Number(value('shops',undefined))}:{}),...(value('homes',undefined)!==undefined?{homes:Number(value('homes',undefined))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');

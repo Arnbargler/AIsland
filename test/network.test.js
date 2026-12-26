@@ -186,3 +186,31 @@ for(const mode of ['inline','worker'])test(mode+' curtain operation is shared, r
     assert.ok((await service.command('verify')).ok);
   }finally{for(const client of [a,b,c])client?.ws.terminate();await service.close();}
 });
+
+for(const mode of ['inline','worker'])test(mode+' named resident roster page and selected identity survive reconnect, reset and old-mode toggle',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',count:36,homes:6,shops:3,cars:0,buses:0,residents:true,activities:false};
+  const service=await createService({config,port:0,mode,log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a,b;
+  try{
+    a=eventClient(url);await until(()=>a.frames.length>=1);
+    const send=(client,request,revision,residentId=0,offset=0)=>client.ws.send(JSON.stringify({type:'inspect-resident',request,revision,residentId,offset}));
+    const result=(client,n)=>client.messages.find(m=>m.type==='resident-inspection'&&m.request===n);
+    send(a,1,1,36,32);await until(()=>result(a,1));
+    const res=result(a,1);assert.ok(res.ok);const i=res.inspection;
+    assert.equal(i.roster.total,36);assert.equal(i.roster.offset,32);assert.equal(i.participants.length,4);
+    assert.equal(i.selected.identity.id,36);assert.equal(i.selected.identity.age,30);
+    assert.ok(i.selected.identity.firstName&&i.selected.identity.lastName);
+    assert.equal(Object.keys(i.selected.traits).length,15);assert.ok(i.selected.traits.rebelliousness>=0);
+    assert.equal(i.roster.stats.housed,12);assert.equal(i.roster.stats.employed,3);
+    b=eventClient(url);await until(()=>b.frames.length>=1);
+    send(b,2,1,36,32);await until(()=>result(b,2));
+    assert.deepEqual(result(b,2).inspection.selected.identity,i.selected.identity);
+    assert.deepEqual(result(b,2).inspection.selected.traits,i.selected.traits);
+    a.ws.send(JSON.stringify({type:'reset',config:{...config,residents:false}}));
+    await until(()=>a.frames.some(f=>f.revision===2));
+    await new Promise(r=>setTimeout(r,500));send(a,3,1,36,32);await until(()=>result(a,3));assert.equal(result(a,3).ok,false);
+    assert.match(result(a,3).error,/World changed/);
+    await new Promise(r=>setTimeout(r,500));send(a,4,2,36,0);await until(()=>result(a,4));assert.equal(result(a,4).ok,false);assert.match(result(a,4).error,/disabled/);
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();b?.ws.terminate();await service.close();}
+});

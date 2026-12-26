@@ -15,12 +15,21 @@ export const FURNITURE_MATERIALS=freeze({
   'produce-greens':0x548543,'produce-carrots':0xd17930,'cold-stock':0xc9ceb4,'bed-linen':0xb8c6c2,'bed-pillow':0xe3dfcf,'upholstery':0x63734f,'porcelain':0xe4e3d9,'appliance':0xdcd8c3
 });
 export const FURNITURE_CATALOG=freeze({
-  'bed-v1':{id:'bed-v1',movable:true,width:1.35,depth:1.9,
+  'bed-v1':{id:'bed-v1',movable:true,width:1.35,depth:1.9,sleepCapacity:1,
     parts:[box('base','furniture-wood',-.675,.02,-.95,.675,.34,.95),
       box('mattress','bed-linen',-.66,.34,-.94,.66,.56,.94),
       box('pillow','bed-pillow',-.50,.56,-.83,.50,.67,-.43),
       box('headboard','furniture-wood',-.675,.34,-.95,.675,.96,-.87)],
     slots:[slot('sleep','sleep',0,1.85,0,-1)]},
+  // Available to authored layouts; the current generated house recipes
+  // retain both original single beds. Two distinct reachable use slots.
+  'double-bed-v1':{id:'double-bed-v1',movable:true,width:1.6,depth:1.9,sleepCapacity:2,
+    parts:[box('base','furniture-wood',-.8,.02,-.95,.8,.34,.95),
+      box('mattress','bed-linen',-.785,.34,-.94,.785,.56,.94),
+      box('pillow-left','bed-pillow',-.70,.56,-.83,-.10,.67,-.43),
+      box('pillow-right','bed-pillow',.10,.56,-.83,.70,.67,-.43),
+      box('headboard','furniture-wood',-.8,.34,-.95,.8,.96,-.87)],
+    slots:[slot('sleep-left','sleep',-.4,1.85,0,-1),slot('sleep-right','sleep',.4,1.85,0,-1)]},
   'sofa-v1':{id:'sofa-v1',movable:true,width:1.8,depth:.8,
     parts:[box('base','upholstery',-.9,.08,-.4,.9,.44,.4),box('back','upholstery',-.9,.44,-.4,.9,.92,-.22),
       box('arm-l','upholstery',-.9,.44,-.22,-.73,.67,.4),box('arm-r','upholstery',.73,.44,-.22,.9,.67,.4)],

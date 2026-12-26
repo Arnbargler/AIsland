@@ -4,7 +4,7 @@ Read [README.md](README.md), [docs/HANDOFF.md](docs/HANDOFF.md), [docs/ARCHITECT
 
 ## Non-negotiable project rules
 
-- Clean-slate implementation. Do not transplant AIworld source, assets, schemas, compatibility layers or its per-building special cases. Study it to understand lessons and regression scenarios; write new implementations and original assets.
+- Clean-slate implementation. Do not transplant AIworld source, assets, schemas, compatibility layers or its per-building special cases. The user explicitly authorized the three original name-data arrays only (see docs/RESIDENTS.md); no other historical implementation may be imported. Study it to understand lessons and regression scenarios; write new implementations and original assets.
 - Browser-first; Node.js server, vanilla JavaScript ES modules, Three.js client, native HTML/CSS. Keep the server headless and independent of Three.js or DOM APIs. Prefer built-in APIs; justify extra dependencies, use a lockfile and serve dependencies locally.
 - Build the first 1,000-moving-entity test before detailed houses, roads with finished art, elaborate avatars, or LLM integration. Test larger synthetic populations; do not promise those counts as production capacity.
 - Design the world definition for a future island/map editor now. Both procedural generation and editing must use the same serializable description, compiler, spatial/layout rules and validators. Stable authored IDs, schema versions and deterministic seeded generation; no array-position IDs or render-mesh identity in game state.
