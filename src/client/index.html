@@ -8,12 +8,12 @@
   <script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
 </head>
 <body>
-  <main id="viewport" aria-label="3D simulation"></main>
+  <main id="viewport" aria-label="3D simulation"></main><span id="walkAim" aria-hidden="true" hidden></span>
   <header class="top">
     <div class="brand"><strong>AIsland</strong><span>0.1 · Simulation testbed</span></div>
     <div id="connection" class="status" role="status"><i></i> Connecting</div>
     <div class="summary"><div><small>Movers</small><strong id="population">—</strong></div><div id="fleetSummary" hidden><small>Vehicles</small><strong id="vehicleCount">—</strong></div><div><small>Server ticks/s</small><strong id="tickrate">—</strong></div><div><small>Received/s</small><strong id="received">—</strong></div><div><small id="fpsLabel">FPS</small><strong id="fps">—</strong></div></div>
-    <nav><button id="firstPerson" type="button" title="F · WASD walk, Shift run, drag to look, Esc return to orbit" aria-pressed="false" disabled>First person</button><button id="stopFollowing" type="button" hidden>Stop following</button><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
+    <nav><button id="firstPerson" type="button" title="F · WASD walk, Shift run, mouse look, Esc releases cursor" aria-pressed="false" disabled>First person</button><button id="stopFollowing" type="button" hidden>Stop following</button><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
   </header>
   <aside class="panel left" id="statsPanel" hidden>
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>

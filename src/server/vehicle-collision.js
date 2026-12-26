@@ -74,8 +74,38 @@ export function segmentHitsHull(x,z,nx,nz,poly,r=WALK_RADIUS){
   }
   return true;
 }
+// Exact circle sweep against the current oriented vehicle rectangle.
+// The radius expansion of a rectangle is two strips and four round
+// corners, not a larger square-cornered rectangle. Match the .02 m
+// body padding used by sweptBody; keep the broad-phase rejection cheap.
+function roundedRectHit(a,b,radius,minX,maxX,minZ,maxZ){
+  const [x,z]=a,[nx,nz]=b,dx=nx-x,dz=nz-z,r=radius;
+  if(!segmentRect(x,z,nx,nz,{minX:minX-r,maxX:maxX+r,minZ:minZ-r,maxZ:maxZ+r}))return false;
+  if(segmentRect(x,z,nx,nz,{minX:minX-r,maxX:maxX+r,minZ,maxZ})||
+     segmentRect(x,z,nx,nz,{minX,maxX,minZ:minZ-r,maxZ:maxZ+r}))return true;
+  const l2=dx*dx+dz*dz;
+  for(const cx of [minX,maxX])for(const cz of [minZ,maxZ]){
+    const ax=x-cx,az=z-cz,t=l2?Math.max(0,Math.min(1,-(ax*dx+az*dz)/l2)):0;
+    if((ax+t*dx)**2+(az+t*dz)**2<=r*r+1e-12)return true;
+  }
+  return false;
+}
 export function walkerHitsVehicle(x,z,nx,nz,pose,profile){
   const local=(x,z)=>[(x-pose.x)*pose.dx+(z-pose.z)*pose.dz,-(x-pose.x)*pose.dz+(z-pose.z)*pose.dx];
-  const a=local(x,z),b=local(nx,nz),r=WALK_RADIUS+.02;
-  return segmentRect(...a,...b,{minX:-profile.rear-r,maxX:profile.front+r,minZ:-profile.width/2-r,maxZ:profile.width/2+r});
+  const a=local(x,z),b=local(nx,nz),r=WALK_RADIUS,pad=.02,w=profile.width/2;
+  if(!roundedRectHit(a,b,r,-profile.rear-pad,profile.front+pad,-w-pad,w+pad))return false;
+  // If a vehicle has stopped with a walker in its *extra* safety margin
+  // (but not touching the actual body), permit only strictly separating
+  // motion. The distance to a convex box is convex along a segment:
+  // a nonnegative initial derivative and increasing final distance mean
+  // there is no intervening approach. Never exempt real body contact,
+  // entry into the margin from outside, or a non-separating step.
+  const separation=([u,v])=>[u-Math.max(-profile.rear,Math.min(profile.front,u)),v-Math.max(-w,Math.min(w,v))];
+  const [ax,az]=separation(a),d2=ax*ax+az*az;
+  if(d2<=r*r+1e-12)return true;
+  const [px,pz]=[a[0]-Math.max(-profile.rear-pad,Math.min(profile.front+pad,a[0])),
+    a[1]-Math.max(-w-pad,Math.min(w+pad,a[1]))];
+  if(px*px+pz*pz>r*r+1e-12)return true;
+  const [bx,bz]=separation(b);
+  return !(ax*(b[0]-a[0])+az*(b[1]-a[1])>=0&&bx*bx+bz*bz>d2);
 }

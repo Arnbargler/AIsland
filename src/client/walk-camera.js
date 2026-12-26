@@ -70,7 +70,7 @@ export function createWalkCamera(space,origin,direction){
   const p=space.drop(origin.x,origin.z);if(!p)return null;
   let x=p.x,z=p.z,yaw=Math.hypot(direction.x,direction.z)>1e-8?Math.atan2(direction.x,-direction.z):0,pitch=0;
   function look(dx,dy){yaw+=dx*.004;pitch=clamp(pitch-dy*.004,-Math.PI*.475,Math.PI*.475);}
-  // Drag right turns right; positive pitch looks up. Walking is level
+  // Moving the mouse right turns right; positive pitch looks up. Walking is level
   // irrespective of pitch, with normalized diagonal speed.
   function move(keys,dt){
     const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a')),length=Math.hypot(forward,side);
@@ -81,4 +81,35 @@ export function createWalkCamera(space,origin,direction){
   }
   function pose(){return {x,y:WALK_EYE_HEIGHT,z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)};}
   return {look,move,pose};
+}
+
+// Browser-only input adapter, independently testable with a small document
+// stub. Capture the stable viewport rather than a replaceable WebGL canvas.
+export function createWalkMouseLook(doc,viewport,{onChange,onLook}){
+  let mode='idle',wanted=false,serial=0;
+  const set=value=>{if(mode!==value){mode=value;onChange(mode);}};
+  const locked=()=>doc.pointerLockElement===viewport;
+  function release(){
+    wanted=false;serial++;set('idle');
+    if(locked())doc.exitPointerLock?.();
+  }
+  function capture(){
+    if(locked()||mode==='requesting')return;
+    wanted=true;const request=++serial;
+    if(!viewport.requestPointerLock){set('fallback');return;}
+    set('requesting');
+    const failed=()=>{if(wanted&&serial===request&&!locked())set('fallback');};
+    try{viewport.requestPointerLock()?.catch(failed);}catch{failed();}
+  }
+  doc.addEventListener('pointerlockchange',()=>{
+    if(locked()){
+      if(wanted)set('locked');
+      else doc.exitPointerLock?.(); // late success after leaving walk mode
+    }else if(mode==='locked'){
+      wanted=false;serial++;set('idle'); // native Esc, focus loss, etc.
+    }
+  });
+  doc.addEventListener('pointerlockerror',()=>{if(wanted&&mode==='requesting'&&!locked())set('fallback');});
+  doc.addEventListener('mousemove',e=>{if(wanted&&locked())onLook(e.movementX,e.movementY);});
+  return {capture,release,locked:()=>wanted&&locked(),mode:()=>mode};
 }

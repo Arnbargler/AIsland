@@ -6,11 +6,13 @@ The header **First person** button (or **F**) drops the current orbit camera's X
 | --- | --- |
 | WASD | Walk forward/back/strafe at 1.8 m/s |
 | Shift + WASD | Run at 4.5 m/s |
-| Left or right mouse drag | Look around; pitch clamped just short of vertical |
-| Left click without dragging | Existing window/vehicle/Sim inspection |
-| F, Escape or header Orbit view | Return to orbit above the current location |
+| Mouse movement | Free look without pressing a button; pitch clamped just short of vertical |
+| Left click (captured mouse) | Existing window/vehicle/Sim inspection along the centre aiming dot |
+| Escape | Release the mouse and stay at the current first-person position |
+| Click the scene after Esc | Capture the mouse again |
+| F or header Orbit view | Return to orbit above the current location |
 
-Drag was chosen rather than pointer lock so users can keep interacting with the existing panels and click curtains on trusted-LAN HTTP. Diagonals are normalized; elapsed time, not render count, drives movement. Q/E elevation remains orbit-only. Existing close-ups, Fit map, Follow Sim and inspector centering switch back to orbit mode. Reset/reconnect installs a new revision and discards the old camera collision index. Antialiasing recreation retains the active camera mode. B JSON exports include camera mode.
+The user requested button-free mouse look. The header button and F request browser Pointer Lock on the stable viewport (not the replaceable renderer canvas); relative mouse movement changes yaw and pitch, including when no buttons are held. Esc releases the cursor so the panels can be used without leaving the first-person camera. Click the viewport to recapture; that capture click does not also activate an object. A small centre aiming dot identifies the existing interaction ray while captured. Native pointer-lock loss, focus loss, leaving walk mode, reset and reconnect clear held input and release capture; a late capture after exit is released. If the browser does not support or denies pointer lock, the previous drag-to-look and click interaction remain as a fallback. No automatic recapture. Diagonals are normalized; elapsed time, not render count, drives movement. Q/E elevation remains orbit-only. Existing close-ups, Fit map, Follow Sim and inspector centering switch back to orbit mode. Reset/reconnect installs a new revision and discards the old camera collision index. Antialiasing recreation retains the active camera mode. B JSON exports include camera mode.
 
 ## Client-only architecture
 
@@ -18,4 +20,4 @@ Drag was chosen rather than pointer lock so users can keep interacting with the 
 
 The camera is a **non-authoritative local observer**, not a resident or collision body in the simulation. Sims and vehicles may pass through it; it does not make them yield, reserve roads, occupy a furniture use slot or otherwise change behaviour. That is deliberate for this inspection slice, not final player-character mechanics. A future real multiplayer/avatar milestone must implement server-owned player movement, snapshots, physical interaction and traffic rules separately; this observer should remain available for inspection.
 
-All 152 automated tests passed. New tests cover clear/blocked drop and map edge, no tunnelling, sliding, frame-rate-independent walking, running, diagonal normalization, pitch independence and passing through real house apertures in four orientations while furniture stays solid. Real WebGL mouse and keyboard feel on Thinker remains to be checked; local installed Chromium wrapper does not have its browser executable. No long soak needed.
+The original 152-test milestone covered clear/blocked drop and map edge, no tunnelling, sliding, frame-rate-independent walking, running, diagonal normalization, pitch independence and passing through real house apertures in four orientations while furniture stays solid. A fake-document input regression additionally exercises mouse movement without held buttons, native release, recapture, late grant and unsupported/denied capture. Real browser pointer-lock and WebGL feel on Thinker remain to be checked; the local installed Chromium wrapper does not have its browser executable. No long soak needed.

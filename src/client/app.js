@@ -9,7 +9,7 @@ import {createTrafficInspector} from '/traffic-inspector.js';
 import {createResidentInspector} from '/resident-inspector.js';
 import {VISUAL_THEMES,DEFAULT_VISUAL_THEME} from '/shared/visual-themes.js';
 import {createThemeSwitcher} from '/theme-loader.js';
-import {createWalkSpace,createWalkCamera} from '/walk-camera.js';
+import {createWalkSpace,createWalkCamera,createWalkMouseLook} from '/walk-camera.js';
 import {LAMP_BASE_RADIUS} from '/shared/streets.js';
 import {createSimFollower} from '/sim-follow.js';
 
@@ -75,7 +75,13 @@ const follower=createSimFollower(id=>{
 });
 $('stopFollowing').onclick=()=>follower.stop();
 const orbitHelp='Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window: curtains';
-const walkHelp='WASD walk · Shift run · Drag to look · Click window: curtains · F/Esc orbit';
+const mouseLook=createWalkMouseLook(document,$('viewport'),{
+  onChange:()=>{keys.clear();walkDrag=null;clickStart=null;syncWalkUI();},
+  onLook:(dx,dy)=>{if(walk){walk.look(dx,dy);applyWalkPose();}}
+});
+const walkHelp=()=>mouseLook.locked()?'WASD walk · Shift run · Mouse look · Click to interact · Esc free cursor · F orbit':
+  mouseLook.mode()==='fallback'?'WASD walk · Shift run · Drag to look (capture unavailable) · F orbit':
+  'WASD walk · Shift run · Click scene to capture mouse · F orbit';
 function applyWalkPose(){
   const p=walk.pose();
   camera.position.set(p.x,p.y,p.z);
@@ -85,12 +91,13 @@ function applyWalkPose(){
 function syncWalkUI(){
   $('firstPerson').textContent=walk?'Orbit view':'First person';
   $('firstPerson').setAttribute('aria-pressed',String(!!walk));
-  $('cameraHelp').textContent=walk?walkHelp:orbitHelp;
+  $('cameraHelp').textContent=walk?walkHelp():orbitHelp;
+  $('walkAim').hidden=!walk||!mouseLook.locked();
 }
 function leaveWalk(){
   if(!walk)return;
   const p=walk.pose(),h=Math.hypot(p.dx,p.dz)||1;
-  walk=null;walkDrag=null;clickStart=null;keys.clear();camera.near=orbitNear;camera.updateProjectionMatrix();
+  walk=null;mouseLook.release();walkDrag=null;clickStart=null;keys.clear();camera.near=orbitNear;camera.updateProjectionMatrix();
   controls.enabled=true;controls.target.set(p.x,0,p.z);
   camera.position.set(p.x-7*p.dx/h,6,p.z-7*p.dz/h);controls.update();syncWalkUI();
 }
@@ -106,7 +113,7 @@ function toggleWalk(){
   camera.getWorldDirection(forward);
   walk=createWalkCamera(walkSpace,camera.position,forward);
   if(!walk){curtainMessage('No clear ground nearby. Move the orbit camera and try again.');return;}
-  controls.enabled=false;camera.near=.08;camera.updateProjectionMatrix();applyWalkPose();syncWalkUI();
+  controls.enabled=false;camera.near=.08;camera.updateProjectionMatrix();applyWalkPose();syncWalkUI();mouseLook.capture();
 }
 $('firstPerson').onclick=()=>{$('firstPerson').blur();toggleWalk();};
 
@@ -324,7 +331,7 @@ function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setA
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
 addEventListener('keydown',e=>{
   const key=e.key.toLowerCase();
-  if(key==='escape'&&walk){e.preventDefault();leaveWalk();return;}
+  if(key==='escape'&&walk){mouseLook.release();keys.clear();return;}
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
   if(residentInspector.allVisible){if(!e.repeat&&key==='n')residentInspector.toggle();return;}
   if(!e.repeat&&key==='f'){e.preventDefault();toggleWalk();return;}
@@ -335,7 +342,7 @@ addEventListener('keydown',e=>{
   if(!e.repeat&&key==='n')residentInspector.toggle();
   if('wasdqe'.includes(key)&&key.length===1){follower.stop();keys.add(key);e.preventDefault();}
 });
-addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();walkDrag=null;clickStart=null;});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();walkDrag=null;clickStart=null;if(walk)mouseLook.release();});
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();residentInspector.resize();});
 const inspector=createTrafficInspector({
   send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
@@ -384,14 +391,18 @@ function pickSim(ray){
 function curtainMessage(message){clearTimeout(curtainMessageTimer);$('curtainMessage').textContent=message;$('curtainMessage').hidden=false;curtainMessageTimer=setTimeout(()=>{$('curtainMessage').hidden=true;},2800);}
 let clickStart=null;
 $('viewport').addEventListener('pointerdown',e=>{
-  if(e.button===2)follower.stop();clickStart=e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
-  if(walk&&(e.button===0||e.button===2)){
+  if(walk&&e.pointerType==='mouse'&&mouseLook.mode()==='idle'){
+    clickStart=null;mouseLook.capture();return; // a capture click is not an interaction
+  }
+  if(walk&&mouseLook.mode()==='requesting')return;
+  if(e.button===2)follower.stop();clickStart=e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY,locked:mouseLook.locked()}:null;
+  if(walk&&!mouseLook.locked()&&(e.button===0||e.button===2)){
     walkDrag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,distance:0};
     $('viewport').setPointerCapture(e.pointerId);
   }
 });
 $('viewport').addEventListener('pointermove',e=>{
-  if(!walk||walkDrag?.id!==e.pointerId)return;
+  if(!walk||mouseLook.locked()||walkDrag?.id!==e.pointerId)return;
   const dx=e.clientX-walkDrag.x,dy=e.clientY-walkDrag.y;walkDrag.x=e.clientX;walkDrag.y=e.clientY;
   walkDrag.distance+=Math.hypot(dx,dy);if(walkDrag.distance>4)walkDrag.moved=true;
   if(walkDrag.moved){walk.look(dx,dy);applyWalkPose();}
@@ -400,9 +411,9 @@ $('viewport').addEventListener('contextmenu',e=>{if(walk)e.preventDefault();});
 $('viewport').addEventListener('pointercancel',()=>{clickStart=null;walkDrag=null;});
 $('viewport').addEventListener('pointerup',e=>{
   const start=clickStart,dragged=walkDrag?.moved;clickStart=null;walkDrag=null;
-  if(dragged||!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5||(!buildingView&&!vehicleView&&!residentInspector.visible))return;
+  if(dragged||!start||start.id!==e.pointerId||start.locked!==mouseLook.locked()||(!start.locked&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)||(!buildingView&&!vehicleView&&!residentInspector.visible))return;
   const rect=renderer.domElement.getBoundingClientRect();
-  cursor.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
+  if(start.locked)cursor.set(0,0);else cursor.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
   camera.updateMatrixWorld();picker.setFromCamera(cursor,camera);
   const windowHit=buildingView?.pickWindow(picker.ray);
   if(windowHit){

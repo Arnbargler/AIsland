@@ -23,3 +23,6 @@
 #firstPerson[aria-pressed=true]{background:#35515b;border-color:#83aaad;color:#b9f5e4} .top nav{flex-wrap:wrap}
 
 #themeRow select{width:176px;max-width:65%}
+
+#walkAim{position:fixed;left:50%;top:50%;width:6px;height:6px;transform:translate(-50%,-50%);border:1px solid #fff;border-radius:50%;box-shadow:0 0 2px #000;pointer-events:none}
+#walkAim[hidden]{display:none}

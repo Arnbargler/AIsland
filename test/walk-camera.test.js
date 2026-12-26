@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWalkSpace,createWalkCamera,WALK_EYE_HEIGHT,WALK_RADIUS} from '../src/client/walk-camera.js';
+import {createWalkSpace,createWalkCamera,createWalkMouseLook,WALK_EYE_HEIGHT,WALK_RADIUS} from '../src/client/walk-camera.js';
 import {generateWorld,compileWorld} from '../src/shared/world.js';
 import {DEFAULT_CONFIG} from '../src/server/kernel.js';
 const bounds={minX:-20,maxX:20,minZ:-20,maxZ:20},block={minX:-1,maxX:1,minZ:-1,maxZ:1};
@@ -42,4 +42,26 @@ test('actual four-orientation home doorway walks respect compiled furniture and 
     for(const f of b.furniture)assert.equal(s.clear((f.bounds.minX+f.bounds.maxX)/2,(f.bounds.minZ+f.bounds.maxZ)/2),false);
   }
   assert.equal(orientations.size,4);
+});
+
+test('first-person pointer lock follows mouse without button, releases on Esc, can recapture, rejects stale success and falls back',async()=>{
+  const listeners=new Map(),changes=[],deltas=[];
+  const doc={pointerLockElement:null,addEventListener(name,fn){listeners.set(name,fn);},
+    exitPointerLock(){this.pointerLockElement=null;emit('pointerlockchange');}};
+  const emit=(name,event={})=>listeners.get(name)?.(event);
+  let requests=0;
+  const viewport={requestPointerLock(){requests++;}};
+  const look=createWalkMouseLook(doc,viewport,{onChange:mode=>changes.push(mode),onLook:(...d)=>deltas.push(d)});
+  const acquired=()=>{doc.pointerLockElement=viewport;emit('pointerlockchange');};
+  look.capture();assert.equal(look.mode(),'requesting');
+  look.capture();assert.equal(requests,1);acquired();assert.equal(look.mode(),'locked');
+  emit('mousemove',{movementX:14,movementY:-3,buttons:0});assert.deepEqual(deltas,[[14,-3]]);
+  doc.exitPointerLock();assert.equal(look.mode(),'idle');assert.equal(look.locked(),false);
+  emit('mousemove',{movementX:6,movementY:0});assert.equal(deltas.length,1);
+  look.capture();acquired();assert.ok(look.locked());look.release();assert.equal(look.mode(),'idle');
+  look.capture();look.release();acquired();assert.equal(doc.pointerLockElement,null);
+  viewport.requestPointerLock=()=>Promise.reject(Error('capture denied'));
+  look.capture();await Promise.resolve();assert.equal(look.mode(),'fallback');
+  look.release();delete viewport.requestPointerLock;look.capture();assert.equal(look.mode(),'fallback');
+  assert.ok(changes.includes('locked')&&changes.includes('idle'));
 });
