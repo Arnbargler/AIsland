@@ -3,6 +3,8 @@
 // The same planar pieces drive the surface mesh and the client height query.
 export const SURFACE_HEIGHT=Object.freeze({road:0,loweredCurb:.025,sidewalk:.15,parking:.15,grass:.20,floor:.25});
 export const FLOOR_THICKNESS=.018;
+// Road-facing diagonal, independent of the larger grass-side walking pocket.
+export const ROAD_CORNER_CHAMFER=2;
 export const BUILDING_BASE_Y=SURFACE_HEIGHT.floor-FLOOR_THICKNESS;
 const H=SURFACE_HEIGHT,CELL=32,EPS=1e-8;
 const point=(x,z)=>({x,z});
@@ -19,9 +21,9 @@ function clean(p){
   if(q.length>1&&same(q[0],q.at(-1)))q.pop();
   return q;
 }
-function clipHalf(p,a,b,side){
+function clipBy(p,signed){
   const out=[];for(let i=0;i<p.length;i++){
-    const u=p[i],v=p[(i+1)%p.length],du=side*cross(a,b,u),dv=side*cross(a,b,v);
+    const u=p[i],v=p[(i+1)%p.length],du=signed(u),dv=signed(v);
     const inA=du>=-EPS,inB=dv>=-EPS;
     if(inA)out.push(u);
     if(inA!==inB){
@@ -31,6 +33,7 @@ function clipHalf(p,a,b,side){
   }
   return clean(out);
 }
+const clipHalf=(p,a,b,side)=>clipBy(p,q=>side*cross(a,b,q));
 function intersect(p,q){
   for(let i=0;i<q.length&&p.length>=3;i++)p=clipHalf(p,q[i],q[(i+1)%q.length],1);
   return valid(p)?p:[];
@@ -136,6 +139,57 @@ export function compileSurfaceRelief(c,bounds){
       mouth(r.id+':high',point(x,r.maxZ),point(0,1),wx,'sidewalk-concrete');
     }
   }
+  // At a real two-arm corner, cut off the road-facing concrete triangle.
+  // This is *visual* asphalt only; neither the outer grass chamfer nor the
+  // crossing/vehicle/pedestrian graph is changed. The new diagonal curb
+  // is parallel to the original grass-side chamfer.
+  const chamfers=[],B=c.profile.lane+c.profile.apron;
+  const available=c.profile.lane+c.profile.curb+c.profile.verge+c.profile.walk-B;
+  const leg=Math.min(ROAD_CORNER_CHAMFER,available-.4);
+  function collect(region,clip=null){
+    const result=[],r=boundsOf(region);
+    visit(r,tile=>{for(const p of tile.patches){
+      if(p.material==='asphalt'||p.material==='grass'||!overlaps(p.bounds,r))continue;
+      let cut=intersect(p.points,region);if(clip&&cut.length)cut=clip(cut);
+      if(valid(cut))result.push(withPoints(p,cut));
+    }});
+    return result;
+  }
+  if(leg>0)for(const j of c.vehicle.junctions)for(const sx of [-1,1])for(const sz of [-1,1]){
+    const xArm=sx>0?0:2,zArm=sz>0?1:3;
+    if(!(j.mask&(1<<xArm))||!(j.mask&(1<<zArm)))continue;
+    const origin=point(j.x+sx*B,j.z+sz*B),at=(u,v)=>point(origin.x+sx*u,origin.z+sz*v);
+    const ccw=p=>area(p)<0?p.reverse():p;
+    const region=ccw([at(0,0),at(available,0),at(available,available),at(0,available)]);
+    const cut=ccw([at(0,0),at(leg,0),at(0,leg)]);
+    insert(poly('asphalt',cut,flat(H.road)));
+    // A diagonal lowered curb and ramp follow the cut. Cap the previous
+    // ramp surface with a continuous piecewise-planar profile, never raise
+    // an existing accessible crossing. The caps slope back up at the
+    // outer junction boundary so the straight curb/taper stays untouched.
+    const fromEdge=q=>(sx*(q.x-origin.x)+sz*(q.z-origin.z)-leg)/Math.SQRT2;
+    const m1=H.loweredCurb/c.profile.curb,m2=(H.sidewalk-H.loweredCurb)/c.profile.verge;
+    const diagonal=(m,offset)=>({x:origin.x,z:origin.z,y:offset-leg*m/Math.SQRT2,dx:sx*m/Math.SQRT2,dz:sz*m/Math.SQRT2});
+    const side=H.sidewalk/(available-leg);
+    const caps=[diagonal(m1,0),diagonal(m2,H.loweredCurb-m2*c.profile.curb),
+      {x:origin.x,z:origin.z,y:-leg*side,dx:sx*side,dz:0},
+      {x:origin.x,z:origin.z,y:-leg*side,dx:0,dz:sz*side}];
+    const value=(p,q)=>elevation({plane:p},q.x,q.z);
+    // max of these planes gives the diagonal ramp with side flares;
+    // min with the old surface preserves the existing lowered portions.
+    for(const p of collect(region,q=>clipBy(q,fromEdge)))for(const cap of caps){
+      let part=p.points;
+      for(const other of caps)if(other!==cap&&part.length>=3)part=clipBy(part,q=>value(cap,q)-value(other,q));
+      if(!valid(part))continue;
+      part=clipBy(part,q=>elevation(p,q.x,q.z)-value(cap,q));
+      if(valid(part))insert(poly(p.material,part,cap,p.walkOffset));
+    }
+    // Use the existing concrete curb tile across the new diagonal band,
+    // with its exact lowered height, not a second raised obstacle.
+    for(const p of collect(region,q=>clipBy(clipBy(q,fromEdge),a=>c.profile.curb-fromEdge(a))))
+      if(p.material!=='curb-concrete')insert(poly('curb-concrete',p.points,p.plane,p.walkOffset));
+    chamfers.push({id:j.id+':road-corner:'+sx+':'+sz,origin,sx,sz,leg,points:cut});
+  }
   const occupied=new Set(c.buildings.map(b=>b.lot));
   // Approach runs from the outer sidewalk edge to the real door plane.
   c.approaches.forEach((r,i)=>{
@@ -162,7 +216,7 @@ export function compileSurfaceRelief(c,bounds){
     }});
     return parts;
   }
-  return {patches,ramps,heightAt,sample,clipRect,walls:()=>surfaceWalls(patches)};
+  return {patches,ramps,chamfers,heightAt,sample,clipRect,walls:()=>surfaceWalls(patches)};
 }
 
 // Match collinear edges including T-junctions from clipping. Each interval
