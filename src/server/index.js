@@ -221,7 +221,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         try{
           if(m.type==='profile'){
             meta.profile=!!m.enabled;owner.command({type:'profile',enabled:meta.profile});
-            json(ws,{type:'control',ok:true,message:'Detailed step samples '+(meta.profile?'enabled':'disabled')},true);return;
+            json(ws,{type:'control',ok:true,profile:meta.profile,message:'Timing diagnostics '+(meta.profile?'enabled':'disabled')},true);return;
           }
           const result=await command(m.type,m.type==='reset'?{config:validateConfig(m.config)}:{});
           json(ws,{...result,type:'control'},true);

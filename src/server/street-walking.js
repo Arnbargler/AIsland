@@ -81,6 +81,12 @@ export class StreetWalking {
     const offset=Math.max(0,Math.min(.4,l.width/2-WALK_RADIUS-.02));return {link,x:b.x-dz*offset,z:b.z+dx*offset,node};
   }
   choose(i,strict=false){
+    const timing=this.k.timing;
+    if(!timing?.inStep)return this.chooseUntimed(i,strict);
+    const t=timing.mark();
+    try{return this.chooseUntimed(i,strict);}finally{timing.add('tripSelection',t);}
+  }
+  chooseUntimed(i,strict){
     const memory=this.k.recovery?.memory,avoid=memory?.avoidance(this.k.id[i]);
     if(memory){
       for(let j=0;j<3;j++)if(this.chooseRoute(i,avoid,true))return true;
@@ -130,6 +136,12 @@ export class StreetWalking {
     return steps?this.assign(i,steps):false;
   }
   findPlan(i,x,z,targetHint=-1,avoid=null){
+    const timing=this.k.timing;
+    if(!timing?.inStep)return this.findPlanUntimed(i,x,z,targetHint,avoid);
+    const t=timing.mark();
+    try{return this.findPlanUntimed(i,x,z,targetHint,avoid);}finally{timing.add('routeSearch',t);}
+  }
+  findPlanUntimed(i,x,z,targetHint,avoid){
     const k=this.k,n=this.net,source=k.walkLink[i],src=n.links[source];
     if(!src)return false;
     const target=walkPoint(src,x,z)?source:n.links[targetHint]&&walkPoint(n.links[targetHint],x,z)?targetHint:n.links.findIndex(l=>walkPoint(l,x,z));

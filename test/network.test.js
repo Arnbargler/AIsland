@@ -240,3 +240,25 @@ for(const mode of ['inline','worker'])test(mode+' full living roster includes no
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();await service.close();}
 });
+
+for(const mode of ['inline','worker'])test(mode+' opt-in step diagnostics delivered in stats, toggled without reset',async()=>{
+  const service=await createService({config:{...DEFAULT_CONFIG,count:64},mode,port:0,log:()=>{}});
+  let a;
+  try{
+    a=eventClient('ws://127.0.0.1:'+service.address.port+'/ws');
+    const latest=()=>a.messages.filter(m=>m.type==='stats').at(-1)?.stats;
+    await until(()=>latest()?.profileEnabled===false);
+    const initial=latest();assert.equal(initial.diagnostics,undefined);
+    a.ws.send(JSON.stringify({type:'profile',enabled:true}));
+    await until(()=>latest()?.diagnostics?.steps>0);
+    const active=latest();assert.equal(active.revision,initial.revision);assert.ok(active.tick>initial.tick);
+    assert.equal(active.diagnostics.wall.n,active.diagnostics.steps);
+    assert.ok(active.diagnostics.collision.actorSamples>0);assert.ok(active.diagnostics.worstStep.wallMs>=0);
+    assert.ok(active.stepSamples.length>0);
+    a.ws.send(JSON.stringify({type:'profile',enabled:false}));
+    await until(()=>latest()?.profileEnabled===false&&latest().tick>active.tick);
+    assert.equal(latest().diagnostics,undefined);assert.equal(latest().revision,initial.revision);
+    assert.equal(a.messages.filter(m=>m.type==='world').length,1);
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();await service.close();}
+});

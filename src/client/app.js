@@ -175,9 +175,9 @@ function connect(){
       if(e.data instanceof ArrayBuffer){handleSnapshot(e.data);return;}
       const m=JSON.parse(e.data);
       switch(m.type){
-        case 'hello':meta=m.meta;$('profile').checked=!!meta.profile;$('tokenRow').hidden=!meta.hostTokenRequired;break;
+        case 'hello':meta=m.meta;syncProfile(!!meta.profile);$('tokenRow').hidden=!meta.hostTokenRequired;break;
         case 'world':setWorld(m);break;
-        case 'stats':serverStats=m.stats;transport=m.transport;break;
+        case 'stats':serverStats=m.stats;transport=m.transport;if(typeof m.stats.profileEnabled==='boolean')syncProfile(m.stats.profileEnabled);break;
         case 'curtain-state':
           if(m.revision===world?.revision&&m.sequence>curtainSequence){curtainSequence=m.sequence;for(const c of m.changes)buildingView?.setCurtain(c.id,c.closed);}
           break;
@@ -192,6 +192,7 @@ function connect(){
         }
         case 'error':connection(m.error,'offline');break;
         case 'control':
+          if(typeof m.profile==='boolean')syncProfile(m.profile);
           $('reset').disabled=false;$('verify').disabled=false;
           $('controlResult').className=m.ok?'muted good':'muted error';
           $('controlResult').textContent=m.ok?(m.message|| (m.digest?'Clearance/identity check passed · '+m.digest.slice(0,12):'Reset succeeded')):(m.error||'Invariant check failed');
@@ -217,7 +218,16 @@ function control(type,extra={}){
 }
 $('resetForm').onsubmit=e=>{e.preventDefault();if(control('reset',{config:settings()})){$('reset').disabled=true;$('controlResult').textContent='Compiling and spawning…';}};
 $('verify').onclick=()=>{if(control('verify')){$('verify').disabled=true;$('controlResult').textContent='Checking…';}};
-$('profile').onchange=()=>{if(!control('profile',{enabled:$('profile').checked}))$('profile').checked=!$('profile').checked;};
+function syncProfile(enabled){
+  if(meta)meta.profile=enabled;
+  $('profile').checked=$('timingProfile').checked=enabled;
+}
+function changeProfile(enabled){
+  if(control('profile',{enabled})){$('timingStatus').textContent='Waiting for server…';syncProfile(enabled);}
+  else{syncProfile(!!meta?.profile);$('timingStatus').textContent=$('controlResult').textContent;}
+}
+$('profile').onchange=()=>changeProfile($('profile').checked);
+$('timingProfile').onchange=()=>changeProfile($('timingProfile').checked);
 document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').value=b.dataset.count;});
 $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
@@ -353,6 +363,27 @@ function updateUI(){
       ['Arrivals / failed plans',(s.arrivals??'—')+' / '+(s.failedPlans??'—')],['Blocked steps / max wait',(s.blockedSteps??'—')+' / '+fmt(s.maxStoppedSeconds)+' s'],
       ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
       ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
+    const d=s.diagnostics,detailTiming=v=>v?.n?fmt(v.mean,2)+' / '+fmt(v.p95,2)+' / '+fmt(v.max,2)+' ms':'—';
+    $('timingStats').hidden=$('timingHelp').hidden=!d;
+    $('timingStatus').textContent=d?d.steps+' profiled steps · '+fmt(d.windowEndMs-d.windowStartMs,0)+' ms window':
+      (meta?.profile?'Waiting for first diagnostic window…':'Enable to measure where step time is spent. No reset needed.');
+    if(d){
+      const p=d.phases,w=d.worstStep,g=d.gc,c=d.collision;
+      rows('timingStats',[
+        ['Elapsed step',detailTiming(d.wall)],['Thread CPU in step',detailTiming(d.cpu)],['Non-CPU time in step',detailTiming(d.nonCpu)],
+        ['Tick setup',detailTiming(p.setup)],['Activity timers',detailTiming(p.activities)],
+        ['Pedestrian loop (total)',detailTiming(p.pedestrians)],['Vehicle update (total)',detailTiming(p.vehicles)],
+        ['Recovery decision (inclusive)',detailTiming(p.localDecisions)],['Route searches (inclusive)',detailTiming(p.routeSearch)],
+        ['Local trip selection (inclusive)',detailTiming(p.tripSelection)],
+        ['Decision / search / trip calls',d.calls.localDecisions+' / '+d.calls.routeSearch+' / '+d.calls.tripSelection],
+        ['Ped. clearance estimate / step',fmt(c.estimatedMsPerStep,2)+' ms'],
+        ['Sampled actors / checks',c.actorSamples.toLocaleString()+' / '+c.sampledChecks.toLocaleString()],
+        ['Collision candidates mean / max',fmt(d.candidates.mean,0)+' / '+d.candidates.max],
+        ['Snapshot encode',detailTiming(s.encode)],['Stats build (outside step)',fmt(d.statsBuildMs,2)+' ms'],
+        ['GC count / total / max',g.count+' / '+fmt(g.totalMs,2)+' / '+fmt(g.maxMs,2)+' ms'],
+        ...(w?[['Worst step tick',w.tick],['Worst elapsed / CPU / non-CPU',fmt(w.wallMs,2)+' / '+fmt(w.cpuMs,2)+' / '+fmt(w.nonCpuMs,2)+' ms'],
+          ['Worst pedestrian / vehicle',fmt(w.phases.pedestrians,2)+' / '+fmt(w.phases.vehicles,2)+' ms'],['Worst candidates / blocked',w.candidates+' / '+w.blockedNow]]:[])]);
+    }
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[['Home bed positions',b.bedSlots],['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / closed curtains',s.curtains.windows+' / '+s.curtains.closed],['Curtain changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;
     if(s.residents){const r=s.residents;rows('rosterStats',[

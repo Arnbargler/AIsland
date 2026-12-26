@@ -45,7 +45,10 @@ export class PedestrianRecovery {
   }
   probe(i,x,z,nx,nz){
     const k=this.k,l=this.net.links[k.walkLink[i]];
-    return walkSegment(l,x,z,nx,nz)&&staticClear(k.world,x,z,nx,nz)&&k.grid.clear(i,x,z,nx,nz,k.x,k.z,D);
+    const timing=k.timing?.sample?k.timing:null,t=timing?.mark();
+    const clear=walkSegment(l,x,z,nx,nz)&&staticClear(k.world,x,z,nx,nz)&&k.grid.clear(i,x,z,nx,nz,k.x,k.z,D);
+    if(timing)timing.collision(t);
+    return clear;
   }
   // Short, conservative visibility of a candidate heading. A smaller probe
   // can still be worthwhile where a longer one would reach a corridor edge.
@@ -231,7 +234,9 @@ export class PedestrianRecovery {
     s??=this.state(i,waypoint,distance);
     if(k.tick>=s.nextDecision&&this.scheduler.ready(id)){
       const stale=(k.tick-(s.retreat?s.lastProgress:s.lastForward))/k.config.hz;
-      if(this.decide(i,s,angle,distance,length,stale))return true;
+      const timing=k.timing,t=timing?.mark(),moved=this.decide(i,s,angle,distance,length,stale);
+      if(timing)timing.add('localDecisions',t);
+      if(moved)return true;
       if(s.retreat&&s.waypoint===null)return false; // newly installed retreat
     }
     // Resume direct movement on the very next tick if a blocker clears.

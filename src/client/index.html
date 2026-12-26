@@ -19,6 +19,11 @@
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
     <p id="runInfo" class="muted">Waiting for server</p>
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
+    <div class="section-label">Step timing diagnostics</div>
+    <label class="check"><input id="timingProfile" type="checkbox"> Detailed timing (server-wide)</label>
+    <p id="timingStatus" class="muted" role="status">Enable to measure where step time is spent. No reset needed.</p>
+    <dl id="timingStats" hidden></dl>
+    <p id="timingHelp" class="muted" hidden>Mean / p95 / max per step in ms. Decision/route and estimated clearance times overlap the main phases. Non-CPU time is elapsed minus owner-thread CPU, not a direct measurement of scheduling delay. GC is reported when observed.</p>
     <div id="recoveryPanel" hidden><div class="section-label">Pedestrian recovery</div><dl id="recoveryStats"></dl></div>
     <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
     <div id="buildingPanel" hidden><div class="section-label">Test buildings</div><dl id="buildingStats"></dl></div>
@@ -73,7 +78,7 @@
       <label class="field" id="tokenRow" hidden>Host token <input id="token" type="password" autocomplete="off" placeholder="Configured host token"></label>
       <button class="primary" id="reset" type="submit">Reset simulation</button>
       <button id="verify" type="button">Check clearance invariants</button>
-      <label class="check"><input id="profile" type="checkbox"> Include detailed step samples</label>
+      <label class="check"><input id="profile" type="checkbox"> Detailed step timing diagnostics</label>
       <p id="controlResult" class="muted" role="status">Reset replaces the world for all connected browsers. Threading mode is selected at server startup. Controls are open on the trusted LAN unless a host token is configured.</p>
     </form>
   </aside>

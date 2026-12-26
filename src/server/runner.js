@@ -3,6 +3,7 @@ import {Kernel,validateConfig} from './kernel.js';
 import {generateWorld} from '../shared/world.js';
 import {encodeSnapshot} from '../shared/protocol.js';
 import {summarize} from './metrics.js';
+import {StepDiagnostics} from './step-diagnostics.js';
 
 // Same owner/command interface inline and in worker. At most one unacknowledged
 // publication across the owner boundary. Each snapshot owns a fresh buffer.
@@ -14,6 +15,8 @@ export class Runner {
   replace(config,revision){
     const c=validateConfig(config);
     const next=new Kernel(c,generateWorld({...c,revision})); // atomic if validation/spawn throws
+    if(this.profile)next.timing=new StepDiagnostics();
+    this.kernel?.timing?.close();
     this.kernel=next;this.sequence=0;this.busy=null;this.phase=0;
     this.next=performance.now()+1000/c.hz;this.resetWindow();
     this.emit({type:'world',definition:next.world.definition,config:c,...(next.curtains?{curtains:next.curtains.snapshot()}:{})});
@@ -23,8 +26,8 @@ export class Runner {
     this.steps=[];this.encode=[];this.handoff=[];this.lag=[];this.late=0;this.catchup=0;this.publishAttempt=0;this.publishSkip=0;this.pubCount=0;
     this.elu=performance.eventLoopUtilization();this.cpu=typeof process.threadCpuUsage==='function'?process.threadCpuUsage():null;
   }
-  start(){if(!this.running){this.running=true;this.schedule();}}
-  stop(){this.running=false;clearTimeout(this.timer);}
+  start(){if(!this.running){this.running=true;if(this.profile&&!this.kernel.timing)this.kernel.timing=new StepDiagnostics();this.schedule();}}
+  stop(){this.running=false;clearTimeout(this.timer);this.kernel.timing?.close();this.kernel.timing=null;}
   schedule(){
     if(this.running)this.timer=setTimeout(()=>this.pump(),Math.max(0,this.next-performance.now()));
   }
@@ -62,20 +65,28 @@ export class Runner {
   report(){
     const elapsed=performance.now()-this.windowStart,k=this.kernel,s=summarize(this.steps);
     const cpu=this.cpu?process.threadCpuUsage(this.cpu):null;
-    this.emit({type:'stats',stats:{...k.stats(),revision:k.world.definition.revision,windowMs:elapsed,
+    const statsStart=k.timing?performance.now():0,stats=k.stats();
+    const statsBuildMs=k.timing?performance.now()-statsStart:0;
+    this.emit({type:'stats',stats:{...stats,revision:k.world.definition.revision,windowMs:elapsed,
       tickRate:(k.tick-this.windowTick)*1000/elapsed,step:s,lag:summarize(this.lag),
       debtMs:Math.max(0,performance.now()-this.next),lateTicks:this.late,catchupTicks:this.catchup,
       stepDuty:this.steps.reduce((a,b)=>a+b,0)/elapsed*100,
       encode:summarize(this.encode),handoff:summarize(this.handoff),publishAttempt:this.publishAttempt,publishSkip:this.publishSkip,published:this.pubCount,
       publicationHz:this.pubCount*1000/elapsed,eventLoopUtilization:performance.eventLoopUtilization(this.elu).utilization,
       threadCpuMs:cpu?(cpu.user+cpu.system)/1000:null,memory:process.memoryUsage(),
-      ...(this.profile?{stepSamples:this.steps}:{}),
+      profileEnabled:this.profile,
+      ...(this.profile?{stepSamples:this.steps,diagnostics:k.timing?.report(statsBuildMs)}:{}),
     }});
     this.resetWindow();
   }
   command(msg){
     if(msg.type==='ack'){this.acknowledge(msg);return;}
-    if(msg.type==='profile'){this.profile=!!msg.enabled;return;}
+    if(msg.type==='profile'){
+      this.profile=!!msg.enabled;
+      if(this.profile&&!this.kernel.timing)this.kernel.timing=new StepDiagnostics();
+      else if(!this.profile){this.kernel.timing?.close();this.kernel.timing=null;}
+      return;
+    }
     if(msg.type==='reset'){
       try {this.replace(msg.config,this.kernel.world.definition.revision+1);this.emit({type:'result',requestId:msg.requestId,ok:true});}
       catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}

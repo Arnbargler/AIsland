@@ -23,6 +23,8 @@ Aim for p95 kernel step below 8 ms and p99 at or below 16.67 ms at 1,000 simple 
 
 B = performance/stats (inspect), G = settings (change); should be independently open side by side. A compact summary is always sufficient; detailed profiling is opt-in, aggregated in fixed windows with bounded sample storage. Export readable UTF-8 text or structured JSON including build commit, timestamp, world seed, configuration, hardware/runtime, workload counts, FPS, timings and queue stats. Record baseline button and export later expand with traffic and route inspector fields. Profiling must not distort the result: compare instrumentation enabled/disabled. N resident roster and pink world markers (Shift+N), separate yellow vehicle markers later; visual debug is local, off when not requested.
 
+See [step timing diagnostics](STEP_DIAGNOSTICS.md) for the opt-in B phase/CPU/GC measurements and interpretation of the observed slowdown. Keep profiling off when not diagnosing or explicitly benchmarking the extra cost.
+
 Measure:
 - Kernel actual tick rate, step mean/p50/p95/p99/max, lateness/debt, missed deadlines, catch-up, wall-clock duty and per-stage counts/times; main process/event loop delay and CPU time per thread where supported. CPU time is not the same as elapsed callback time.
 - Active movers/decision evaluations/passive wakes, obstacle candidates, broad/narrow tests, allocations/GC and memory per entity.

@@ -37,7 +37,7 @@ export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42
 export class Kernel {
   constructor(config=DEFAULT_CONFIG,definition=generateWorld(config)){
     this.config=validateConfig(config);this.world=compileWorld(definition);
-    this.count=0;this.tick=0;this.nextId=1;this.slots=new Map();
+    this.count=0;this.tick=0;this.nextId=1;this.slots=new Map();this.timing=null;
     this.fields={};
     for(const key of ['x','z','prevX','prevZ','speed','heading','tx','tz','detourHeading'])this.fields[key]=new Float64Array(MAX_POPULATION);
     for(const key of ['id','random','detourUntil','blocked'])this.fields[key]=new Uint32Array(MAX_POPULATION);
@@ -158,16 +158,25 @@ export class Kernel {
   }
   tryMove(i,angle,step){
     const x=this.x[i],z=this.z[i],nx=x+Math.cos(angle)*step,nz=z+Math.sin(angle)*step;
-    if((this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||(this.traffic&&!this.traffic.canWalk(i,x,z,nx,nz))||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER))return false;
+    const timing=this.timing?.sample?this.timing:null,t=timing?.mark();
+    const blocked=(this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||(this.traffic&&!this.traffic.canWalk(i,x,z,nx,nz))||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER);
+    if(timing)timing.collision(t);
+    if(blocked)return false;
     if(this.street?.hasBuildings)this.street.recordThreshold(i,x,z,nx,nz);
     this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);return true;
   }
   step(){
-    this.tick++;this.traffic?.beginTick();this.blockedNow=0;this.moved=0;this.grid.candidates=0;this.recovery?.beginTick();this.activities?.advance();
+    const timing=this.timing;
+    timing?.beginStep(this.tick+1,this.count);
+    this.tick++;this.traffic?.beginTick();this.blockedNow=0;this.moved=0;this.grid.candidates=0;this.recovery?.beginTick();
+    timing?.phase('setup');
+    this.activities?.advance();
+    timing?.phase('activities');
     const dt=1/this.config.hz,n=this.count, start=n?this.tick%n:0;
     // Rotating deterministic serial arbitration: every accepted swept move sees all other current poses.
     for(let k=0;k<n;k++){
       const i=(start+k)%n;
+      if(timing)timing.actor(i);
       this.prevX[i]=this.x[i];this.prevZ[i]=this.z[i];
       if(!this.active[i]){this.recovery?.cancelDecision(this.id[i]);continue;}
       let dx,dz,distance,waypoint;
@@ -212,7 +221,9 @@ export class Kernel {
       if(ok){this.moved++;this.blocked[i]=0;}
       else {this.blockedSteps++;this.blockedNow++;this.blocked[i]++;this.maxStopped=Math.max(this.maxStopped,this.blocked[i]);}
     }
+    if(timing){timing.sample=false;timing.phase('pedestrians');}
     this.traffic?.step(dt);
+    if(timing){timing.phase('vehicles');timing.endStep(this.grid.candidates,this.moved,this.blockedNow);}
   }
   stats(){
     return {tick:this.tick,count:this.count,moved:this.moved,arrivals:this.arrivals,failedPlans:this.failedPlans,
