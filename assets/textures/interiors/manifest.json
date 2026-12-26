@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "seed": 42,
+  "colorSpace": "sRGB",
+  "provenance": "Original deterministic procedural AIsland plaster, wallpapers, wood, linoleum, carpet and ceramic tile.",
+  "atlas": {
+    "file": "interior-atlas.png",
+    "width": 576,
+    "height": 432,
+    "paddingPixels": 8,
+    "origin": "top-left"
+  },
+  "materials": [
+    {
+      "id": "interior-plaster",
+      "tileMeters": [
+        1,
+        1
+      ],
+      "atlasRegionPx": {
+        "id": "interior-plaster",
+        "x": 8,
+        "y": 8,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "e0c417ac277102dd20f75d2776f327841d4ae960f75090bef1c2ee260f303768"
+    },
+    {
+      "id": "interior-floral",
+      "tileMeters": [
+        0.52,
+        0.52
+      ],
+      "atlasRegionPx": {
+        "id": "interior-floral",
+        "x": 152,
+        "y": 8,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "d74bc3a2aafe97f88f11a7cd58eb94de118609c362f496a7b5aa17b5d5e94e06"
+    },
+    {
+      "id": "interior-stripe",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "atlasRegionPx": {
+        "id": "interior-stripe",
+        "x": 296,
+        "y": 8,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "f0dec3940930b4558efaec4a6ed622d23daed677fc3adb07d1e128236b6580e0"
+    },
+    {
+      "id": "interior-diamond",
+      "tileMeters": [
+        0.56,
+        0.56
+      ],
+      "atlasRegionPx": {
+        "id": "interior-diamond",
+        "x": 440,
+        "y": 8,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "dd81194a2172c47beb050dd04457ea6b6bd792cf4010606421f21749cac2c909"
+    },
+    {
+      "id": "interior-atomic",
+      "tileMeters": [
+        0.65,
+        0.65
+      ],
+      "atlasRegionPx": {
+        "id": "interior-atomic",
+        "x": 8,
+        "y": 152,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "5b4527c8eb6631c7c126c818293b521a08e94be243b1eec8414ff95d7ea78b73"
+    },
+    {
+      "id": "interior-panel",
+      "tileMeters": [
+        0.72,
+        1.8
+      ],
+      "atlasRegionPx": {
+        "id": "interior-panel",
+        "x": 152,
+        "y": 152,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "5c7bfef240901c14383e2a76c6f1eee2c7231212e8f344526f904fc8bdc98e46"
+    },
+    {
+      "id": "interior-hardwood",
+      "tileMeters": [
+        1.44,
+        0.72
+      ],
+      "atlasRegionPx": {
+        "id": "interior-hardwood",
+        "x": 296,
+        "y": 152,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "c34cca6d8eba3d5e538d3e0e7470cdf86e2d6a05021a073d4c6497e3021b8736"
+    },
+    {
+      "id": "interior-lino-check",
+      "tileMeters": [
+        0.6,
+        0.6
+      ],
+      "atlasRegionPx": {
+        "id": "interior-lino-check",
+        "x": 440,
+        "y": 152,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "956a54f650b37000962767a7ab6b0fea832c265e44cbf0c692f7284c4e47a8a4"
+    },
+    {
+      "id": "interior-lino-speckle",
+      "tileMeters": [
+        0.72,
+        0.72
+      ],
+      "atlasRegionPx": {
+        "id": "interior-lino-speckle",
+        "x": 8,
+        "y": 296,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "bd8183f525cbeba5f99c046adf11b9f6e03c221c7b05ed0d157e507c0ef0b17d"
+    },
+    {
+      "id": "interior-carpet",
+      "tileMeters": [
+        0.5,
+        0.5
+      ],
+      "atlasRegionPx": {
+        "id": "interior-carpet",
+        "x": 152,
+        "y": 296,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "8e7fe693a0258af28ad9416e12632a3d3b78926fb0a030544cafd07751b3cc26"
+    },
+    {
+      "id": "interior-tile",
+      "tileMeters": [
+        0.6,
+        0.6
+      ],
+      "atlasRegionPx": {
+        "id": "interior-tile",
+        "x": 296,
+        "y": 296,
+        "width": 128,
+        "height": 128
+      },
+      "rgbSha256": "dc4c87b572fafbe0b4c56a4ba08c5d90f86e087dfcf49bf458f00c368245a039"
+    }
+  ]
+}

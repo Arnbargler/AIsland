@@ -1,5 +1,6 @@
 // Cold, renderer-independent finish catalogue. Geometry and physical material
 // IDs remain in the building recipe; finish IDs only describe appearance.
+import {compileRoomFinishes} from './home-interiors.js';
 import {windowHash} from './windows.js';
 const freeze=record=>Object.freeze(Object.fromEntries(Object.entries(record).map(([k,v])=>[k,Object.freeze(v)])));
 export const HOME_FINISHES=freeze({
@@ -53,7 +54,7 @@ function overrides(o,keys,name){
 // Stable IDs + visual-only hash, no consumption of the movement/world RNG.
 // Old authored maps omit appearance and get a deterministic palette.
 export function compileHomeFinishes(b,seed,authored={}){
-  record(authored,['palette','roles','windows','shell'],'appearance');
+  record(authored,['palette','roles','windows','shell','rooms'],'appearance');
   const palette=Object.hasOwn(authored,'palette')?authored.palette:paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
   if(typeof palette!=='string'||!Object.hasOwn(HOME_PALETTES,palette))fail('palette');
   const roleOverrides=Object.hasOwn(authored,'roles')?authored.roles:{};
@@ -74,5 +75,5 @@ export function compileHomeFinishes(b,seed,authored={}){
     if(!choices.includes(finish))fail('shell.'+role);
     shell[role]=finish;
   }
-  return {appearance:Object.freeze({palette,roles:Object.freeze(roles),shell:Object.freeze(shell)}),windows};
+  return {appearance:Object.freeze({palette,roles:Object.freeze(roles),shell:Object.freeze(shell),rooms:compileRoomFinishes(b,seed,Object.hasOwn(authored,'rooms')?authored.rooms:{})}),windows};
 }

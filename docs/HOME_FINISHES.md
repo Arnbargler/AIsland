@@ -1,6 +1,6 @@
 # Home material and finish palettes (2026-12-26)
 
-The user accepted the [hybrid level 3/4 homes](HOME_VISUAL_DETAIL.md) and requested a little more realism and house-to-house variety, **without more geometry**. This slice upgrades only the existing brick bungalow and Cape Cod cottage. The grocery remains the old-style control. Existing floor plans, solid walls, open door apertures, window sizes/IDs, curtains, parking, furniture, interactions and navigation are unchanged. No live repaint action or editor UI yet. The subsequent [exterior shell colour extension](HOME_SHELL_FINISHES.md) independently varies brick, siding and shingles, using the same textures and geometry.
+The user accepted the [hybrid level 3/4 homes](HOME_VISUAL_DETAIL.md) and requested a little more realism and house-to-house variety, **without more geometry**. This slice upgrades only the existing brick bungalow and Cape Cod cottage. The grocery remains the old-style control. Existing floor plans, solid walls, open door apertures, window sizes/IDs, curtains, parking, furniture, interactions and navigation are unchanged. No live repaint action or editor UI yet. The subsequent [exterior shell colour extension](HOME_SHELL_FINISHES.md) independently varies brick, siding and shingles, using the same textures and geometry. The later [interior finish system](HOME_INTERIORS.md) adds independent room-level wall/floor finish overrides and a separate interior atlas; the count table below is the historical trim-only comparison.
 
 ## Geometry, surface, finish
 

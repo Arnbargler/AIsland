@@ -115,6 +115,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
     if(!fits(b.bounds,lot.footprint))fail('shell outside lot footprint '+p.id);
     b.windows=compileWindows(b,recipe.depth,seed);
     if(b.kind==='home'){
+      b.rooms=recipe.rooms;
       const finishes=compileHomeFinishes(b,seed,Object.hasOwn(p,'appearance')?p.appearance:{});
       b.appearance=finishes.appearance;b.windows=finishes.windows;
     }else if(Object.hasOwn(p,'appearance'))fail('appearance currently supported for homes only');

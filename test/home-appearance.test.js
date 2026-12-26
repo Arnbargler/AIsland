@@ -124,10 +124,10 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
   }finally{view.dispose();for(const m of [old,color,normal,curtain])m.dispose();}
 });
 
-test('home art modules and both atlases are served by existing LAN service',async()=>{
+test('home art modules and exterior and interior atlases are served by existing LAN service',async()=>{
   const s=await createService({config,port:0,log:()=>{}});
   try{
-    for(const [path,type] of [['/shared/home-finishes.js','text/javascript'],['/home-appearance.js','text/javascript'],['/home-material.js','text/javascript'],['/homes/manifest.json','application/json'],['/homes/home-atlas.png','image/png'],['/homes/home-normal.png','image/png']]){
+    for(const [path,type] of [['/shared/home-finishes.js','text/javascript'],['/home-appearance.js','text/javascript'],['/home-material.js','text/javascript'],['/homes/manifest.json','application/json'],['/homes/home-atlas.png','image/png'],['/homes/home-normal.png','image/png'],['/shared/home-interiors.js','text/javascript'],['/home-interior-view.js','text/javascript'],['/interior-material.js','text/javascript'],['/interiors/manifest.json','application/json'],['/interiors/interior-atlas.png','image/png']]){
       const r=await fetch('http://127.0.0.1:'+s.address.port+path);assert.ok(r.ok,path);assert.ok(r.headers.get('content-type').startsWith(type));assert.ok((await r.arrayBuffer()).byteLength>0);
     }
     assert.ok((await s.command('verify')).ok);
@@ -194,9 +194,9 @@ test('authored palette and per-component/per-window overrides round trip; invali
   assert.throws(()=>compileWorld(edited),/appearance currently supported for homes only/);
 });
 
-test('all five palettes share wood/stone regional batches without adding triangles in mixed city',()=>{
+test('all five exterior palettes share wood/stone regional batches alongside bounded interior geometry',()=>{
   const buildings=compileWorld(generateWorld({...config,seed:42,shops:50,homes:64})).streetGeometry.buildings;
-  const never=()=>new Promise(()=>{}),view=makeBuildingView(buildings,()=>{},never,{homeAtlasLoader:never,curtainLoader:never});
+  const never=()=>new Promise(()=>{}),view=makeBuildingView(buildings,()=>{},never,{homeAtlasLoader:never,interiorAtlasLoader:never,curtainLoader:never});
   try{
     const counts=new Set(buildings.filter(b=>b.kind==='home').map(b=>b.appearance.palette));
     assert.equal(counts.size,5);
@@ -225,6 +225,6 @@ test('all five palettes share wood/stone regional batches without adding triangl
       assert.equal(found.size,choices.length,role+' colours are present in unchanged regional mesh layout');
     }
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
-    assert.equal(triangles,206060);assert.equal(meshes.length,196);
+    assert.equal(triangles,216044);assert.equal(meshes.length,240);
   }finally{view.dispose();}
 });

@@ -4,6 +4,9 @@ import {FURNITURE_MATERIALS,FURNITURE_TEXTURES} from '../shared/furniture.js';
 import {makeAtlasLoader,atlasMaterial} from './street-view.js';
 import {makeWindowView} from './window-view.js';
 import {homeAppearance,HOME_COLORS,HOME_TEXTURE_IDS,isHomeMaterial} from './home-appearance.js';
+import {INTERIOR_SURFACES} from '../shared/home-interiors.js';
+import {isInteriorMaterial,emitHomeInteriorFaces,emitHomeCeiling} from './home-interior-view.js';
+import {loadInteriorAtlas,interiorAtlasMaterial} from './interior-material.js';
 import {loadHomeAtlas,homeAtlasMaterial} from './home-material.js';
 const loadAtlas=makeAtlasLoader('/buildings/manifest.json','/buildings/building-atlas.png');
 const textured=new Set(['wall-brick','cream-stone','shop-floor','grocer-sign',...FURNITURE_TEXTURES]);
@@ -98,11 +101,11 @@ function addPart(batch,b,p){
   quad(batch,b,[[a,c,e],[d,c,e],[d,c,g],[a,c,g]],[0,-1,0],xz);
 }
 export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas,options={}){
-  const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],homeMeshes=[],furnitureBatches=new Map(),furnitureInstances=new Map();
+  const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],homeMeshes=[],interiorMeshes=[],furnitureBatches=new Map(),furnitureInstances=new Map();
   let disposed=false;
   function material(id){
     if(!materials.has(id)){
-      const m=isHomeMaterial(id)?new THREE.MeshStandardMaterial({color:HOME_COLORS[id],roughness:id==='home-gutter'?.64:.89,metalness:id==='home-gutter'?.12:0,vertexColors:true}):new THREE.MeshLambertMaterial({color:BUILDING_MATERIALS[id]??FURNITURE_MATERIALS[id]});
+      const m=isHomeMaterial(id)?new THREE.MeshStandardMaterial({color:HOME_COLORS[id],roughness:id==='home-gutter'?.64:.89,metalness:id==='home-gutter'?.12:0,vertexColors:true}):isInteriorMaterial(id)?new THREE.MeshLambertMaterial({color:INTERIOR_SURFACES[id].color,vertexColors:true}):new THREE.MeshLambertMaterial({color:BUILDING_MATERIALS[id]??FURNITURE_MATERIALS[id]});
       m.name=id;
       // Analytic siding lines fade at distance; no individual planks/texture.
       if(id==='house-siding'){
@@ -124,16 +127,20 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   const identity={origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1}};
   for(const b of buildings){
     const region=Math.floor(b.origin.x/REGION)+':'+Math.floor(b.origin.z/REGION);
+    function batchFor(p){
+      const key=region+':'+p.material+':'+Number(!!p.roof);
+      if(!batches.has(key))batches.set(key,{id:p.material,roof:!!p.roof,positions:[],normals:[],uv:[],indices:[],...(isHomeMaterial(p.material)||isInteriorMaterial(p.material)?{colors:[]}:{})});
+      const batch=batches.get(key);
+      // Different finish colours share the same surface/region batch.
+      batch.tint=p.tint===undefined?null:new THREE.Color(p.tint);
+      return batch;
+    }
+    const emit=(p,points,normal,uv)=>quad(batchFor(p),b,points,normal,uv);
     for(const p of homeAppearance(b)){
       if(p.material==='glass')continue;
-      const key=region+':'+p.material+':'+Number(p.roof);
-      if(!batches.has(key))batches.set(key,{id:p.material,roof:p.roof,positions:[],normals:[],uv:[],indices:[],...(isHomeMaterial(p.material)?{colors:[]}:{})});
-      const batch=batches.get(key);
-      // Linear-light tint, on the already allocated colour attribute, so
-      // all finishes using the same surface/region share a mesh.
-      batch.tint=p.tint===undefined?null:new THREE.Color(p.tint);
-      addPart(batch,b,p);
+      if(!emitHomeInteriorFaces(b,p,emit))addPart(batchFor(p),b,p);
     }
+    emitHomeCeiling(b,emit);
     for(const f of b.furniture??[]){
       const perMaterial=new Map();
       for(const p of f.parts){
@@ -152,7 +159,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     }
   }
   for(const batch of batches.values()){
-    const mesh=new THREE.Mesh(geometry(batch),material(batch.id));group.add(mesh);if(batch.roof)roofs.push(mesh);if(isHomeMaterial(batch.id)){homeMeshes.push(mesh);mesh.userData.homeExterior=true;}
+    const mesh=new THREE.Mesh(geometry(batch),material(batch.id));group.add(mesh);if(batch.roof)roofs.push(mesh);if(isHomeMaterial(batch.id)){homeMeshes.push(mesh);mesh.userData.homeExterior=true;}if(isInteriorMaterial(batch.id)){interiorMeshes.push(mesh);mesh.userData.homeInterior=true;}
   }
   // Furniture has separate instance transforms and a stable ID index. The
   // same catalogue can be reused on every lot and eventually updated by the
@@ -176,6 +183,9 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   if(homeMeshes.length)(options.homeAtlasLoader??loadHomeAtlas)().then(atlas=>{
     if(disposed)return;for(const id of HOME_TEXTURE_IDS)if(materials.has(id))homeAtlasMaterial(materials.get(id),atlas,id);options.onHomeStatus?.('loaded');
   }).catch(e=>{if(!disposed)options.onHomeStatus?.('Home material fallback: '+e.message);});
+  if(interiorMeshes.length)(options.interiorAtlasLoader??loadInteriorAtlas)().then(atlas=>{
+    if(disposed)return;for(const id of Object.keys(INTERIOR_SURFACES))if(materials.has(id))interiorAtlasMaterial(materials.get(id),atlas,id);options.onInteriorStatus?.('loaded');
+  }).catch(e=>{if(!disposed)options.onInteriorStatus?.('Interior material fallback: '+e.message);});
   function homeShadows(enabled){for(const mesh of homeMeshes)mesh.castShadow=mesh.receiveShadow=enabled;}
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;}
   function night(enabled){windows.night(enabled);}

@@ -1,5 +1,6 @@
 // Original residential recipes. Both share one floor plan and the same
 // independently placed furniture models; only exterior finishes/roof differ.
+import {HOME_ROOMS} from './home-interiors.js';
 export const BUNGALOW_RECIPE='brick-bungalow-v1',COTTAGE_RECIPE='cape-cod-v1';
 export const MAX_TEST_HOMES=500;
 export const HOME_FIT=Object.freeze({side:1,back:.75,width:10,depth:16.75});
@@ -20,6 +21,7 @@ export function houseRecipe(id){
       else if(side==='left')p=[-4+outer,y,a,-4+inner,Y,b];
       else p=[4-inner,y,a,4-outer,Y,b];
       box(name+'-'+suffix,mat,...p,solid);
+      if(mat===exterior)parts.at(-1).wallSide=side;
       if(finishRole)Object.assign(parts.at(-1),{finishRole,...(windowPart?{windowPart}:{})});
     };
     const openings=[...windows.map(([a,b])=>({a,b,window:true})),...(door?[{a:-.85,b:.85,window:false}]:[])].sort((a,b)=>a.a-b.a);
@@ -27,7 +29,7 @@ export function houseRecipe(id){
     for(const [i,o] of openings.entries()){
       if(o.a>cursor)put('pier-'+i,exterior,cursor,0,o.a,h);
       if(o.window){
-        put('sill-'+i,exterior,o.a,0,o.b,.85);put('header-'+i,exterior,o.a,2.05,o.b,h);
+        put('sill-'+i,exterior,o.a,0,o.b,.85);parts.at(-1).insideSill=name+'-glass-'+i;put('header-'+i,exterior,o.a,2.05,o.b,h);
         put('glass-'+i,'glass',o.a,.85,o.b,2.05,.11,.06);
         const windowPart=name+'-glass-'+i;
         for(const [tag,a,b] of [['l',o.a,o.a+.075],['r',o.b-.075,o.b],['m',(o.a+o.b)/2-.025,(o.a+o.b)/2+.025]])put('frame-'+i+tag,trim,a,.85,b,2.05,.07,0,true,'frame',windowPart);
@@ -72,7 +74,7 @@ export function houseRecipe(id){
     ['bed-hall',0,-7.45],['bed-left',-2.5,-7.45],['bed-right',2.5,-7.45]
   ].map(([id,x,z])=>({id,x,z}));
   const links=[['inside','living'],['inside','kitchen'],['inside','dining-hall'],['dining-hall','dining'],['dining-hall','bath-hall'],['bath-hall','bath'],['bath-hall','bed-hall'],['bed-hall','bed-left'],['bed-hall','bed-right']].map(([a,b])=>[a,b,1.6]);
-  return {id,kind:'home',width,depth,height:h+rise,fit:HOME_FIT,frontSetback:5.5,door:{x:0,clearWidth:1.7,clearHeight:2.28},
+  return {id,kind:'home',rooms:HOME_ROOMS,width,depth,height:h+rise,fit:HOME_FIT,frontSetback:5.5,door:{x:0,clearWidth:1.7,clearHeight:2.28},
     parking:[{id:'driveway',minX:1.2,maxX:4.1,minZ:.15,maxZ:5.35}],
     navigation:{outside:1.15,inside:-1.55,back:-7.45,portalWidth:1.6,nodes,links},
     furniture:[
