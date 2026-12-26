@@ -5,8 +5,10 @@ import {HOME_FINISHES} from '../shared/home-finishes.js';
 export const HOME_SURFACES=Object.freeze({
   'wall-brick':'home-brick','house-siding':'home-siding-photo','roof':'home-shingles','house-trim':'home-wood'
 });
+const SHELL_ROLE=Object.freeze({'wall-brick':'brick','house-siding':'siding','roof':'roof'});
 export const HOME_COLORS=Object.freeze({
-  'home-brick':0xa35c46,'home-siding-photo':0xe3d8c0,'home-shingles':0x444649,
+  // Shell finishes supply their target colour via the vertex attribute.
+  'home-brick':0xffffff,'home-siding-photo':0xffffff,'home-shingles':0xffffff,
   'home-foundation':0x99958b,'home-wood':0xffffff,'home-stone':0xffffff,'home-gutter':0xa5a49b
 });
 export const HOME_TEXTURE_IDS=Object.freeze(['home-brick','home-siding-photo','home-shingles','home-foundation','home-wood','home-stone']);
@@ -29,7 +31,8 @@ export function homeAppearance(b){
       return {...p,...surfaceProps(finish)};
     }
     const material=HOME_SURFACES[p.material];if(!material)return p;
-    return p===roof?{...p,material,minX:x0-over,maxX:x1+over,minZ:z0-over,maxZ:z1+over,minY:h-drop,homeRoof:true}:{...p,material};
+    const finishRole=SHELL_ROLE[p.material],surface=finishRole?surfaceProps(b.appearance.shell[finishRole]):{material};
+    return p===roof?{...p,...surface,minX:x0-over,maxX:x1+over,minZ:z0-over,maxZ:z1+over,minY:h-drop,homeRoof:true}:{...p,...surface};
   });
   const box=(id,material,minX,minY,minZ,maxX,maxY,maxZ,roof=false)=>parts.push({id:'decor-'+id,kind:'box',...surfaceProps(material),minX,minY,minZ,maxX,maxY,maxZ,roof,solid:false});
   // Shared outward-facing band/trim: coordinates in metres, consistent on

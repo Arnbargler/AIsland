@@ -6,12 +6,45 @@ import {generateWorld,compileWorld} from '../src/shared/world.js';
 import {DEFAULT_CONFIG,Kernel} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {homeAppearance,HOME_TEXTURE_IDS,isHomeMaterial} from '../src/client/home-appearance.js';
-import {HOME_FINISHES,HOME_PALETTES,compileHomeFinishes} from '../src/shared/home-finishes.js';
+import {HOME_FINISHES,HOME_PALETTES,HOME_SHELL_OPTIONS,compileHomeFinishes} from '../src/shared/home-finishes.js';
+import {brickPigmentMask,brickPigmentStats} from '../src/client/home-material.js';
 import {buildHomeTextures} from '../tools/home-textures.js';
 import {decodeGeneratedPng,assertSamePixels} from './helpers/generated-png.js';
 import {createService} from '../src/server/index.js';
 
 const config={...DEFAULT_CONFIG,layout:'streets',shops:2,homes:4,count:10,cars:0,buses:0};
+function brickPixels(t){
+  const {x,y,width,height}=t.manifest.materials.find(m=>m.id==='home-brick').atlasRegionPx;
+  const image=t.atlas.image,rgba=new Uint8Array(width*height*4);
+  for(let row=0;row<height;row++)for(let col=0;col<width;col++){
+    const src=3*((y+row)*image.width+x+col),dst=4*(row*width+col);
+    rgba.set(image.data.subarray(src,src+3),dst);rgba[dst+3]=255;
+  }
+  return rgba;
+}
+test('brick pigment mask retains neutral mortar, and distant average matches recoloured texels',()=>{
+  const rgba=brickPixels(buildHomeTextures()),stats=brickPigmentStats(rgba);
+  const color=new THREE.Color(),luma=new THREE.Vector3(.2126,.7152,.0722);
+  const sample=(r,g,b)=>color.setRGB(r/255,g/255,b/255,THREE.SRGBColorSpace);
+  sample(136,75,47);assert.ok(brickPigmentMask(color.r,color.g)>.95);
+  sample(157,135,110);assert.ok(brickPigmentMask(color.r,color.g)<.05);
+  assert.ok(stats.coverage>.5&&stats.coverage<.95);
+  assert.ok(stats.meanLuminance>0);
+  for(const target of [new THREE.Color(0xc7a67c),new THREE.Color(0x814155)]){
+    const total=new THREE.Vector3(),rgb=new THREE.Vector3(),paint=new THREE.Vector3();let neutral=0;
+    for(let i=0;i<rgba.length;i+=4){
+      sample(rgba[i],rgba[i+1],rgba[i+2]);rgb.set(color.r,color.g,color.b);
+      const mask=brickPigmentMask(rgb.x,rgb.y);
+      paint.set(target.r,target.g,target.b).multiplyScalar(rgb.dot(luma)/stats.meanLuminance);
+      const original=rgb.clone();rgb.lerp(paint,mask);total.add(rgb);
+      if(mask===0){neutral++;assert.deepEqual(rgb,original);}
+    }
+    assert.ok(neutral>1000);
+    total.divideScalar(rgba.length/4);
+    const distant=stats.mortarMean.clone().addScaledVector(new THREE.Vector3(target.r,target.g,target.b),stats.coverage);
+    assert.ok(total.distanceTo(distant)<1e-10);
+  }
+});
 test('original home colour and normal texture atlases regenerate consistently with identical tile layout',()=>{
   const t=buildHomeTextures();assert.deepEqual(t.atlas.regions,t.normalAtlas.regions);
   assert.deepEqual(t.manifest.materials.map(m=>m.id),HOME_TEXTURE_IDS);
@@ -48,6 +81,7 @@ test('enhancement is local render-only, for both roof axes; source glass, portal
 test('home material shaders share colour/normal maps; trim, glazing, grocery baseline and roof hiding stay separate',async()=>{
   const c=compileWorld(generateWorld(config)).streetGeometry,t=buildHomeTextures(),old=new THREE.Texture(),color=new THREE.Texture(),normal=new THREE.Texture(),curtain=new THREE.Texture();
   const tiles=new Map(t.manifest.materials.map(m=>[m.id,{region:new THREE.Vector4(0,0,.45,.45),metres:new THREE.Vector2(...m.tileMeters),pixels:new THREE.Vector2(256,256),mean:new THREE.Vector3(.4,.4,.4)}]));
+  tiles.get('home-brick').brickPigment=brickPigmentStats(brickPixels(t));
   const oldIds=['wall-brick','cream-stone','shop-floor','grocer-sign','produce-apples','produce-oranges','produce-greens','produce-carrots','cold-stock'];
   const legacy=new Map(oldIds.map(id=>[id,{region:new THREE.Vector4(0,0,.3,.3),metres:new THREE.Vector2(1,1),pixels:new THREE.Vector2(256,256),mean:new THREE.Vector3(.4,.4,.4)}]));
   let status;
@@ -62,6 +96,18 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
       const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};
       m.onBeforeCompile(shader);assert.match(shader.fragmentShader,/textureGrad\(normalMap, sampleUV/);assert.match(shader.fragmentShader,/smoothstep\(28\.0, 75\.0, length\(vViewPosition\)\)/);
       assert.equal(shader.fragmentShader.includes('#include <normal_fragment_maps>'),false);
+      if(m.name==='home-brick'){
+        assert.match(shader.fragmentShader,/smoothstep\(0\.4, 0\.6/);
+        assert.match(shader.fragmentShader,/mix\(texel, pigment, pigmentMask\)/);
+        assert.match(shader.fragmentShader,/brickMortarMean \+ vColor.rgb \* brickPigmentCoverage/);
+        assert.ok(!shader.fragmentShader.includes('#include <color_fragment>'));
+        assert.match(shader.vertexShader,/homeBrickShade = normal.y/);
+        assert.equal(shader.uniforms.brickPigmentCoverage.value,tiles.get('home-brick').brickPigment.coverage);
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2');
+      }else if(['home-siding-photo','home-shingles'].includes(m.name)){
+        assert.match(shader.fragmentShader,/diffuseColor.rgb \*= mix\(homeTone, 1.0,/);
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2');
+      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1');
     }
     for(const mesh of home){
       const a=mesh.geometry.attributes;assert.equal(a.color.count,a.position.count);
@@ -98,6 +144,14 @@ test('seeded home palettes have stable coordinated finishes and do not alter sho
     assert.deepEqual(b.appearance.roles,roles);
     for(const w of b.windows)assert.deepEqual(w.finish,{frame:roles.windowFrame,sill:roles.windowSill,shutter:roles.shutter});
     const parts=homeAppearance(b);
+    for(const [role,source] of Object.entries({brick:'wall-brick',siding:'house-siding',roof:'roof'})){
+      const finish=b.appearance.shell[role];assert.ok(HOME_SHELL_OPTIONS[role].includes(finish));
+      for(const p of b.parts.filter(p=>p.material===source)){
+        const rendered=parts.find(q=>q.id===p.id);
+        assert.equal(rendered.finish,finish);assert.equal(rendered.material,HOME_FINISHES[finish].surface);
+        assert.equal(rendered.tint,HOME_FINISHES[finish].color);
+      }
+    }
     for(const p of parts.filter(p=>p.finishRole)){
       const expected=p.windowPart?b.windows.find(w=>w.part===p.windowPart).finish[p.finishRole]:roles[p.finishRole];
       assert.equal(p.finish,expected);assert.equal(p.material,HOME_FINISHES[expected].surface);
@@ -106,15 +160,21 @@ test('seeded home palettes have stable coordinated finishes and do not alter sho
   const b=buildings.find(b=>b.kind==='home');
   const bySeed=new Set(Array.from({length:40},(_,seed)=>compileHomeFinishes(b,seed).appearance.palette));
   assert.equal(bySeed.size,Object.keys(HOME_PALETTES).length);
+  const appearances=Array.from({length:120},(_,seed)=>compileHomeFinishes(b,seed).appearance);
+  for(const [role,choices] of Object.entries(HOME_SHELL_OPTIONS))assert.deepEqual(new Set(appearances.map(a=>a.shell[role])),new Set(choices));
+  for(const roof of HOME_SHELL_OPTIONS.roof)assert.ok(appearances.filter(a=>a.shell.roof===roof).some(a=>a.shell.brick==='brick-burgundy'));
+  const unchanged=compileHomeFinishes(b,42).appearance,override=compileHomeFinishes(b,42,{shell:{roof:'roof-grey'}}).appearance;
+  assert.deepEqual(override,{...unchanged,shell:{...unchanged.shell,roof:'roof-grey'}});
 });
 
 test('authored palette and per-component/per-window overrides round trip; invalid edits reject; geometry stays identical',()=>{
   const w=generateWorld(config),original=compileWorld(w).streetGeometry;
   const originalHome=original.buildings.find(b=>b.kind==='home'),part=originalHome.windows[0].part;
   const edited=structuredClone(w),placement=edited.streets.buildings.find(p=>p.id===originalHome.id);
-  placement.appearance={palette:'natural',roles:{door:'paint-green',fascia:'paint-white'},windows:{[part]:{frame:'stain-walnut',sill:'limestone'}}};
+  placement.appearance={palette:'natural',shell:{brick:'brick-buff',siding:'siding-blue',roof:'roof-brown'},roles:{door:'paint-green',fascia:'paint-white'},windows:{[part]:{frame:'stain-walnut',sill:'limestone'}}};
   const compiled=compileWorld(edited).streetGeometry,b=compiled.buildings.find(b=>b.id===originalHome.id);
   assert.deepEqual(compileWorld(JSON.parse(JSON.stringify(edited))).streetGeometry,compiled);
+  assert.deepEqual(b.appearance.shell,placement.appearance.shell);
   assert.equal(b.appearance.palette,'natural');assert.equal(b.appearance.roles.door,'paint-green');
   assert.deepEqual(b.windows[0].finish,{frame:'stain-walnut',sill:'limestone',shutter:'stain-oak'});
   assert.ok(b.windows.slice(1).every(w=>w.finish.frame==='stain-oak'&&w.finish.sill==='stain-oak'));
@@ -126,7 +186,7 @@ test('authored palette and per-component/per-window overrides round trip; invali
   assert.equal(render.find(p=>p.id==='decor-window-0-jamb-left').finish,'stain-walnut');
   assert.equal(render.find(p=>p.id==='decor-door-left').finish,'paint-green');
   assert.ok(render.filter(p=>p.id.startsWith('decor-fascia-')||p.id.startsWith('decor-rake-')).every(p=>p.finish==='paint-white'));
-  for(const appearance of [null,{palette:'unknown'},{roles:{door:'missing'}},{roles:{random:'paint-white'}},{windows:{missing:{frame:'paint-white'}}},{windows:{[part]:{glass:'paint-white'}}},{windows:{[part]:{sill:null}}}]){
+  for(const appearance of [null,{palette:'unknown'},{roles:{door:'missing'}},{roles:{random:'paint-white'}},{windows:{missing:{frame:'paint-white'}}},{windows:{[part]:{glass:'paint-white'}}},{windows:{[part]:{sill:null}}},{shell:null},{shell:{roof:'paint-white'}},{shell:{brick:'siding-sage'}},{shell:{unknown:'brick-red'}},{roles:{door:'brick-buff'}},{windows:{[part]:{sill:'roof-grey'}}}]){
     placement.appearance=appearance;assert.throws(()=>compileWorld(edited),/Invalid building appearance/);
   }
   delete placement.appearance;
@@ -152,6 +212,18 @@ test('all five palettes share wood/stone regional batches without adding triangl
     // Chromaticity survives vertex contact shade. Different paint/stain
     // colours must be present in the same physical wood material's buffers.
     assert.ok(colours.size>=5);
+    for(const [role,choices] of Object.entries(HOME_SHELL_OPTIONS)){
+      const material=HOME_FINISHES[choices[0]].surface,group=meshes.filter(m=>m.material.name===material);
+      assert.equal(new Set(group.map(m=>m.material)).size,1);
+      const expected=choices.map(id=>new THREE.Color(HOME_FINISHES[id].color)),found=new Set();
+      for(const m of group){
+        const c=m.geometry.attributes.color;
+        for(let i=0;i<c.count;i++)for(let j=0;j<expected.length;j++){
+          const e=expected[j];if(Math.abs(c.getX(i)-e.r)<1e-6&&Math.abs(c.getY(i)-e.g)<1e-6&&Math.abs(c.getZ(i)-e.b)<1e-6)found.add(j);
+        }
+      }
+      assert.equal(found.size,choices.length,role+' colours are present in unchanged regional mesh layout');
+    }
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
     assert.equal(triangles,206060);assert.equal(meshes.length,196);
   }finally{view.dispose();}

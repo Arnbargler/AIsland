@@ -24,7 +24,9 @@ function quad(batch,b,points,normal,uv){
       // Cheap authored contact/underside shading, stored in static vertex
       // colours, not a light per module. Mild gradient near the foundation.
       const shade=normal[1]<-.3?.76:Math.abs(normal[1])<.3?.86+.14*Math.min(1,y/.34):1;
-      const tint=batch.tint;batch.colors.push(shade*(tint?.r??1),shade*(tint?.g??1),shade*(tint?.b??1));
+      // Brick needs the pigment colour separate from contact shade, so
+      // its shader computes the same shade at the vertices instead.
+      const tint=batch.tint,scale=batch.id==='home-brick'?1:shade;batch.colors.push(scale*(tint?.r??1),scale*(tint?.g??1),scale*(tint?.b??1));
     }
   }
   batch.indices.push(base,base+1,base+2,base,base+2,base+3);
@@ -39,7 +41,7 @@ function polygon(batch,b,points,out,uv){
   if(points.length===4){quad(batch,b,points,n,uv);return;}
   const base=batch.positions.length/3;
   for(const p of points){const q=transformPoint(b,p[0],p[2]);batch.positions.push(q.x,p[1],q.z);
-    batch.normals.push(n[0]*b.right.x+n[2]*b.front.x,n[1],n[0]*b.right.z+n[2]*b.front.z);batch.uv.push(...uv(p));if(batch.colors)batch.colors.push(1,1,1);}
+    batch.normals.push(n[0]*b.right.x+n[2]*b.front.x,n[1],n[0]*b.right.z+n[2]*b.front.z);batch.uv.push(...uv(p));if(batch.colors)batch.colors.push(batch.tint?.r??1,batch.tint?.g??1,batch.tint?.b??1);}
   batch.indices.push(base,base+1,base+2);
 }
 // Rectangular beam with arbitrary slope: six quads total. Width follows
