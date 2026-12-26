@@ -1,4 +1,5 @@
-import {portPoint,plus,scale,cross,translated} from './junctions.js';
+import {junctionGeometry,portPoint,plus,scale,cross,translated} from './junctions.js';
+import {arm} from './road-path.js';
 import {contains as shapeContains,span,worldPoint,corridor,polygon,coveredSegment,overlap} from './planar.js';
 // Renderer-independent street mobility geometry. X/Z metres, right-hand traffic.
 export const WALK_RADIUS=.35;
@@ -43,6 +44,15 @@ export function walkSection(l,horizontal,axis){
   include(l.safe);for(const r of l.pockets??[])include(r);
   return hi>=lo?{lo,hi}:null;
 }
+// Exactly the same pedestrian clearance predicate in the junction sizing
+// pass and the final world-space graph compiler.
+function safeGuideWidth(road,a,b,P){
+  for(let w=P.walk;w>=1-1e-6;w-=.1){
+    const safe=corridor(a,b,w/2-WALK_RADIUS);
+    if(!road.some(r=>overlap(r,safe,WALK_RADIUS,true)))return w;
+  }
+  return 0;
+}
 export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets=[]){
   const A=P.lane,R=A+P.curb+P.verge+P.walk,W=R-P.walk/2;
   const points=[],links=[],adj=[],byId=new Map(),spawnLinks=[],spawnOffsets=[];let spawnLength=0;
@@ -73,21 +83,24 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
       // largest radius-safe guide width; free walking still has the whole
       // paved surface. Never classify a road shortcut as non-road.
       function safeLink(id,a,b,kind){
-        for(let w=P.walk;w>=1-1e-6;w-=.1){
-          const safe=corridor(points[a],points[b],w/2-WALK_RADIUS);
-          if(!road.some(r=>overlap(r,safe,WALK_RADIUS,true)))return link(id,a,b,kind,w);
-        }
+        const w=safeGuideWidth(road,points[a],points[b],P);
+        if(w)return link(id,a,b,kind,w);
         throw Error('Invalid streets: no pedestrian clearance '+id);
       }
       for(const {d,u} of j.ports){
         for(const side of [-1,1]){
           const lip=addLocal(mouth(n,d,side),portPoint(u,j.reach,W*side));
-          const at=addLocal(mouth(n,d,side)+':cross',portPoint(u,j.reach-P.crossing/2,W*side));
-          const core=addLocal(mouth(n,d,side)+':core',portPoint(u,j.core,W*side));
-          safeLink(mouth(n,d,side)+':lip',lip,at,'sidewalk');
-          safeLink(mouth(n,d,side)+':throat',at,core,'sidewalk');
+          if(j.terminal){
+            const core=addLocal(mouth(n,d,side)+':core',portPoint(u,j.core,W*side));
+            safeLink(mouth(n,d,side)+':throat',lip,core,'sidewalk');
+          }else{
+            const at=addLocal(mouth(n,d,side)+':cross',portPoint(u,j.reach-P.crossing/2,W*side));
+            const core=addLocal(mouth(n,d,side)+':core',portPoint(u,j.core,W*side));
+            safeLink(mouth(n,d,side)+':lip',lip,at,'sidewalk');
+            safeLink(mouth(n,d,side)+':throat',at,core,'sidewalk');
+          }
         }
-        link(n.id+':side:'+d,byId.get(mouth(n,d,1)+':cross'),byId.get(mouth(n,d,-1)+':cross'),'crossing');
+        if(!j.terminal)link(n.id+':side:'+d,byId.get(mouth(n,d,1)+':cross'),byId.get(mouth(n,d,-1)+':cross'),'crossing');
       }
       for(const {from,to,points:path} of j.perimeter){
         let prev=byId.get(mouth(n,from,1)+':core');
@@ -159,7 +172,7 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
 
 // Sample analytic rear-axle paths. MAX_STEP and PAD bound unsampled body
 // movement between poses (translation plus rotation of furthest body corner).
-const MAX_STEP=.08,PAD=.12;
+const MAX_STEP=.08,PAD=.12,TERMINAL_TURN_RADIUS=4.5;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
 const right=([x,z])=>[-z,x];
 function sampleStraight(out,a,b,dx,dz){
@@ -259,7 +272,7 @@ function genericTurn(j,from,to,P){
   const f=scale(u,-1),a=portPoint(u,R,-A/2),b=portPoint(v,R,A/2);
   const straight=(a,b,d)=>sampleStraight(poses,[a.x,a.z],[b.x,b.z],d.x,d.z);
   if(from===to){
-    const r=4.5,count=Math.ceil(R/.06),arc=Math.ceil(Math.PI*r/.06);
+    const r=TERMINAL_TURN_RADIUS,count=Math.ceil(R/.06),arc=Math.ceil(Math.PI*r/.06);
     function local(x,z,dx,dz){const p=portPoint(u,x,z),d=portPoint(u,dx,dz),length=Math.hypot(d.x,d.z);poses.push({...p,dx:d.x/length,dz:d.z/length});}
     const delta=r-A/2;
     for(let i=0;i<=count;i++){const t=i/count,h=t*t*(3-2*t);local(R*(1-t),-A/2-delta*h,-R,-6*delta*t*(1-t));}
@@ -281,23 +294,84 @@ function genericTurn(j,from,to,P){
   }
   straight(end,b,v);return {kind,radius:r,poses};
 }
-function genericTemplate(n,P,mask){
-  const j=n.junction,paths=[],cells=[];
-  for(const {d:a} of j.ports)for(const {d:b} of j.ports)if(a!==b||j.terminal){
-    const path=genericTurn(j,a,b,P),occupancy=new Set(),crossArms=new Set([a,b]);
-    for(const [name,v] of Object.entries(VEHICLE_PROFILES)){
-      if(path.radius!==null&&path.radius<v.minRadius)throw Error('Turn radius too tight for '+name);
-      for(const p of path.poses){
-        const body=vehicleBody(p,v,PAD),points=body.map(([x,z])=>({x,z}));
-        if(!j.road.some(r=>points.every(p=>shapeContains(r,p.x,p.z)))&&points.some((p,i)=>!coveredSegment(j.road,p,points[(i+1)%points.length])))throw Error('Vehicle '+name+' cannot clear angled junction '+n.id+' '+a+'→'+b);
-        if(name==='bus'){
-          envelopeCells(body,occupancy,true);
-          const shape=polygon(points);
-          for(const c of j.crossings)if(!crossArms.has(c.d)&&overlap(shape,c.shape,WALK_RADIUS,true))crossArms.add(c.d);
+// The compact geometry and the eventual turn template use the same
+// sampled rear-axle paths, padded bodies and guide clearance predicates.
+function bodyFits(road,points){
+  return road.some(r=>points.every(p=>shapeContains(r,p.x,p.z)))||
+    points.every((p,i)=>coveredSegment(road,p,points[(i+1)%points.length]));
+}
+function guidesFit(j,P){
+  const W=P.lane+P.curb+P.verge+P.walk/2;
+  for(const {u} of j.ports)for(const side of [-1,1]){
+    const lip=portPoint(u,j.reach,W*side),core=portPoint(u,j.core,W*side);
+    if(j.terminal){if(!safeGuideWidth(j.road,lip,core,P))return false;}
+    else {
+      const at=portPoint(u,j.reach-P.crossing/2,W*side);
+      if(!safeGuideWidth(j.road,lip,at,P)||!safeGuideWidth(j.road,at,core,P))return false;
+    }
+  }
+  for(const {points:p} of j.perimeter)for(let i=1;i<p.length;i++)
+    if(!safeGuideWidth(j.road,p[i-1],p[i],P))return false;
+  return true;
+}
+const SIZE_STEP=.25,MAX_REACH=18;
+// Determine a compact, disjoint throat before road frames, curves or
+// lots are compiled. Radius is never tightened to make a candidate fit.
+// A map with no valid candidate is rejected, not silently given a bad turn.
+export function sizeJunction(n,P){
+  const ports=[...n.arms.keys()].map(d=>arm(n,d)),terminal=ports.length===1;
+  const B=P.lane+P.apron,R=P.lane+P.curb+P.verge+P.walk;
+  const turnRadius=TERMINAL_TURN_RADIUS,bus=VEHICLE_PROFILES.bus;
+  // A circular terminal needs room for the outermost front body corner
+  // of the turning bus including the sample pad and polygon chord loss.
+  const rad=terminal?Math.ceil(Math.hypot(turnRadius+bus.width/2+PAD,bus.front+PAD)/Math.cos(Math.PI/24)/SIZE_STEP)*SIZE_STEP:B+.2;
+  // A small non-terminal centre radius above B avoids collinear tangent
+  // vertices in offset polygon clipping; this is far smaller than the
+  // previous fixed 5.6 m disk plus 14 m core.
+  const throat=terminal?1:P.crossing;
+  // The smooth cubic lane shift has maximum curvature 6*delta/reach²
+  // at its endpoints. Preserve the existing minimum vehicle radius there
+  // too; the circular turnaround itself keeps its original radius.
+  const shiftReach=terminal?Math.sqrt(6*(turnRadius-P.lane/2)*Math.max(...Object.values(VEHICLE_PROFILES).map(v=>v.minRadius))):0;
+  let lower=Math.max(rad,shiftReach-throat);
+  if(!terminal)for(let i=0;i<ports.length;i++)for(let k=i+1;k<ports.length;k++){
+    const gap=Math.acos(Math.max(-1,Math.min(1,ports[i].x*ports[k].x+ports[i].z*ports[k].z)));
+    lower=Math.max(lower,R/Math.tan(gap/2)+.01);
+  }
+  for(let core=Math.ceil(lower/SIZE_STEP)*SIZE_STEP;core+throat<=MAX_REACH+EPS;core+=SIZE_STEP){
+    const reach=core+throat;
+    let j;
+    try{j=junctionGeometry(n,P,{core,reach,rad});}catch(e){if(!String(e.message).startsWith('Invalid streets:'))throw e;continue;}
+    if(!guidesFit(j,P))continue;
+    const paths=[];let fits=true;
+    turns:for(const {d:a} of j.ports)for(const {d:b} of j.ports)if(a!==b||j.terminal){
+      let path;try{path=genericTurn(j,a,b,P);}catch(e){if(e.message!=='Turn tangent outside angled junction')throw e;fits=false;break turns;}
+      for(const profile of Object.values(VEHICLE_PROFILES)){
+        if(path.radius!==null&&path.radius<profile.minRadius){fits=false;break turns;}
+        for(const p of path.poses){
+          const points=vehicleBody(p,profile,PAD).map(([x,z])=>({x,z}));
+          if(!bodyFits(j.road,points)){fits=false;break turns;}
         }
       }
+      paths.push({from:a,to:b,...path});
     }
-    cells.push(occupancy);paths.push({from:a,to:b,...path,crossArms:[...crossArms].sort((a,b)=>a-b),conflicts:[]});
+    if(fits)return {...j,paths};
+  }
+  throw Error('Invalid streets: no compact junction clearance '+n.id);
+}
+function genericTemplate(n,P,mask){
+  const j=n.junction,paths=[],cells=[];
+  for(const path of j.paths){
+    const occupancy=new Set(),crossArms=new Set(j.terminal?[]:[path.from,path.to]),v=VEHICLE_PROFILES.bus;
+    for(const p of path.poses){
+      const body=vehicleBody(p,v,PAD);
+      envelopeCells(body,occupancy,true);
+      if(j.crossings.length){
+        const shape=polygon(body.map(([x,z])=>({x,z})));
+        for(const c of j.crossings)if(!crossArms.has(c.d)&&overlap(shape,c.shape,WALK_RADIUS,true))crossArms.add(c.d);
+      }
+    }
+    cells.push(occupancy);paths.push({...path,crossArms:[...crossArms].sort((a,b)=>a-b),conflicts:[]});
   }
   for(let i=0;i<paths.length;i++)for(let k=i;k<paths.length;k++){
     let conflict=i===k;
@@ -317,7 +391,7 @@ export function compileVehicleNetwork(nodes,P){
       return {id:n.id+':turn:'+p.from+':'+p.to,index,
         fromLane:a.id+'-lane-'+(a.b===n?1:-1),toLane:b.id+'-lane-'+(b.a===n?1:-1)};
     });
-    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns,...(n.junction?{generic:true,terminal:n.junction.terminal,template:key}:n.angle?{angle:n.angle}:{})});
+    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns,...(n.junction?{generic:true,terminal:n.junction.terminal,template:key,reach:n.junction.reach,core:n.junction.core}:n.angle?{angle:n.angle}:{})});
   }
   return {templates,junctions};
 }

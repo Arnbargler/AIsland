@@ -58,6 +58,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Architecture](docs/ARCHITECTURE.md) | Entity data, clocks, phases, workers and networking |
 | [World and map editor](docs/WORLD_EDITOR.md) | Canonical editable map schema and generation/compiler pipeline |
 | [Irregular streets and dead ends](docs/IRREGULAR_STREETS.md) | Arbitrary approach headings, physical turnarounds, diagonal streets and seeded topology |
+| [Compact junctions](docs/COMPACT_JUNCTIONS.md) | Angle-sized verified intersections and crossing-free terminal sidewalks |
 | [Curved streets and rotated lots](docs/CURVED_STREETS.md) | Authored curve controls, port angles, rotated footprints and real navigation |
 | [Visual direction](docs/VISUAL_DIRECTION.md) | Approved 1950s metropolis concept sheet, style mix and art constraints |
 | [Design standards](docs/DESIGN_STANDARDS.md) | Road, lot, building, vehicle and interaction contracts |

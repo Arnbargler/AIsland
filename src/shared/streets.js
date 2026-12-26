@@ -1,8 +1,8 @@
 import {compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
-import {junctionGeometry,translated} from './junctions.js';
-import {roadPath,laneSamples,motionPose,arm} from './road-path.js';
+import {translated} from './junctions.js';
+import {roadPath,roadPorts,junctionReach,laneSamples,motionPose,arm} from './road-path.js';
 import {rect,polygon,oriented,overlap,fits as inside,contains,unit,worldPoint,convex,coveredSegment} from './planar.js';
-import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES,WALK_RADIUS,vehicleBody} from './mobility.js';
+import {compileWalkNetwork,compileVehicleNetwork,sizeJunction,VEHICLE_PROFILES,WALK_RADIUS,vehicleBody} from './mobility.js';
 // One flat road profile; straight and curved logical edges share the compiler.
 // Authored edges are logical connections, not rendering subdivisions.
 export const STREET_PROFILE=Object.freeze({lane:3.5,curb:.22,verge:.8,walk:2.2,crossing:2.2,lampSpacing:24,apron:.8,rightTurnRadius:3.6,leftTurnRadius:5.08,approachTaper:1.5,lotApproach:2.0});
@@ -29,6 +29,29 @@ const nodePoint=(n,x,z)=>worldPoint(n,x,z);
 function edgeFrame(raw,nodes){
   const a=nodes.get(raw.a),b=nodes.get(raw.b);
   return {...roadPath(raw,a,b,P),id:raw.id,a,b};
+}
+// Resolve authored ports before building road frames. Their approach
+// lead-in lengths depend on the smallest verified junction geometry.
+function prepareJunctions(nodes,edges){
+  const ports=new Map([...nodes.keys()].map(id=>[id,new Map()]));
+  for(const e of edges){
+    const a=nodes.get(e.a),b=nodes.get(e.b);
+    if(!a||!b||a===b)error('edge references');
+    const [u,v]=roadPorts(e,a,b);
+    for(const [n,d] of [[a,u],[b,v]]){
+      const p=ports.get(n.id);if(p.has(d))error('duplicate direction '+e.id);
+      p.set(d,e);
+    }
+  }
+  for(const n of nodes.values()){
+    const arms=ports.get(n.id);
+    if(!arms.size)error('isolated node '+n.id);
+    if(n.headings&&n.headings.length!==arms.size)error('unused authored heading '+n.id);
+    if(n.headings||arms.size===1){
+      n.junction=sizeJunction({...n,arms},P);
+      n.reach=n.junction.reach;
+    }
+  }
 }
 function plotGeometry(raw,e){
   const end=raw.start+raw.width,mid=(raw.start+end)/2,side=raw.side,pose=e.at(mid,R*side);
@@ -72,9 +95,10 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
       choices.forEach((p,i)=>{lots.push({id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start:at,width:p.width,depth:p.depth});at+=p.width+gap;});
     }
   }
-  if(irregularRoads&&n>=4)generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads);
+  let roadFrames;
+  if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads);
   else if(curvedRoads&&n>=4)generateCurvedBlocks(nodes,edges,lots,n,size);
-  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops,P);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P)];return result;
+  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops,P,roadFrames);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames)];return result;
 }
 
 // A small, deterministic demonstration district. Only the generator decides
@@ -164,8 +188,12 @@ function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved){
     const angles=incident.get(p.id);
     if(angles.length===1||angles.some(a=>Math.abs(Math.sin(2*a))>1e-7))p.headings=angles.sort((a,b)=>a-b);
   }
+  // Temporary compiler frames only; exported definitions retain just
+  // authored nodes/edges/lots, not junction sizes or sampled paths.
+  const frames=new Map(nodes.map(p=>[p.id,{...p,arms:new Map()}]));
+  prepareJunctions(frames,edges);
   if(curved){
-    const eligible=edges.map(e=>{const a=byNode.get(e.a),b=byNode.get(e.b),leadA=(a.headings?18:R)+8,leadB=(b.headings?18:R)+8;return {e,a,b,leadA,leadB,span:Math.hypot(b.x-a.x,b.z-a.z)-leadA-leadB,rank:random()};})
+    const eligible=edges.map(e=>{const a=frames.get(e.a),b=frames.get(e.b),leadA=junctionReach(a,P)+8,leadB=junctionReach(b,P)+8;return {e,a,b,leadA,leadB,span:Math.hypot(b.x-a.x,b.z-a.z)-leadA-leadB,rank:random()};})
       .filter(p=>p.span>=55).sort((a,b)=>a.rank-b.rank);
     for(const {e,a,b,leadA,leadB,span} of eligible.slice(0,2)){
       const d=unit(b.x-a.x,b.z-a.z),start={x:a.x+d.x*leadA,z:a.z+d.z*leadA},end={x:b.x-d.x*leadB,z:b.z-d.z*leadB},offset=Math.min(8,span*span/780)*(random()<.5?-1:1);
@@ -173,11 +201,8 @@ function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved){
       e.curve=[{c1:shift(start,h),c2:shift(mid,-h),end:mid},{c1:shift(mid,h),c2:shift(end,-h)}];
     }
   }
-  // Temporary compiler frames only; the exported definition contains no
-  // meshes, junction templates, or precomputed navigation.
-  const frames=new Map(nodes.map(p=>[p.id,{...p,arms:new Map()}]));
   const roads=edges.map(e=>{const f=edgeFrame(e,frames);f.a.arms.set(f.ports[0],f);f.b.arms.set(f.ports[1],f);return f;});
-  const roadShapes=[...frames.values()].flatMap(p=>p.headings?junctionGeometry(p,P).envelopes.map(r=>translated(r,p)):[nodeRect(p,-R,-R,R,R)]);
+  const roadShapes=[...frames.values()].flatMap(p=>p.junction?p.junction.envelopes.map(r=>translated(r,p)):[nodeRect(p,-R,-R,R,R)]);
   for(const e of roads)roadShapes.push(...e.strips(e.startReach,-R,e.length-e.endReach,R));
   const bounds={minX:-size/2,maxX:size/2,minZ:-size/2,maxZ:size/2},accepted=[],shapes=[];
   // Centred frontage slots; accept only real polygon fits. Preserve a useful
@@ -203,6 +228,7 @@ function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved){
     accepted.push(l);shapes.push(g.bounds);
   }
   lots.splice(0,lots.length,...accepted);
+  return new Map(roads.map(e=>[e.id,e]));
 }
 
 export function compileStreets(streets,bounds,seed=42){
@@ -227,11 +253,13 @@ export function compileStreets(streets,bounds,seed=42){
     }
     unique(raw);nodes.set(raw.id,{...raw,arms:new Map()});
   }
-  const degrees=new Map();for(const e of streets.edges)for(const k of [e.a,e.b])degrees.set(k,(degrees.get(k)??0)+1);
-  for(const n of nodes.values())if(n.headings||degrees.get(n.id)===1)n.reach=18;
-  for(const raw of sorted(streets.edges)){
+  for(const raw of streets.edges){
     if(!shape(raw,['id','a','b',...(Object.hasOwn(raw,'ports')?['ports']:[]),...(Object.hasOwn(raw,'curve')?['curve']:[])])||!nodes.has(raw.a)||!nodes.has(raw.b)||raw.a===raw.b)error('edge references');
-    unique(raw);const e=edgeFrame(raw,nodes),{a,b,length,ports:[d,other]}=e;
+    unique(raw);
+  }
+  prepareJunctions(nodes,streets.edges);
+  for(const raw of sorted(streets.edges)){
+    const e=edgeFrame(raw,nodes),{a,b,length,ports:[d,other]}=e;
     if(a.arms.has(d)||b.arms.has(other))error('duplicate direction '+raw.id);
     a.arms.set(d,e);b.arms.set(other,e);edges.set(raw.id,e);
 
@@ -239,7 +267,7 @@ export function compileStreets(streets,bounds,seed=42){
   for(const n of sorted(nodes.values())){
     if(!n.arms.size)error('isolated node '+n.id);
     if(n.headings&&n.headings.length!==n.arms.size)error('unused authored heading '+n.id);
-    if(n.reach){n.junction=junctionGeometry(n,P);for(const r of n.junction.envelopes)reserve({id:n.id,...translated(r,n)});}
+    if(n.junction){for(const r of n.junction.envelopes)reserve({id:n.id,...translated(r,n)});}
     else reserve({id:n.id,...nodeRect(n,-R,-R,R,R)});
   }
   for(const e of sorted(edges.values()))for(const [i,r] of e.strips(e.startReach,-R,e.length-e.endReach,R).entries())reserve({id:e.curved?e.id+':strip:'+i:e.id,...r});

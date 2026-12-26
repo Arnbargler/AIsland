@@ -1,6 +1,6 @@
 // Editor-facing junction geometry. All coordinates here are local to the
 // junction, but use world-oriented headings. No rendering or tick-time work.
-import {arm,junctionReach} from './road-path.js';
+import {arm} from './road-path.js';
 import {polygon,vertices,expanded,oriented,rect,rotate} from './planar.js';
 const EPS=1e-7;
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
@@ -33,10 +33,10 @@ function ring(outer,inner){
   }
   return parts;
 }
-export function junctionGeometry(n,P){
-  const A=P.lane,B=A+P.apron,R=A+P.curb+P.verge+P.walk,W=R-P.walk/2,reach=junctionReach(n,P),core=reach-4;
+export function junctionGeometry(n,P,{core,reach,rad}){
+  const A=P.lane,B=A+P.apron,R=A+P.curb+P.verge+P.walk,W=R-P.walk/2;
   const ports=[...n.arms.keys()].map(d=>({d,u:arm(n,d)})).sort((a,b)=>Math.atan2(a.u.z,a.u.x)-Math.atan2(b.u.z,b.u.x));
-  const terminal=ports.length===1,rad=terminal?8.5:5.6;
+  const terminal=ports.length===1;
   const disk=Array.from({length:24},(_,i)=>({x:rad*Math.cos(i*Math.PI/12),z:rad*Math.sin(i*Math.PI/12)}));
   const asphalt=hull([...disk,...ports.flatMap(({u})=>[portPoint(u,core,-B),portPoint(u,core,B)])]);
   // Clip the expanded core at each throat. Widened sidewalk corners may
@@ -55,8 +55,10 @@ export function junctionGeometry(n,P){
       surfaces.push({material:'curb-concrete',...box(u,core,B*side,reach,(B+P.curb)*side)},
         {material:'sidewalk-concrete',...box(u,core,(B+P.curb)*side,reach,R*side)});
     }
-    crossings.push({d,shape:box(u,reach-P.crossing,-B,reach,B),heading:u,center:portPoint(u,reach-P.crossing/2,0)});
-    for(let t=-B+.28;t<B-.25;t+=.85)markings.push(box(u,reach-P.crossing+.2,t,reach-.2,t+.42));
+    if(!terminal){
+      crossings.push({d,shape:box(u,reach-P.crossing,-B,reach,B),heading:u,center:portPoint(u,reach-P.crossing/2,0)});
+      for(let t=-B+.28;t<B-.25;t+=.85)markings.push(box(u,reach-P.crossing+.2,t,reach-.2,t+.42));
+    }
     // A bus can overhang the junction into the real adjoining straight lane.
     road.push(box(u,reach,-A,reach+8,A));
   }

@@ -6,17 +6,24 @@ const EPS=1e-7,STEP=2,ANGLE=.035,MAX_DEPTH=15;
 export const ARM_DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
 export function arm(n,d){const [x,z]=n.headings?[Math.cos(n.headings[d]),Math.sin(n.headings[d])]:ARM_DIRS[d];return n.angle?rotate({x,z},n.angle):{x,z};}
 export const portCount=n=>n.headings?.length??4;
-export function junctionReach(n,P){return n.reach??(n.headings?18:P.lane+P.curb+P.verge+P.walk);}
+export function junctionReach(n,P){
+  if(n.headings&&n.reach===undefined)throw Error('Uncompiled junction reach '+n.id);
+  return n.reach??(P.lane+P.curb+P.verge+P.walk);
+}
 const add=(p,d,s)=>point(p.x+d.x*s,p.z+d.z*s);
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
 const good=p=>p&&Object.keys(p).length===2&&Number.isFinite(p.x)&&Number.isFinite(p.z);
-export function roadPath(raw,a,b,P){
-  const startReach=junctionReach(a,P),endReach=junctionReach(b,P),dir=unit(b.x-a.x,b.z-a.z);
-  function aligned(a,b){return dot(a,b)>0&&Math.abs(a.x*b.z-a.z*b.x)<EPS;}
+function aligned(a,b){return dot(a,b)>0&&Math.abs(a.x*b.z-a.z*b.x)<EPS;}
+export function roadPorts(raw,a,b){
+  const dir=unit(b.x-a.x,b.z-a.z);
   function port(n,v){return Array.from({length:portCount(n)},(_,d)=>d).findIndex(d=>aligned(arm(n,d),v));}
   const ports=Object.hasOwn(raw,'ports')?raw.ports:[port(a,dir),port(b,{x:-dir.x,z:-dir.z})];
   if(!Array.isArray(ports)||ports.length!==2||ports.some((d,i)=>!Number.isInteger(d)||d<0||d>=portCount(i?b:a)))throw Error('Invalid streets: non-orthogonal port alignment '+raw.id);
+  return ports;
+}
+export function roadPath(raw,a,b,P){
+  const startReach=junctionReach(a,P),endReach=junctionReach(b,P),dir=unit(b.x-a.x,b.z-a.z),ports=roadPorts(raw,a,b);
   const u=arm(a,ports[0]),v=arm(b,ports[1]),endDir={x:-v.x,z:-v.z};
   const samples=[];let length=0;
   function append(p,d){

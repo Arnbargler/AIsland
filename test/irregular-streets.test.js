@@ -22,6 +22,16 @@ test('authored skewed Y and terminal bulbs share exact asphalt, guides and lane 
   const shuffled=structuredClone(w);shuffled.streets.nodes.reverse();shuffled.streets.edges.reverse();
   assert.deepEqual(compileWorld(shuffled).streetGeometry,c);
   assert.equal(c.vehicle.junctions.filter(j=>j.terminal).length,3);
+  const terminals=c.vehicle.junctions.filter(j=>j.terminal),center=c.vehicle.junctions.find(j=>j.id==='center');
+  assert.ok(center.reach<10,'ordinary skewed Y stays compact');
+  assert.equal(c.crossings.length,3);
+  for(const j of terminals){
+    assert.ok(j.reach<10,'terminal bulb is independently compact');
+    const envelopes=c.envelopes.filter(r=>r.id===j.id);
+    assert.ok(!c.crossings.some(r=>r.id.startsWith(j.id+'-cross-')));
+    assert.ok(!c.markings.some(m=>m.kind==='crossing'&&envelopes.some(r=>overlap(r,m))));
+    assert.ok(!n.links.some(l=>l.id.startsWith(j.id+':')&&l.kind==='crossing'));
+  }
   const relief=compileSurfaceRelief(c,w.bounds);
   near(relief.patches.reduce((sum,p)=>sum+area(p.points),0),400**2,.002);
   const road=c.surfaces.filter(r=>r.material==='asphalt'&&!r.relief);
@@ -32,7 +42,8 @@ test('authored skewed Y and terminal bulbs share exact asphalt, guides and lane 
       const a=c.lanes.find(l=>l.id===t.fromLane),b=c.lanes.find(l=>l.id===t.toLane),p=template.paths[t.index],first=p.poses[0],last=p.poses.at(-1);
       near(a.to.x,j.x+first.x);near(a.to.z,j.z+first.z);near(b.from.x,j.x+last.x);near(b.from.z,j.z+last.z);
       assert.equal(j.terminal,p.kind==='uturn');
-      assert.ok(p.crossArms.includes(p.from)&&p.crossArms.includes(p.to));
+      if(j.terminal)assert.deepEqual(p.crossArms,[]);
+      else assert.ok(p.crossArms.includes(p.from)&&p.crossArms.includes(p.to));
       for(const q of p.poses.filter((_,i)=>i%13===0)){
         const x=j.x+q.x,z=j.z+q.z;
         assert.equal(relief.sample(x,z).material,'asphalt');near(relief.heightAt(x,z),H.road);
@@ -48,9 +59,9 @@ test('authored skewed Y and terminal bulbs share exact asphalt, guides and lane 
   const invalid=structuredClone(w);invalid.streets.nodes[0].headings[1]=.3;
   assert.throws(()=>compileWorld(invalid),/closer than 55/);
 });
-test('live bus enters a dead end, makes a physical U-turn and releases reservations after clearing the crossing',()=>{
+test('live bus enters a dead end, makes a physical U-turn and releases its turn grant without crossing locks',()=>{
   const k=new Kernel(cfg,manual()),t=k.traffic,v=t.vehicles[0],l=t.lanes.find(l=>l.id==='road0-lane-1'),turn=l.turns[0];
-  assert.equal(turn.path.kind,'uturn');assert.notEqual(turn.from,turn.to);
+  assert.equal(turn.path.kind,'uturn');assert.notEqual(turn.from,turn.to);assert.deepEqual(turn.crossings,[]);
   v.lane.occupants.delete(v.slot);v.lane=l;l.occupants.add(v.slot);v.s=l.stops.bus-.5;
   v.pose={x:l.from.x+l.dx*v.s,z:l.from.z+l.dz*v.s,dx:l.dx,dz:l.dz};v.body=vehicleBody(v.pose,v.profile);v.speed=0;v.next=turn;t.grid.move(v.slot,v.pose.x,v.pose.z);
   const n=k.street.net,link=n.links.findIndex(l=>l.id.startsWith('road2:walk:')),p=n.points[n.links[link].a];
@@ -71,6 +82,38 @@ test('walker can travel from one arm of skewed junction to a terminal sidewalk a
   k.x[0]=k.prevX[0]=p.x;k.z[0]=k.prevZ[0]=p.z;k.walkLink[0]=start;k.grid.move(0,p.x,p.z);
   assert.ok(k.setTarget(k.id[0],dest.x,dest.z));
   for(let i=0;i<20000&&!k.arrivals;i++){k.step();assert.ok(walkPoint(n.links[k.walkLink[0]],k.x[0],k.z[0]));}
+  assert.equal(k.arrivals,1);assert.ok(k.verify());
+});
+test('an acute authored intersection expands only as much as needed, with all car and bus turn radius constraints',()=>{
+  const w=manual(),angles=[0,55*Math.PI/180,Math.PI,1.5*Math.PI];
+  w.streets.nodes=[{id:'center',x:0,z:0,headings:angles}];w.streets.edges=[];w.streets.lots=[];
+  angles.forEach((a,i)=>{
+    w.streets.nodes.push({id:'end'+i,x:100*Math.cos(a),z:100*Math.sin(a),headings:[a+Math.PI]});
+    w.streets.edges.push({id:'road'+i,a:'center',b:'end'+i});
+  });
+  const c=compileWorld(w).streetGeometry,j=c.vehicle.junctions.find(j=>j.id==='center'),base=compileWorld(manual()).streetGeometry.vehicle.junctions.find(j=>j.id==='center');
+  assert.ok(j.reach>base.reach&&j.reach<18);assert.equal(j.turns.length,12);
+  assert.equal(c.crossings.length,4);
+  const paths=c.vehicle.templates[j.template].paths;
+  assert.ok(paths.every(p=>p.radius===null||p.radius>=3.6));
+  const relief=compileSurfaceRelief(c,w.bounds);
+  for(const p of paths)for(const q of p.poses.filter((_,i)=>i%19===0)){
+    const body=vehicleBody(q,{width:2.3,front:4.1,rear:1},.12);
+    for(const [x,z] of body)assert.equal(relief.sample(x+j.x,z+j.z).material,'asphalt');
+  }
+});
+test('strict pedestrian graph walks around the bulb instead of crossing its road',()=>{
+  const k=new Kernel({...cfg,buses:0},manual()),n=k.street.net;
+  const from=n.points.find(p=>p.id==='end0:mouth:0:1:core'),to=n.points.find(p=>p.id==='end0:mouth:0:-1:core');
+  const start=n.links.findIndex(l=>l.id.startsWith('end0:perimeter-link:')&&[l.a,l.b].some(i=>n.points[i]===from));
+  assert.ok(start>=0);
+  k.x[0]=k.prevX[0]=from.x;k.z[0]=k.prevZ[0]=from.z;k.walkLink[0]=start;k.grid.move(0,from.x,from.z);
+  assert.ok(k.setTarget(k.id[0],to.x,to.z));
+  const route=k.street.routes[0].map(p=>n.links[p.link]);
+  assert.ok(route.filter(l=>l.id.startsWith('end0:perimeter-link:')).length>3&&route.every(l=>l.id.startsWith('end0:')&&l.kind!=='crossing'),route.map(l=>l.id).join(' → '));
+  for(let i=0;i<2400&&!k.arrivals;i++){
+    k.step();assert.ok(walkPoint(n.links[k.walkLink[0]],k.x[0],k.z[0]));
+  }
   assert.equal(k.arrivals,1);assert.ok(k.verify());
 });
 test('seeded irregular layout has diagonal, curved and terminal roads and preserves explicit grid mode',()=>{

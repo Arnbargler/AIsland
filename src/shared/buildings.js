@@ -138,13 +138,13 @@ export function compileBuildings(placements,lots,ids,seed=42){
   }
   return out.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
 }
-export function selectShopPlacements(streets,count,profile){
+export function selectShopPlacements(streets,count,profile,roadFrames){
   if(!Number.isInteger(count)||count<0||count>MAX_TEST_SHOPS)fail('shop count');
   if(!count)return [];
   const nodes=new Map(streets.nodes.map(n=>[n.id,n])),roads=new Map(streets.edges.map(e=>[e.id,e]));
   const candidates=streets.lots.filter(l=>l.width>=12&&l.depth>=18).map(l=>{
     const e=roads.get(l.road),a=nodes.get(e.a),b=nodes.get(e.b),length=Math.hypot(b.x-a.x,b.z-a.z),s=l.start+l.width/2;
-    const p=e.curve&&profile?roadPath(e,a,b,profile).at(s):{x:a.x+(b.x-a.x)*s/length,z:a.z+(b.z-a.z)*s/length};
+    const p=e.curve&&profile?(roadFrames?.get(e.id)??roadPath(e,a,b,profile)).at(s):{x:a.x+(b.x-a.x)*s/length,z:a.z+(b.z-a.z)*s/length};
     return {l,d:Math.hypot(p.x,p.z),small:l.width===12&&l.depth===18};
   }).sort((a,b)=>Number(b.small)-Number(a.small)||a.d-b.d||(a.l.id<b.l.id?-1:a.l.id>b.l.id?1:0));
   if(candidates.length<count)fail('not enough compatible lots; reduce test shops or enlarge map');
@@ -154,13 +154,13 @@ export function selectShopPlacements(streets,count,profile){
 // Procedural lots are merely a starting envelope. Shrink selected residential
 // plots around the same frontage midpoint; manual authoring can choose any
 // dimensions that pass the identical compiler fit/clearance test.
-export function selectHomePlacements(streets,count,occupied=[],profile){
+export function selectHomePlacements(streets,count,occupied=[],profile,roadFrames){
   if(!Number.isInteger(count)||count<0||count>MAX_TEST_HOMES)fail('home count');
   if(!count)return [];
   const reserved=new Set(occupied.map(p=>p.lot)),nodes=new Map(streets.nodes.map(n=>[n.id,n])),roads=new Map(streets.edges.map(e=>[e.id,e]));
   const candidates=streets.lots.filter(l=>!reserved.has(l.id)&&l.width>=HOME_FIT.width&&l.depth>=HOME_FIT.depth).map(l=>{
     const e=roads.get(l.road),a=nodes.get(e.a),b=nodes.get(e.b),length=Math.hypot(b.x-a.x,b.z-a.z),s=l.start+l.width/2;
-    const p=e.curve&&profile?roadPath(e,a,b,profile).at(s):{x:a.x+(b.x-a.x)*s/length,z:a.z+(b.z-a.z)*s/length};
+    const p=e.curve&&profile?(roadFrames?.get(e.id)??roadPath(e,a,b,profile)).at(s):{x:a.x+(b.x-a.x)*s/length,z:a.z+(b.z-a.z)*s/length};
     return {l,d:Math.hypot(p.x,p.z)};
   }).sort((a,b)=>a.d-b.d||(a.l.id<b.l.id?-1:a.l.id>b.l.id?1:0));
   if(candidates.length<count)fail('not enough compatible lots; reduce test homes or enlarge map');
