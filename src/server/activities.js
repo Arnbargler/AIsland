@@ -1,10 +1,11 @@
 // Server-owned, optional activity experiment. Durable IDs, not dense slots,
 // own claims/timers/history. Navigation and physical collision stay in Kernel.
-import {inRect,WALK_RADIUS} from '../shared/mobility.js';
+import {inRect,walkPoint,WALK_RADIUS} from '../shared/mobility.js';
 import {staticClear} from '../shared/world.js';
 import {MEMORY_POLICY} from './navigation-memory.js';
 const CLEAR=2*WALK_RADIUS+.12,ARRIVAL=.08,CLAIM_CLEAR=2*WALK_RADIUS+2*ARRIVAL+.02;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+import {isDomestic} from './life.js';
 import {mix,initial,personality} from './personality.js';
 export {personality} from './personality.js';
 export class Activities {
@@ -12,9 +13,14 @@ export class Activities {
     this.k=k;this.street=k.street;this.net=k.street.net;
     this.people=new Map();this.active=new Set();this.claims=new Map();this.events=new Map();this.venues=new Map();this.near=new Map();
     this.counters={decisions:0,visits:0,departures:0,browses:0,wanders:0,chats:0,clerkChats:0,shopperChats:0,completed:0,planFailures:0};
+    this.interiorLinks=new Map();
+    for(const [i,l] of this.net.links.entries())if(l.kind==='interior'&&l.building){
+      if(!this.interiorLinks.has(l.building))this.interiorLinks.set(l.building,[]);
+      this.interiorLinks.get(l.building).push(i);
+    }
     for(const b of k.world.streetGeometry.buildings){
-      if(b.kind==='home')continue;
-      const links=this.net.links.map((l,i)=>l.building===b.id&&l.kind==='interior'?i:-1).filter(i=>i>=0);
+      if(b.kind==='home'||!k.config.activities)continue;
+      const links=this.interiorLinks.get(b.id)??[];
       const approach=this.net.links.findIndex(l=>l.shopApproach===b.id);
       if(approach<0)continue;
       const outdoors=this.net.links[approach],walkNode=[outdoors.a,outdoors.b].find(n=>this.net.adj[n].some(i=>this.net.links[i].kind==='sidewalk'));
@@ -28,7 +34,7 @@ export class Activities {
         if(!this.near.has(i))this.near.set(i,[]);this.near.get(i).push(b.id);
       }
       this.near.set(approach,[b.id]);
-      const slots=b.slots.map(s=>({...s,building:b.id,link:links.find(i=>inRect(this.net.links[i].safe,s.position.x,s.position.z))})).filter(s=>s.link!==undefined);
+      const slots=this.makeSlots(b);
       // Free walking targets come from existing interior corridors, not a
       // scripted store itinerary; virtual claims prevent identical targets.
       for(const i of links){
@@ -40,6 +46,14 @@ export class Activities {
       for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&dist(p.position,s.position)<CLAIM_CLEAR).map(p=>p.id);
       this.venues.set(b.id,{id:b.id,slots,exits,visitors:new Set()});
     }
+  }
+  // The same reachable slot/claim descriptor is used for domestic and
+  // commercial furniture. A model's role, not its recipe, determines use.
+  makeSlots(b){
+    const links=this.interiorLinks.get(b.id)??[];
+    const slots=b.slots.map(s=>({...s,building:b.id,link:links.find(i=>inRect(this.net.links[i].safe,s.position.x,s.position.z))??links.find(i=>walkPoint(this.net.links[i],s.position.x,s.position.z))})).filter(s=>s.link!==undefined);
+    for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&dist(p.position,s.position)<CLAIM_CLEAR).map(p=>p.id);
+    return slots;
   }
   random(r){r.rng=(r.rng+0x6d2b79f5)>>>0;return mix(r.rng)/4294967296;}
   position(i){return {x:this.k.x[i],z:this.k.z[i]};}
@@ -137,12 +151,14 @@ export class Activities {
   // The wider visit, an explicit destination, a work assignment and an
   // exit stay intact until actually accomplished or explicitly cancelled.
   canReconsider(i){
+    if(this.k.life?.canReconsider(i))return true;
     const id=this.k.id[i],r=this.people.get(id),v=this.inside(i);
     if(!v)return false;
     if(r?.phase==='travel')return r.venue===v.id&&['browse','wander','clerk-chat'].includes(r.kind);
     return this.street.intents?.[i]==='roam'&&(!r||r.phase==='moving');
   }
   reconsider(i,reason){
+    if(this.k.life?.canReconsider(i))return this.k.life.reconsider(i,reason);
     if(!this.canReconsider(i))return false;
     const id=this.k.id[i],v=this.inside(i),r=this.record(id);
     this.join(r,v);
@@ -212,8 +228,9 @@ export class Activities {
     }
   }
   arrived(i){
-    const k=this.k,id=k.id[i];let r=this.people.get(id);
+    const k=this.k,id=k.id[i];k.life?.explicitArrival(id);let r=this.people.get(id);
     if(r?.phase==='travel'){
+      if(k.life?.arrived(i,r))return false;
       const v=this.venues.get(r.venue);
       if(r.kind==='leave'){this.endVisit(r);return this.street.choose(i);}
       if(r.kind==='work'){r.phase='using';this.stop(i,r);this.note(r,'working',r.slot.furniture);return false;}
@@ -249,6 +266,7 @@ export class Activities {
     if(i===undefined||!v)return;
     const other=this.people.get(r.partner);
     if(other){
+      k.life?.conversation(r.id);k.life?.conversation(other.id);
       other.partner=0;r.partner=0;
       this.note(other,'conversation ended','Sim #'+r.id);
       if(other.kind==='chat'&&other.phase==='using'){
@@ -264,6 +282,7 @@ export class Activities {
     for(const id of due){const r=this.people.get(id);if(r?.due!==this.k.tick)continue;r.due=0;this.finish(r);}
   }
   cancel(id,removed=false){
+    this.k.life?.cancel(id,removed);
     const r=this.people.get(id);if(!r)return;
     const other=this.people.get(r.partner);
     if(other){
@@ -305,8 +324,8 @@ export class Activities {
       if(r.phase==='using'&&(k.active[i]||!r.slot||dist(this.position(i),r.slot.position)>ARRIVAL+1e-6))return false;
       if((r.phase!=='moving')!==this.active.has(id))return false;
       if(r.phase==='travel'&&!k.active[i])return false;
-      if(r.phase==='using'&&r.kind!=='work'&&!r.due&&!this.people.get(r.partner)?.due)return false;
-      if(this.active.has(id)&&r.kind!=='work'&&!this.venues.get(r.venue)?.visitors.has(id))return false;
+      if(r.phase==='using'&&r.kind!=='work'&&!r.due&&!this.people.get(r.partner)?.due&&!k.life?.completions.index.has(id))return false;
+      if(this.active.has(id)&&r.kind!=='work'&&!isDomestic(r)&&!this.venues.get(r.venue)?.visitors.has(id))return false;
     }
     for(const id of this.active)if(!this.people.has(id))return false;
     for(const [s,id] of this.claims)if(this.people.get(id)?.slot?.id!==s)return false;

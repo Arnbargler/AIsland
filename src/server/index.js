@@ -10,6 +10,7 @@ import {performance,monitorEventLoopDelay} from 'node:perf_hooks';
 import {WebSocketServer,WebSocket} from 'ws';
 import {VISUAL_THEMES,DEFAULT_VISUAL_THEME,THEME_PACK_FILES} from '../shared/visual-themes.js';
 import {DEFAULT_CONFIG,validateConfig} from './kernel.js';
+import {DEFAULT_CLOCK_RATE} from './world-clock.js';
 import {Runner} from './runner.js';
 import {summarize} from './metrics.js';
 
@@ -18,7 +19,7 @@ const hostDefault='127.0.0.1';
 const MAX_QUEUED_BYTES=256*1024,MAX_WORLD_BYTES=4*1024*1024;
 // Launch preset only: explicit layouts and low-level benchmark/service APIs
 // keep their previous opt-in defaults. Colossus is a trusted LAN host.
-export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregularRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true});
+export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregularRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true});
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
@@ -86,6 +87,10 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       world=msg;last=null;stats=null;
       for(const [ws,c] of clients){c.outstanding=[];c.lastAck=0;sendWorld(ws,c);}
       readyResolve();
+    }else if(msg.type==='clock-state'){
+      if(msg.revision!==world?.definition.revision)return;
+      world={...world,clock:msg.clock};
+      for(const [ws] of clients)json(ws,msg,true);
     }else if(msg.type==='curtain-state'){
       if(world?.definition.revision!==msg.revision||!world.curtains||msg.sequence<=world.curtains.sequence)return;
       // Owner is the only writer. Host retains a compact read replica for
@@ -102,6 +107,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       owner.command({type:'ack',revision:msg.revision,sequence:msg.sequence});
     }else if(msg.type==='stats'){
       stats=msg.stats;
+      if(stats.revision===world?.definition.revision&&stats.clock)world={...world,clock:stats.clock};
       const now=performance.now(),elapsed=now-netWindow;
       const loop={p95Ms:monitor.percentile(95)/1e6,maxMs:monitor.max/1e6,
         utilization:performance.eventLoopUtilization(hostELU).utilization};
@@ -160,7 +166,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     const path=(req.url||'').split('?')[0];
     if(path==='/health'){
       res.setHeader('Content-Type','application/json');res.writeHead(ownerError?503:200);
-      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,meta,stats,error:ownerError}));return;
+      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,clock:world?.clock,meta,stats,error:ownerError}));return;
     }
     const rel=staticFiles.get(path);
     if(!rel){res.writeHead(404);res.end('Not found');return;}
@@ -239,14 +245,14 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
           else reply({ok:result.ok,inspection:result.inspection,error:result.error});
         }catch(e){reply({ok:false,error:e.message});}
         finally{c.inspecting=false;}
-      }else if(m.type==='reset'||m.type==='verify'||m.type==='profile'){
+      }else if(m.type==='reset'||m.type==='verify'||m.type==='profile'||m.type==='set-clock-rate'){
         if(token!==null&&!sameToken(m.token,token)){json(ws,{type:'control',ok:false,error:'Host token required'},true);return;}
         try{
           if(m.type==='profile'){
             meta.profile=!!m.enabled;owner.command({type:'profile',enabled:meta.profile});
             json(ws,{type:'control',ok:true,profile:meta.profile,message:'Timing diagnostics '+(meta.profile?'enabled':'disabled')},true);return;
           }
-          const result=await command(m.type,m.type==='reset'?{config:validateConfig(m.config)}:{});
+          const result=await command(m.type,m.type==='reset'?{config:validateConfig(m.config)}:m.type==='set-clock-rate'?{rate:m.rate,revision:m.revision}:{});
           json(ws,{...result,type:'control'},true);
         }catch(e){json(ws,{type:'control',ok:false,error:e.message},true);}
       }
@@ -272,7 +278,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','life','clock-rate','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
@@ -287,9 +293,10 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
   const freeOption=String(value('free-walking',defaults.freeWalking?'1':'0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
   const residentOption=String(value('residents',defaults.residents?'1':'0'));if(!['0','1'].includes(residentOption))throw Error('Use --residents=0 or 1');
+  const lifeOption=String(value('life',defaults.life&&residentOption==='1'?'1':'0'));if(!['0','1'].includes(lifeOption))throw Error('Use --life=0 or 1');
   const irregularOption=String(value('irregular-roads',defaults.irregularRoads?'1':'0'));if(!['0','1'].includes(irregularOption))throw Error('Use --irregular-roads=0 or 1');
   const curveOption=String(value('curved-roads',defaults.curvedRoads?'1':'0'));if(!['0','1'].includes(curveOption))throw Error('Use --curved-roads=0 or 1');
-  const config=validateConfig({irregularRoads:irregularOption==='1',curvedRoads:curveOption==='1',freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
+  const config=validateConfig({life:lifeOption==='1',clockRate:Number(value('clock-rate',DEFAULT_CLOCK_RATE)),irregularRoads:irregularOption==='1',curvedRoads:curveOption==='1',freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
     publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,homes,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');

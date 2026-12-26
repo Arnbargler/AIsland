@@ -6,6 +6,13 @@ export function rosterColumns(width){return Math.max(1,Math.floor((Math.max(0,wi
 export function activityText(activity,phase){
   const travel=phase==='travel',using=phase==='using';
   switch(activity){
+    case 'sleep':return travel?'Going to bed':'Sleeping';
+    case 'retrieve':return travel?'Going to fridge':'Getting ingredients';
+    case 'prepare':return travel?'Going to kitchen':'Preparing meal';
+    case 'eat':return travel?'Going to table':'Eating';
+    case 'bathe':return travel?'Going to bath':'Bathing';
+    case 'wash':return travel?'Going to sink':'Washing';
+    case 'rest':return travel?'Going to rest':'Resting';
     case 'work':return travel?'Travelling to work':using?'Working':'Work';
     case 'browse':return travel?'Walking to display':'Browsing';
     case 'clerk-chat':return travel?'Approaching clerk':'Talking to clerk';

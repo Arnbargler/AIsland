@@ -26,3 +26,7 @@
 
 #walkAim{position:fixed;left:50%;top:50%;width:6px;height:6px;transform:translate(-50%,-50%);border:1px solid #fff;border-radius:50%;box-shadow:0 0 2px #000;pointer-events:none}
 #walkAim[hidden]{display:none}
+
+/* Keep the extra clock readout compact beside the existing telemetry. */
+#worldClock{font-size:18px;white-space:nowrap}
+@media(max-width:1250px) and (min-width:951px){.top{gap:12px;padding:10px 12px}.summary{gap:12px}.summary strong{font-size:18px}.top nav{gap:4px}.top nav button{padding:6px}.panel{top:125px}}

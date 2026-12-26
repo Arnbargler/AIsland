@@ -44,6 +44,10 @@ For reproducible benchmarks, threading modes, protocol details and known limits,
 
 The [irregular street layout](docs/IRREGULAR_STREETS.md) adds seeded diagonal roads, angled junctions, real terminal streets and bus turnarounds to the [curved roads and freely oriented frontage lots](docs/CURVED_STREETS.md). In G use Angled junction, Dead end or Curved street; turn Irregular street layout off for the preceding curved grid or turn both generator options off for the original straight grid. The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.
 
+## Resident life — new milestone
+
+Bare `npm start` enables the civil clock, basic needs and real domestic furniture interactions. G → Apply clock speed changes time live; N shows satisfaction, intentions and real use positions, B reports decisions/claims/completions and overdue work. G reset or `--life=0` restores the former movement/shop test workload. [Resident life architecture and controls](docs/RESIDENT_LIFE.md).
+
 ## Visual direction
 
 A 1950s North American metropolis: a mix of Streamline Moderne, traditional commercial Main Street and International Style buildings, using one optimized modular low-poly asset kit and simple at-grade streets. See the [approved concept image and visual direction](docs/VISUAL_DIRECTION.md). This is a design decision, not an implemented city.

@@ -1,0 +1,220 @@
+// Domestic intentions and lazy needs. Activity records/physical claims remain
+// owned by Activities, and only Kernel can move a resident.
+import {profileHash} from './personality.js';
+const clamp=v=>Math.max(0,Math.min(100,v));
+export const NEEDS=Object.freeze({hunger:6,energy:4,hygiene:4,social:3,comfort:5,privacy:2});
+// Rates are satisfaction points per simulated hour, including passive drain.
+// Durations are simulated seconds. Furniture roles are the reusable contract.
+export const ACTIONS=Object.freeze({
+  sleep:{role:'sleep',seconds:6*3600,gains:{energy:16,comfort:7,privacy:5}},
+  retrieve:{role:'fridge',seconds:60,gains:{}},
+  prepare:{role:'cook',seconds:8*60,gains:{}},
+  eat:{role:'eat',seconds:15*60,gains:{hunger:260}},
+  bathe:{role:'bathe',seconds:15*60,gains:{hygiene:280,comfort:50}},
+  wash:{role:'wash',seconds:4*60,gains:{hygiene:360}},
+  rest:{role:'sit',seconds:30*60,gains:{comfort:115,energy:12,privacy:65}}
+});
+const KEYS=Object.keys(NEEDS),BUDGET=4;
+const isDomestic=r=>r&&Object.hasOwn(ACTIONS,r.kind)&&r.phase!=='moving';
+// Indexed deadline heap: at most one live event per actor; cancellation
+// actually removes it. Stable ID tie-breaks make replay deterministic.
+class Deadlines{
+  constructor(){this.a=[];this.index=new Map();}
+  less(a,b){return a.due<b.due||a.due===b.due&&a.id<b.id;}
+  swap(i,j){const a=this.a;[a[i],a[j]]=[a[j],a[i]];this.index.set(a[i].id,i);this.index.set(a[j].id,j);}
+  up(i){while(i>0){const p=(i-1)>>1;if(!this.less(this.a[i],this.a[p]))break;this.swap(i,p);i=p;}return i;}
+  down(i){for(;;){let c=i*2+1;if(c>=this.a.length)return;if(c+1<this.a.length&&this.less(this.a[c+1],this.a[c]))c++;if(!this.less(this.a[c],this.a[i]))return;this.swap(i,c);i=c;}}
+  delete(id){const i=this.index.get(id);if(i===undefined)return;const last=this.a.pop();this.index.delete(id);if(i<this.a.length){this.a[i]=last;this.index.set(last.id,i);this.down(this.up(i));}}
+  set(id,due){this.delete(id);this.index.set(id,this.a.length);this.a.push({id,due});this.up(this.a.length-1);}
+  peek(){return this.a[0];}
+  pop(){const e=this.peek();if(e)this.delete(e.id);return e;}
+}
+export class Life{
+  constructor(k){
+    this.k=k;this.a=k.activities;this.people=new Map();this.decisions=new Deadlines();this.completions=new Deadlines();
+    this.homes=new Map();this.shopSlots=[];this.counters={decisions:0,plans:0,unavailable:0,planFailures:0,completed:0,interrupted:0,conversations:0,meals:0,started:{},finished:{},peakDecisionLagSeconds:0};
+    for(const b of k.world.streetGeometry.buildings){
+      if(b.kind==='home')this.homes.set(b.id,this.a.makeSlots(b));
+      else if(k.config.activities){const v=this.a.venues.get(b.id);if(v){const slot=v.slots.find(s=>s.role==='browse');if(slot)this.shopSlots.push({v,position:slot.position});}}
+    }
+    for(const r of k.residents.people.values())this.add(r.id);
+  }
+  add(id){
+    const seed=this.k.config.seed,need={};
+    for(const key of KEYS)need[key]=35+profileHash(seed,id,'need:'+key)%51;
+    const r={id,need,at:this.k.clock.elapsed,actionStart:null,explicit:false,meal:0,reason:'Initial needs',retry:null};
+    this.people.set(id,r);this.decisions.set(id,this.k.clock.second+1+profileHash(seed,id,'first-life')%300);
+  }
+  action(id){return this.a.people.get(id);}
+  values(r,now=this.k.clock.elapsed){
+    const dt=Math.max(0,now-r.at)/3600,a=this.action(r.id),g=isDomestic(a)&&a.phase==='using'?ACTIONS[a.kind].gains:{};
+    return Object.fromEntries(KEYS.map(key=>[key,clamp(r.need[key]+dt*((g[key]??0)-NEEDS[key]))]));
+  }
+  settle(r){r.need=this.values(r);r.at=this.k.clock.elapsed;return r.need;}
+  schedule(r,delay){this.decisions.set(r.id,this.k.clock.second+Math.max(1,delay));}
+  retry(r){this.schedule(r,120+profileHash(this.k.config.seed,r.id,'retry')%180);}
+  // Cancel only after a replacement path has been verified. Claims cannot
+  // be taken through an occupied slot; releasing one does not clear bodies.
+  travel(i,r,s,kind,reason){
+    if(!this.a.available(i,s)){this.counters.unavailable++;return false;}
+    const memory=this.k.recovery?.memory;
+    if(memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z)){this.counters.unavailable++;return false;}
+    const steps=this.k.street.findPlan(i,s.position.x,s.position.z,s.link,memory?.avoidance(r.id));
+    if(!steps){this.counters.planFailures++;return false;}
+    this.settle(r);if(this.a.active.has(r.id))this.a.cancel(r.id);this.decisions.delete(r.id);
+    const a=this.a.record(r.id);
+    if(!this.a.travel(i,a,s,kind,steps))throw Error('Interaction claim changed within owner step');
+    r.reason=reason;r.retry=null;this.counters.plans++;
+    if(!isDomestic(a))this.schedule(r,180);
+    return true;
+  }
+  options(r,person,need){
+    const t=person.traits,hour=this.k.clock.hour,night=hour>=22||hour<6;
+    const home=person.home&&this.k.residents.homes.get(person.home.unitId);
+    const slots=this.homes.get(home?.building)??[];
+    const deficit=(key,threshold)=>Math.max(0,threshold-need[key]);
+    const scores=[
+      ['sleep',deficit('energy',48+(night?23:0)+t.laziness*.09)*1.4],
+      [r.meal===2?'eat':r.meal===1?'prepare':'retrieve',deficit('hunger',65)*1.35+(r.meal?25:0)],
+      ['bathe',deficit('hygiene',42+t.cleanliness*.24)],['wash',deficit('hygiene',40+t.cleanliness*.20)*.85],
+      ['rest',Math.max(deficit('comfort',48+t.laziness*.18),deficit('privacy',43+t.privacy*.24))]
+    ];
+    // Food already retrieved/prepared is per-resident temporary state, not
+    // a real inventory. A meal resumes if a table/counter is busy.
+    return scores.filter(([,score])=>score>0).sort((a,b)=>b[1]-a[1]).flatMap(([kind,score])=>
+      slots.filter(s=>s.role===ACTIONS[kind].role&&(kind!=='sleep'||s.id===person.home?.slotId)).map(s=>({s,kind,reason:'Need '+kind+' · score '+score.toFixed(1)})));
+  }
+  decide(r){
+    const k=this.k,i=k.slots.get(r.id),p=k.residents.people.get(r.id),a=this.action(r.id);
+    if(i===undefined||!p)return;
+    this.counters.decisions++;const need=this.settle(r);
+    // Finish the current optional shop action/chat before re-evaluating.
+    // Domestic travel is arrival-driven, not repeatedly re-planned.
+    if(isDomestic(a)||a?.partner||a?.phase==='travel'&&a.kind==='work'||a&&a.phase!=='moving'&&a.kind!=='work'){this.retry(r);return;}
+    const options=this.options(r,p,need);
+    // At most two route searches per actual decision; unavailable slots are
+    // cheap checks. No route repeated until the next deadline.
+    let searches=0;
+    for(const {s,kind,reason} of options){
+      if(!this.a.available(i,s)){this.counters.unavailable++;continue;}
+      if(searches++>=2)break;
+      if(this.travel(i,r,s,kind,reason))return;
+    }
+    // Existing shop visits supply real conversations, not fictitious social
+    // points. If lonely, try a nearby venue when the test is enabled.
+    if(need.social<40+p.traits.sociability*.25&&this.shopSlots.length&&a?.kind!=='work'){
+      // Rank cheap venue centres first, probe live occupancy only at the
+      // nearest few. No city-wide grid queries for a lonely resident.
+      const nearest=[];
+      for(const entry of this.shopSlots){
+        const d=(k.x[i]-entry.position.x)**2+(k.z[i]-entry.position.z)**2;
+        const at=nearest.findIndex(x=>d<x.d);
+        if(at>=0)nearest.splice(at,0,{v:entry.v,d});else if(nearest.length<3)nearest.push({v:entry.v,d});
+        if(nearest.length>3)nearest.pop();
+      }
+      let best=null;
+      for(const {v} of nearest){best=v.slots.find(s=>s.role==='browse'&&this.a.available(i,s));if(best)break;}
+      if(best&&this.travel(i,r,best,'browse','Seeking company')){
+        this.a.join(this.a.record(r.id),this.a.venues.get(best.building));return;
+      }
+    }
+    // Assigned shop staff return to the existing test work position after
+    // satisfying domestic needs. Real shifts/attendance come later.
+    if(p.jobId&&k.config.activities&&a?.kind!=='work'&&!options.length){
+      const job=k.residents.jobs.get(p.jobId),s=this.a.venues.get(job.building)?.slots.find(s=>s.id===job.slot);
+      if(s&&this.travel(i,r,s,'work','Return to assigned test job'))return;
+    }
+    r.retry=!p.home?'No assigned home':options.length?'Use position busy, remembered or unreachable':KEYS.some(key=>need[key]<25)?'Low need but no matching available action':'No urgent available need';
+    if(!k.active[i]&&a?.kind!=='work')k.street.choose(i);
+    this.retry(r);
+  }
+  arrived(i,a){
+    if(!isDomestic(a))return false;
+    const r=this.people.get(a.id);if(!r)return false;
+    this.settle(r);a.phase='using';this.a.stop(i,a);r.actionStart=this.k.clock.elapsed;
+    const t=this.k.residents.traits(a.id);
+    const duration=a.kind==='sleep'?Math.max(2,Math.min(8,(93-r.need.energy)/12))*3600:
+      ACTIONS[a.kind].seconds*(.9+t.laziness/500);
+    this.completions.set(a.id,this.k.clock.elapsed+duration);
+    this.counters.started[a.kind]=(this.counters.started[a.kind]??0)+1;
+    this.a.note(a,'using '+a.kind,a.slot.furniture);return true;
+  }
+  finish(r){
+    const a=this.action(r.id),i=this.k.slots.get(r.id);if(!isDomestic(a)||a.phase!=='using'||i===undefined)return;
+    this.settle(r);const kind=a.kind;
+    if(kind==='retrieve')r.meal=1;
+    if(kind==='prepare')r.meal=2;
+    if(kind==='eat'){r.meal=0;this.counters.meals++;}
+    this.counters.completed++;this.counters.finished[kind]=(this.counters.finished[kind]??0)+1;
+    this.a.note(a,'finished '+kind,a.slot.furniture);this.a.endVisit(a,false);r.actionStart=null;
+    this.schedule(r,1);
+  }
+  cancel(id,removed=false){
+    const r=this.people.get(id);if(!r)return;
+    if(isDomestic(this.action(id))){this.settle(r);this.counters.interrupted++;r.actionStart=null;this.completions.delete(id);}
+    if(removed){this.decisions.delete(id);this.completions.delete(id);this.people.delete(id);}
+    else{r.explicit=false;this.retry(r);}
+  }
+  explicitTarget(id){
+    const r=this.people.get(id);if(!r)return;
+    r.explicit=true;r.reason='Explicit movement target';this.decisions.delete(id);
+  }
+  explicitArrival(id){
+    const r=this.people.get(id);if(!r?.explicit)return;
+    r.explicit=false;this.schedule(r,1);
+  }
+  conversation(id){
+    const r=this.people.get(id);if(!r)return;
+    this.settle(r);r.need.social=clamp(r.need.social+15);this.counters.conversations++;
+  }
+  canReconsider(i){
+    const a=this.action(this.k.id[i]);return isDomestic(a)&&a.phase==='travel'&&this.k.street.net.links[this.k.walkLink[i]]?.building===a.venue;
+  }
+  reconsider(i,reason){
+    if(!this.canReconsider(i))return false;
+    const id=this.k.id[i],a=this.action(id),r=this.people.get(id);
+    this.a.note(a,'reconsidered '+a.kind,reason);this.cancel(id);this.a.endVisit(a,false);r.retry=reason;
+    return this.k.street.choose(i);
+  }
+  advance(){
+    const now=this.k.clock.second;
+    while(this.completions.peek()?.due<=this.k.clock.elapsed){const {id}=this.completions.pop(),r=this.people.get(id);if(r)this.finish(r);}
+    for(let n=0;n<BUDGET&&this.decisions.peek()?.due<=now;n++){
+      const {id,due}=this.decisions.pop(),r=this.people.get(id);if(!r)continue;
+      this.counters.peakDecisionLagSeconds=Math.max(this.counters.peakDecisionLagSeconds,now-due);this.decide(r);
+    }
+  }
+  inspect(id){
+    const r=this.people.get(id);if(!r)return null;
+    const due=this.completions.a[this.completions.index.get(id)]?.due,decision=this.decisions.a[this.decisions.index.get(id)]?.due;
+    return {needs:this.values(r),reason:r.reason,retry:r.retry,mealStage:['none','ingredients retrieved','meal prepared'][r.meal],
+      remainingGameSeconds:due===undefined?null:Math.max(0,due-this.k.clock.elapsed),nextDecisionGameSeconds:decision===undefined?null:Math.max(0,decision-this.k.clock.elapsed)};
+  }
+  stats(){
+    const avg=Object.fromEntries(KEYS.map(key=>[key,0])),low={...avg},using={},travel={};
+    for(const r of this.people.values()){
+      const a=this.action(r.id),need=this.values(r);for(const key of KEYS){avg[key]+=need[key];if(need[key]<25)low[key]++;}
+      if(isDomestic(a)){const counts=a.phase==='using'?using:travel;counts[a.kind]=(counts[a.kind]??0)+1;}
+    }
+    for(const key of KEYS)avg[key]/=Math.max(1,this.people.size);
+    return {...this.counters,avg,low,using,travel,decisionsQueued:this.decisions.a.length,dueActions:this.completions.a.length,
+      oldestDecisionLagSeconds:Math.max(0,this.k.clock.second-(this.decisions.peek()?.due??this.k.clock.second)),decisionBudget:BUDGET};
+  }
+  verify(){
+    if(this.people.size!==this.k.count)return false;
+    for(const [id,r] of this.people){
+      const a=this.action(id),due=this.completions.index.has(id),queued=this.decisions.index.has(id);
+      if(!this.k.slots.has(id)||r.at>this.k.clock.elapsed||Object.values(r.need).some(v=>!Number.isFinite(v)||v<0||v>100)||![0,1,2].includes(r.meal))return false;
+      if(isDomestic(a)){
+        if(due!==(a.phase==='using')||queued||!a.slot||ACTIONS[a.kind].role!==a.slot.role)return false;
+        const person=this.k.residents.people.get(id),home=this.k.residents.homes.get(person?.home?.unitId);
+        if(!home||home.building!==a.slot.building||!this.homes.get(home.building)?.some(s=>s===a.slot))return false;
+        if(a.kind==='sleep'&&a.slot.id!==person.home.slotId)return false;
+      }else if(due||queued===r.explicit)return false;
+    }
+    for(const h of [this.decisions,this.completions])if(h.a.length!==h.index.size||h.a.some((e,i)=>!this.people.has(e.id)||h.index.get(e.id)!==i||i>0&&h.less(e,h.a[(i-1)>>1])))return false;
+    return true;
+  }
+  digest(){return [[...this.people.values()],this.decisions.a,this.completions.a,this.counters];}
+}
+export {isDomestic};

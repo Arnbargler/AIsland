@@ -8,6 +8,8 @@ See [NPC behaviour](NPC_BEHAVIOUR.md) and [engine architecture](ARCHITECTURE.md)
 for earlier design guidance; this document develops the next slice without
 committing to an economy, families, detailed shift policies or final trait list.
 
+**Implementation update:** [resident life](RESIDENT_LIFE.md) implements the first civil clock, lazy needs, bounded decision deadlines and actual domestic furniture interactions. The details below are design guidance for later expansion, not a claim that full lifecycle/shift/economy features exist.
+
 ## 1. Identity is not a movement slot
 
 Create a small authoritative resident roster keyed by stable entity ID.

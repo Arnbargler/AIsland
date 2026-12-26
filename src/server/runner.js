@@ -19,7 +19,7 @@ export class Runner {
     this.kernel?.timing?.close();
     this.kernel=next;this.sequence=0;this.busy=null;this.phase=0;
     this.next=performance.now()+1000/c.hz;this.resetWindow();
-    this.emit({type:'world',definition:next.world.definition,config:c,...(next.curtains?{curtains:next.curtains.snapshot()}:{})});
+    this.emit({type:'world',definition:next.world.definition,config:c,clock:next.clock.snapshot(),...(next.curtains?{curtains:next.curtains.snapshot()}:{})});
   }
   resetWindow(){
     this.windowStart=performance.now();this.windowTick=this.kernel.tick;
@@ -90,6 +90,13 @@ export class Runner {
     if(msg.type==='reset'){
       try {this.replace(msg.config,this.kernel.world.definition.revision+1);this.emit({type:'result',requestId:msg.requestId,ok:true});}
       catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
+    }else if(msg.type==='set-clock-rate'){
+      try{
+        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; apply speed again');
+        this.kernel.clock.setRate(msg.rate);
+        this.emit({type:'clock-state',revision:msg.revision,clock:this.kernel.clock.snapshot()});
+        this.emit({type:'result',requestId:msg.requestId,ok:true,message:'World clock speed set to '+msg.rate+'×'});
+      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='set-curtain'){
       try{
         if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; click again');

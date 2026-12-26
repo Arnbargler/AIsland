@@ -189,6 +189,15 @@ function updateHomeShadows(){
     sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;shadowDirty=false;
   }
 }
+let currentClock=null;
+function updateClock(clock,syncRate=false){
+  if(!clock)return;
+  const previous=currentClock;currentClock=clock;
+  $('worldDate').textContent=clock.weekday+' '+clock.date;
+  $('worldClock').textContent=clock.time.slice(0,5)+' · '+clock.rate+'×';
+  if(syncRate||previous?.rate!==clock.rate)$('clockRate').value=String(clock.rate);
+  if($('followClock').checked&&$('night').checked!==clock.night){$('night').checked=clock.night;lighting();}
+}
 function lighting(){
   const night=$('night').checked;
   scene.background.set(night?0x080e1c:0x324750);
@@ -200,7 +209,7 @@ function streetDebug(){streetView?.debug($('walkDebug').checked,$('vehicleDebug'
 function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose();});o.removeFromParent();}
 function setWorld(m){
   leaveWalk();walkSpace=null;follower.stop();const first=!world||world.schemaVersion!==m.definition.schemaVersion||Boolean(world.streets?.buildings?.length)!==Boolean(m.definition.streets?.buildings?.length)||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
-  world=m.definition;$('firstPerson').disabled=false;config=m.config;curtainSequence=m.curtains?.sequence??0;clearTimeout(curtainMessageTimer);$('curtainMessage').hidden=true;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
+  world=m.definition;currentClock=null;$('firstPerson').disabled=false;config=m.config;curtainSequence=m.curtains?.sequence??0;clearTimeout(curtainMessageTimer);$('curtainMessage').hidden=true;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
   resetWindow();history.length=0;shadowDirty=true;shadowActive=false;renderer.shadowMap.enabled=false;sun.castShadow=false;
   if(buildingView){buildingView.dispose();buildingView=null;}if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
@@ -221,7 +230,7 @@ function setWorld(m){
   if(homes.length)$('homeTextureStatus').textContent='Loading home material atlases…';
   for(const option of $('homeStyle').options)option.disabled=!homes.some(b=>b.recipe===option.value);
   if(homes.length&&!homes.some(b=>b.recipe===$('homeStyle').value))$('homeStyle').value=homes[0].recipe;
-  $('roofRow').hidden=$('buildingTextureStatus').hidden=$('curtainTextureStatus').hidden=!buildingView;for(const id of ['night','walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}lighting();streetDebug();
+  $('roofRow').hidden=$('buildingTextureStatus').hidden=$('curtainTextureStatus').hidden=!buildingView;for(const id of ['night','walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}updateClock(m.clock,true);lighting();streetDebug();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
   grid.position.set(cx,streetView?SURFACE_HEIGHT.floor+.006:.002,cz);grid.visible=$('grid').checked;scene.add(grid);
   for(const a of world.obstacles){
@@ -230,7 +239,7 @@ function setWorld(m){
   }
   if(first){if(shops.length)shopClose();else if(homes.length)buildingClose('home');else if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
-  $('shops').value=config.shops??0;$('homes').value=config.homes??0;$('activities').checked=!!config.activities;$('residents').checked=!!config.residents;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('freeWalking').checked=!!config.freeWalking;$('curvedRoads').checked=!!config.curvedRoads;$('irregularRoads').checked=!!config.irregularRoads;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
+  $('shops').value=config.shops??0;$('homes').value=config.homes??0;$('activities').checked=!!config.activities;$('residents').checked=!!config.residents;$('life').checked=!!config.life;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('freeWalking').checked=!!config.freeWalking;$('curvedRoads').checked=!!config.curvedRoads;$('irregularRoads').checked=!!config.irregularRoads;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+shops.length+' shops · '+homes.length+' homes':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
@@ -294,7 +303,8 @@ function connect(){
       switch(m.type){
         case 'hello':meta=m.meta;syncProfile(!!meta.profile);$('tokenRow').hidden=!meta.hostTokenRequired;break;
         case 'world':setWorld(m);break;
-        case 'stats':serverStats=m.stats;transport=m.transport;if(typeof m.stats.profileEnabled==='boolean')syncProfile(m.stats.profileEnabled);break;
+        case 'stats':if(m.stats.revision!==world?.revision)break;serverStats=m.stats;transport=m.transport;updateClock(m.stats.clock);if(typeof m.stats.profileEnabled==='boolean')syncProfile(m.stats.profileEnabled);break;
+        case 'clock-state':if(m.revision===world?.revision)updateClock(m.clock,true);break;
         case 'curtain-state':
           if(m.revision===world?.revision&&m.sequence>curtainSequence){curtainSequence=m.sequence;for(const c of m.changes)buildingView?.setCurtain(c.id,c.closed);}
           break;
@@ -325,18 +335,19 @@ function fleetSettings(defaults=false){
   $('curvedRoads').disabled=$('irregularRoads').disabled=!streets;if(!streets)$('freeWalking').checked=false;
   if($('freeWalking').checked){$('pedestrianRecovery').checked=true;$('pedestrianRecovery').disabled=true;}
   $('freeWalkingHelp').hidden=!$('freeWalking').checked;
-  $('residents').disabled=!streets;if(!streets)$('residents').checked=false;$('residentModeHelp').hidden=!$('residents').checked;
+  $('residents').disabled=!streets;if(!streets)$('residents').checked=false;$('residentModeHelp').hidden=!$('residents').checked;$('life').disabled=!streets||!$('residents').checked;if($('life').disabled)$('life').checked=false;
   $('activities').disabled=!streets||Number($('shops').value)<=0;if($('activities').disabled)$('activities').checked=false;
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
 $('layout').onchange=()=>fleetSettings(true);$('shops').oninput=()=>fleetSettings();$('residents').onchange=()=>fleetSettings();$('freeWalking').onchange=()=>fleetSettings();
-function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),homes:Number($('homes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked}:{})};}
+function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),homes:Number($('homes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
   socket.send(JSON.stringify({type,...(meta?.hostTokenRequired?{token:$('token').value}:{}),...extra}));return true;
 }
 $('resetForm').onsubmit=e=>{e.preventDefault();if(control('reset',{config:settings()})){$('reset').disabled=true;$('controlResult').textContent='Compiling and spawning…';}};
+$('applyClockRate').onclick=()=>control('set-clock-rate',{rate:Number($('clockRate').value),revision:world?.revision});
 $('verify').onclick=()=>{if(control('verify')){$('verify').disabled=true;$('controlResult').textContent='Checking…';}};
 function syncProfile(enabled){
   if(meta)meta.profile=enabled;
@@ -352,7 +363,7 @@ document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').v
 $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
-$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('bendClose').onclick=bendClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('shopClose').onclick=()=>shopClose();$('shopInterior').onclick=()=>shopClose(true);$('homeClose').onclick=()=>buildingClose('home');$('homeInterior').onclick=()=>buildingClose('home',true);$('hideRoofs').onchange=()=>{buildingView?.hideRoofs($('hideRoofs').checked);shadowDirty=true;};$('homeShadows').onchange=()=>{shadowDirty=true;};$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
+$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('bendClose').onclick=bendClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('shopClose').onclick=()=>shopClose();$('shopInterior').onclick=()=>shopClose(true);$('homeClose').onclick=()=>buildingClose('home');$('homeInterior').onclick=()=>buildingClose('home',true);$('hideRoofs').onchange=()=>{buildingView?.hideRoofs($('hideRoofs').checked);shadowDirty=true;};$('homeShadows').onchange=()=>{shadowDirty=true;};$('night').onchange=()=>{$('followClock').checked=false;lighting();};$('followClock').onchange=()=>{if($('followClock').checked&&currentClock){$('night').checked=currentClock.night;lighting();}};$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
 function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));if(panel==='settingsPanel'&&!p.hidden){inspector.close();residentInspector.close();}}
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');
@@ -496,6 +507,7 @@ function updateUI(){
   if(!$('statsPanel').hidden){
     $('runInfo').textContent=(meta?.mode||'—')+' · Node '+(meta?.node||'—')+' · '+(meta?.commit||'—')+' · '+(meta?.cpu||'');
     rows('kernelStats',[
+      ...(s.clock?[['World clock',s.clock.date+' '+s.clock.time+' · '+s.clock.rate+'×']]:[]),
       ['Tick / revision',(s.tick??'—')+' / '+(world?.revision??'—')],['Actual / target ticks/s',fmt(s.tickRate)+' / '+(config?.hz??'—')],
       ['Step mean / p95 / p99',timing(s.step)],['Worst step',fmt(s.step?.max,2)+' ms'],['Step duty',fmt(s.stepDuty)+'%'],
       ['Scheduler lag p95',fmt(s.lag?.p95,2)+' ms'],['Debt / late ticks',fmt(s.debtMs,2)+' ms / '+(s.lateTicks??'—')],
@@ -530,6 +542,14 @@ function updateUI(){
       ['Residents (male / female)',r.total+' ('+r.male+' / '+r.female+')'],['Housed / no home assigned',r.housed+' / '+r.unassignedHome],
       ['Occupied / total units',r.occupiedUnits+' / '+r.homeUnits],['Bed positions / vacant',r.bedPositions+' / '+r.vacantBeds],
       ['Employed / no job assigned',r.employed+' / '+r.unassignedJob],['Job positions / vacant',r.jobPositions+' / '+r.vacantJobs],['Residents with partners',r.paired]]);}
+    $('lifeStatsPanel').hidden=!s.life;
+    if(s.life){const l=s.life,summary=o=>Object.entries(o).map(([k,v])=>k+' '+v).join(' · ')||'—';rows('lifeStats',[
+      ...Object.entries(l.avg).map(([key,value])=>[key+' (mean / below 25)',fmt(value,1)+' / '+l.low[key]]),
+      ['Domestic travel',summary(l.travel)],['Using objects',summary(l.using)],['Started',summary(l.started)],['Completed',summary(l.finished)],
+      ['Meals / conversation participants',l.meals+' / '+l.conversations],['Plans / unavailable / failed',l.plans+' / '+l.unavailable+' / '+l.planFailures],
+      ['Completed / interrupted',l.completed+' / '+l.interrupted],['Decisions / budget per tick',l.decisions+' / '+l.decisionBudget],
+      ['Scheduled decisions / use timers',l.decisionsQueued+' / '+l.dueActions],
+      ['Current / peak overdue (game s)',fmt(l.oldestDecisionLagSeconds,1)+' / '+fmt(l.peakDecisionLagSeconds,1)]]);}
     $('activitiesPanel').hidden=!s.activities;
     if(s.activities){const v=s.activities;rows('activitiesStats',[
       ['Participants / traveling',v.participants+' / '+v.traveling],['Idle controllers / clerks',v.stationary+' / '+v.working],

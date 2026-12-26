@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WorldClock} from '../src/server/world-clock.js';
+import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
+import {parseOptions,createService} from '../src/server/index.js';
+import {activityText} from '../src/client/all-sims.js';
+import {WebSocket} from 'ws';
+
+const config={...DEFAULT_CONFIG,layout:'streets',size:300,count:1,homes:1,shops:0,cars:0,buses:0,residents:true,life:true,clockRate:120};
+const runUntil=(k,predicate,max=36000)=>{
+  for(let t=0;t<max&&!predicate();t++){k.step();if(t%300===0)assert.ok(k.verify(),'clearance at tick '+k.tick);}
+  assert.ok(predicate(),'deadline at tick '+k.tick);assert.ok(k.verify());
+};
+test('civil clock advances exactly at all physics rates, crosses midnight, changes speed without reset',()=>{
+  const clocks=[30,60,120].map(hz=>{const c=new WorldClock(120);for(let n=0;n<hz*600;n++)c.step(hz);return c;});
+  for(const c of clocks){assert.deepEqual(c.snapshot(),clocks[0].snapshot());assert.equal(c.snapshot().date,'1955-01-02');assert.equal(c.snapshot().weekday,'Sun');assert.equal(c.snapshot().time,'03:00:00');assert.equal(c.snapshot().night,true);}
+  const c=clocks[0],before=c.elapsed;c.setRate(6);for(let n=0;n<60;n++)c.step(60);assert.equal(c.elapsed,before+6);
+  assert.throws(()=>c.setRate(0),/Clock rate/);
+  const a=new Kernel({...DEFAULT_CONFIG,count:5,size:100,clockRate:1}),b=new Kernel({...DEFAULT_CONFIG,count:5,size:100,clockRate:120});
+  for(let t=0;t<1200;t++){a.step();b.step();}
+  assert.deepEqual(a.x,b.x);assert.deepEqual(a.z,b.z);assert.equal(a.arrivals,b.arrivals);
+  assert.equal(parseOptions([],{}).config.life,true);
+  assert.equal(parseOptions(['--residents=0'],{}).config.life,undefined);
+  assert.equal(parseOptions(['--life=0'],{}).config.life,undefined);
+  assert.equal(parseOptions(['--layout=streets','--residents=1','--life=1','--clock-rate=60'],{}).config.clockRate,60);
+  assert.throws(()=>validateConfig({...config,residents:false}),/requires resident identities/);
+});
+test('resident physically retrieves, prepares and eats a meal at authored reusable use positions; inspection is read-only',()=>{
+  const k=new Kernel(config),r=k.life.people.get(1);
+  Object.assign(r.need,{hunger:10,energy:100,hygiene:100,social:100,comfort:100,privacy:100});
+  k.life.decisions.set(1,1);
+  runUntil(k,()=>k.life.counters.meals===1);
+  assert.equal(k.life.counters.finished.retrieve,1);assert.equal(k.life.counters.finished.prepare,1);assert.equal(k.life.counters.finished.eat,1);
+  assert.ok(k.life.values(r).hunger>40);
+  assert.equal(r.meal,0);const a=k.activities.people.get(1);assert.equal(a.slot,null);
+  const before=k.digest(),info=k.inspectResident(1).selected;
+  assert.equal(info.life.mealStage,'none');assert.ok(info.recent.some(x=>x.action==='finished eat'));assert.equal(k.digest(),before);
+  assert.ok(k.street.homeEntries>0);assert.equal(k.activities.claims.size,0);
+});
+test('sleep uses only assigned bed, physical arrival and civil deadline; removal and explicit movement release the claim',()=>{
+  const k=new Kernel(config),r=k.life.people.get(1),person=k.residents.people.get(1);
+  Object.assign(r.need,{hunger:100,energy:2,hygiene:100,social:100,comfort:100,privacy:100});k.life.decisions.set(1,1);
+  runUntil(k,()=>k.activities.people.get(1)?.kind==='sleep'&&k.activities.people.get(1)?.phase==='using');
+  const a=k.activities.people.get(1),start=k.tick,slot=a.slot,i=k.slots.get(1),position=[k.x[i],k.z[i]];
+  assert.equal(slot.id,person.home.slotId);assert.equal(k.active[i],0);assert.ok(Math.hypot(k.x[i]-slot.position.x,k.z[i]-slot.position.z)<=.08);
+  assert.equal(activityText('sleep','using'),'Sleeping');assert.equal(k.inspectResidentRoster().rows[0][3],'sleep');
+  for(let t=0;t<600;t++)k.step();assert.deepEqual([k.x[i],k.z[i]],position);assert.ok(k.life.values(r).energy>r.need.energy);assert.ok(k.tick>start);
+  const p=k.street.net.points[k.street.net.links[k.walkLink[i]].a];
+  assert.ok(k.setTarget(1,p.x,p.z));assert.ok(!k.activities.claims.has(slot.id));assert.ok(!k.life.completions.index.has(1));assert.ok(k.life.people.get(1).explicit);assert.ok(k.verify());
+  runUntil(k,()=>!r.explicit);
+  assert.ok(k.remove(1));assert.equal(k.life.people.size,0);assert.equal(k.life.decisions.a.length,0);assert.ok(k.verify());
+  const id=k.spawn();assert.ok(id>1);assert.ok(k.life.people.has(id));assert.ok(k.verify());
+});
+test('sleep completes on the civil deadline even after a live rate change; needs recover only after physical use',()=>{
+  const k=new Kernel(config),r=k.life.people.get(1);
+  Object.assign(r.need,{hunger:100,energy:2,hygiene:100,social:100,comfort:100,privacy:100});k.life.decisions.set(1,1);
+  runUntil(k,()=>k.activities.people.get(1)?.kind==='sleep'&&k.activities.people.get(1)?.phase==='using');
+  const d=k.life.inspect(1).remainingGameSeconds,energy=k.life.values(r).energy;
+  k.clock.setRate(6);for(let i=0;i<60;i++)k.step();assert.ok(Math.abs(k.life.inspect(1).remainingGameSeconds-(d-6))<1e-6);
+  assert.ok(k.life.values(r).energy>=energy);
+  k.clock.setRate(120);
+  runUntil(k,()=>k.life.counters.finished.sleep===1);
+  assert.ok(k.life.values(r).energy>70);assert.equal(k.activities.claims.size,0);
+});
+test('two household members cannot simultaneously claim one table; no home leaves explicit unmet needs; deterministic replay',()=>{
+  const c={...config,count:3},a=new Kernel(c),b=new Kernel(c);
+  for(const k of [a,b])for(const r of k.life.people.values()){
+    Object.assign(r.need,{hunger:5,energy:100,hygiene:100,social:100,comfort:100,privacy:100});r.meal=2;k.life.decisions.set(r.id,1);
+  }
+  for(let t=0;t<10800;t++){
+    a.step();b.step();
+    if(t%300===0){assert.ok(a.verify());assert.ok(b.verify());}
+  }
+  assert.equal(a.digest(),b.digest());assert.ok(a.life.counters.meals>0);assert.ok(a.life.counters.unavailable>0);
+  const homeless=[...a.residents.people.values()].find(r=>!r.home);
+  assert.equal(a.life.inspect(homeless.id).retry,'No assigned home');assert.ok(a.life.values(a.life.people.get(homeless.id)).hunger<25);
+});
+test('worker live clock control is revision-checked and authorized, reconnect reads current clock and reset starts new day',async()=>{
+  const s=await createService({config:{...DEFAULT_CONFIG,count:5,size:100},mode:'worker',port:0,token:'test',log:()=>{}});
+  const messages=[],sockets=[],connect=()=>{const ws=new WebSocket('ws://127.0.0.1:'+s.address.port+'/ws');sockets.push(ws);ws.on('message',(d,b)=>{if(!b)messages.push(JSON.parse(d));});return ws;};
+  async function until(p){const end=Date.now()+10000;while(!p()){if(Date.now()>end)throw Error('timeout');await new Promise(r=>setTimeout(r,20));}}
+  try{
+    const ws=connect();await until(()=>messages.some(m=>m.type==='world'));
+    const send=(rate,token='test',revision=1)=>ws.send(JSON.stringify({type:'set-clock-rate',rate,token,revision}));
+    send(120,'bad');await until(()=>messages.some(m=>m.type==='control'&&!m.ok));assert.ok(!messages.some(m=>m.type==='clock-state'));
+    send(120,'test',99);await until(()=>messages.filter(m=>m.type==='control'&&!m.ok).length===2);
+    send(120);await until(()=>messages.some(m=>m.type==='clock-state'&&m.clock.rate===120));
+    assert.equal(messages.filter(m=>m.type==='world').length,1);
+    connect();await until(()=>messages.filter(m=>m.type==='world').length===2);assert.equal(messages.filter(m=>m.type==='world').at(-1).clock.rate,120);
+    assert.ok((await s.command('reset',{config:{...DEFAULT_CONFIG,count:5,size:100}})).ok);
+    await until(()=>messages.some(m=>m.type==='world'&&m.definition.revision===2));assert.equal(messages.find(m=>m.type==='world'&&m.definition.revision===2).clock.time,'07:00:00');
+  }finally{for(const ws of sockets)ws.terminate();await s.close();}
+});

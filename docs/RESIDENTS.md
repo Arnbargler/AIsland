@@ -93,7 +93,7 @@ are deterministic from seed and IDs; separate purpose-keyed profile draws
 do not consume movement or map RNG. Date of birth is currently 1925-01-01
 relative to a provisional 1955-01-01 date anchor appropriate to the chosen
 visual era. Age is derived from dates. These are placeholder calendar dates,
-not a running clock or an aging policy. A future chosen calendar can replace
+originally not a running clock or an aging policy. The [civil clock](RESIDENT_LIFE.md) now uses this anchor; age remains frozen at 30 until lifecycle work. A future chosen calendar can replace
 the anchor. Living status, nullable death date, empty parent IDs and derived
 child lookup are the lifecycle foundation. No birth/death/aging events, child
 actors, marriage ceremony, dating, or disk persistence yet.

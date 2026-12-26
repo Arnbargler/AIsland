@@ -59,11 +59,14 @@ test('named resident roster pages and N identity fields render with opt-in reque
     const identity={id:33,firstName:'John',lastName:'Jones',sex:'male',age:30,birthDate:'1925-01-01',lifeStatus:'alive',parentIds:[],childIds:[],
       partner:{id:9,firstName:'Mary',lastName:'Smith',relationship:'couple'},home:{building:'home-a',unitId:'unit-a',recipe:'bungalow',bedId:'bed-a',bedCapacity:2,slotId:'bed-left',position:{x:1,z:2},members:[{id:9,firstName:'Mary',lastName:'Smith',sex:'female',relationship:'couple'}]},
       job:{id:'job-a',role:'grocery-clerk',building:'shop-a',slot:'worker-slot',position:{x:3,z:4},status:'traveling'}};
-    ui.receive({request:sent.at(-1).request,revision:1,ok:true,inspection:{...data,selected:{id:33,identity,traits:{rebelliousness:87},activity:'work',phase:'travel',position:{x:1,z:2},target:{x:3,z:4},remainingSeconds:null,visits:0,blockedSeconds:0,active:true,recent:[]}}});
+    ui.receive({request:sent.at(-1).request,revision:1,ok:true,inspection:{...data,selected:{id:33,identity,life:{needs:{hunger:32,energy:88},reason:'Need eat',retry:null,mealStage:'meal prepared',remainingGameSeconds:90,nextDecisionGameSeconds:null},traits:{rebelliousness:87},activity:'work',phase:'travel',position:{x:1,z:2},target:{x:3,z:4},remainingSeconds:null,visits:0,blockedSeconds:0,active:true,recent:[]}}});
     const rendered=el('residentIdentity').children.map(c=>c.textContent).join(' ');
     for(const expected of ['John','Jones','male','30','1925-01-01','Mary Smith','couple','home-a','Double','bed-left','Grocery clerk','shop-a','worker-slot','traveling'])assert.ok(rendered.includes(expected),expected);
     assert.match(el('residentTraits').children.map(c=>c.textContent).join(' '),/Rebelliousness 87 \/ 100/);
     assert.equal(el('residentIdentityPanel').hidden,false);
+    assert.equal(el('residentNeedsPanel').hidden,false);
+    assert.match(el('residentNeeds').children.map(c=>c.textContent).join(' '),/Hunger 32 \/ 100/);
+    assert.match(el('residentLife').children.map(c=>c.textContent).join(' '),/Need eat.*meal prepared.*2 game min/);
     ui.close();now=1503;poll();assert.equal(sent.length,3);
   }finally{globalThis.document=original.document;globalThis.setInterval=original.setInterval;globalThis.performance=original.performance;}
 });

@@ -2,8 +2,8 @@ import {firstNames,lastNames} from './resident-names.js';
 import {profileHash,residentPersonality} from './personality.js';
 import {FURNITURE_CATALOG} from '../shared/furniture.js';
 
-// A date anchor for creation, not an advancing civil clock. Age remains
-// derived while the calendar/aging policy is pending.
+// Initial birth-date anchor matches the civil clock epoch. Age remains
+// anchored here until explicit aging/lifecycle policy is implemented.
 export const RESIDENT_EPOCH='1955-01-01',INITIAL_BIRTH_DATE='1925-01-01',ROSTER_PAGE=32;
 export function ageAt(birthDate,date=RESIDENT_EPOCH){
   return Number(date.slice(0,4))-Number(birthDate.slice(0,4))-Number(date.slice(5)<birthDate.slice(5));
