@@ -51,7 +51,7 @@ export class Traffic {
     }
     const motions=new Map();
     for(const j of c.vehicle.junctions){
-      const junction={id:j.id,x:j.x,z:j.z,angle:j.angle,grants:new Set(),turns:[]};this.junctions.push(junction);
+      const junction={id:j.id,x:j.x,z:j.z,angle:j.angle,markedCrossings:j.markedCrossings,grants:new Set(),turns:[]};this.junctions.push(junction);
       const template=c.vehicle.templates[j.template??j.mask];
       for(const record of j.turns){
         const p=template.paths[record.index];
@@ -366,7 +366,13 @@ export class Traffic {
     // Oldest *eligible* requests first; independent compatible turns may
     // proceed together. No time-out grants, forced release or queue skipping.
     const requests=[];
-    for(const v of this.vehicles)if(v.phase==='lane'&&!v.grant&&v.s>=v.lane.stops[v.name]-EPS){
+    for(const v of this.vehicles)if(v.phase==='lane'&&!v.grant){
+      const distance=v.lane.stops[v.name]-v.s;
+      // A continuation is not a stop sign. Seek the same conflict/exit
+      // grant before braking to the internal hold point. Do not reserve
+      // ahead of a leader that cannot clear that point.
+      const rolling=!v.next.junction.markedCrossings&&distance<=v.speed*v.speed/(2*BRAKE)+v.speed*dt+.5&&this.leaderDistance(v)>=distance;
+      if(distance>EPS&&!rolling)continue;
       if(!v.waitSince)v.waitSince=this.k.tick;requests.push(v);
     }
     requests.sort((a,b)=>a.waitSince-b.waitSince||a.id-b.id);

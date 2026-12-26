@@ -1,5 +1,5 @@
 import {compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
-import {translated} from './junctions.js';
+import {translated,hasMarkedCrossings} from './junctions.js';
 import {roadPath,roadPorts,junctionReach,laneSamples,motionPose,arm} from './road-path.js';
 import {rect,polygon,oriented,overlap,fits as inside,contains,unit,worldPoint,convex,coveredSegment} from './planar.js';
 import {compileWalkNetwork,compileVehicleNetwork,sizeJunction,VEHICLE_PROFILES,WALK_RADIUS,vehicleBody} from './mobility.js';
@@ -389,6 +389,7 @@ export function compileStreets(streets,bounds,seed=42){
         for(const side of [-1,1]){
           surface('curb-concrete',local(B,B*side,R,(B+P.curb)*side));
         }
+        if(!hasMarkedCrossings(n.arms.size))continue;
         const cross={id:n.id+'-cross-'+d,road:n.arms.get(d).id,...local(R-P.crossing,-B,R,B),...(n.angle?{heading:arm(n,d),center:nodePoint(n,...dirs[d].map(v=>v*(R-P.crossing/2)))}:{})};
         crossings.push(cross);
         for(let t=-B+.28;t<B-.25;t+=.85)mark('crossing',local(R-P.crossing+.2,t,R-.2,t+.42));
@@ -438,7 +439,8 @@ export function compileStreets(streets,bounds,seed=42){
       }
     }
     for(let s=start+4;s+3<end-3;s+=9)paint('centre',e,s,-.065,s+3,.065);
-    for(const s of [start+1,end-1])paint('stop',e,s-.12,s===start+1?-A:0,s+.12,s===start+1?0:A);
+    if(hasMarkedCrossings(e.a.arms.size))paint('stop',e,start+1-.12,-A,start+1+.12,0);
+    if(hasMarkedCrossings(e.b.arms.size))paint('stop',e,end-1-.12,0,end-1+.12,A);
   }
   const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings,cornerPockets),vehicle=compileVehicleNetwork(nodes,P);
   validateBuildingCorridors(buildings,pedestrian);

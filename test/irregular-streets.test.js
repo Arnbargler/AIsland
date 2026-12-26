@@ -25,6 +25,8 @@ test('authored skewed Y and terminal bulbs share exact asphalt, guides and lane 
   const terminals=c.vehicle.junctions.filter(j=>j.terminal),center=c.vehicle.junctions.find(j=>j.id==='center');
   assert.ok(center.reach<10,'ordinary skewed Y stays compact');
   assert.equal(c.crossings.length,3);
+  assert.equal(c.markings.filter(m=>m.kind==='stop').length,3);
+  assert.ok(center.markedCrossings&&terminals.every(j=>!j.markedCrossings));
   for(const j of terminals){
     assert.ok(j.reach<10,'terminal bulb is independently compact');
     const envelopes=c.envelopes.filter(r=>r.id===j.id);
@@ -94,6 +96,7 @@ test('an acute authored intersection expands only as much as needed, with all ca
   const c=compileWorld(w).streetGeometry,j=c.vehicle.junctions.find(j=>j.id==='center'),base=compileWorld(manual()).streetGeometry.vehicle.junctions.find(j=>j.id==='center');
   assert.ok(j.reach>base.reach&&j.reach<18);assert.equal(j.turns.length,12);
   assert.equal(c.crossings.length,4);
+  assert.equal(c.markings.filter(m=>m.kind==='stop').length,4);
   const paths=c.vehicle.templates[j.template].paths;
   assert.ok(paths.every(p=>p.radius===null||p.radius>=3.6));
   const relief=compileSurfaceRelief(c,w.bounds);

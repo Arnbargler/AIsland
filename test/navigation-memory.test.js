@@ -65,7 +65,7 @@ test('blocked optional furniture claim is retained through retreats and released
   assert.equal(m.avoidsGoal(id,slot.id,slot.position.x,slot.position.z),false);k.tick=now;
 });
 test('blocked sidewalk has a real alternate route; required destination and clearance are preserved',()=>{
-  const k=new Kernel({...config,shops:0,activities:false,count:4}),n=k.street.net,link=n.links.findIndex(l=>l.kind==='sidewalk'&&l.length>18),l=n.links[link],a=n.points[l.a],b=n.points[l.b];
+  const k=new Kernel({...config,shops:0,activities:false,count:4}),n=k.street.net,link=n.links.findIndex(l=>l.kind==='sidewalk'&&l.length>18&&l.id.startsWith('r-1-1-x:')),l=n.links[link],a=n.points[l.a],b=n.points[l.b];
   const pos=(d,s=0)=>({x:a.x+(b.x-a.x)*d/l.length-(b.z-a.z)*s/l.length,z:a.z+(b.z-a.z)*d/l.length+(b.x-a.x)*s/l.length});
   const target=pos(l.length-1);place(k,0,link,pos(2));
   for(let i=1;i<=3;i++){const p=pos(l.length*.5,(i-2)*.74);place(k,i,link,p);k.street.assign(i,[{link,x:p.x,z:p.z}]);k.active[i]=0;}

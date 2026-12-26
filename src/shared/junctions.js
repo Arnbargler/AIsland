@@ -5,6 +5,8 @@ import {polygon,vertices,expanded,oriented,rect,rotate} from './planar.js';
 const EPS=1e-7;
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
 const normal=u=>({x:-u.z,z:u.x});
+// Classify by occupied road ports, never by bend angle or curve samples.
+export const hasMarkedCrossings=degree=>degree>=3;
 export const cross=(a,b)=>a.x*b.z-a.z*b.x;
 export const plus=(a,b,s=1)=>({x:a.x+b.x*s,z:a.z+b.z*s});
 export const scale=(a,s)=>({x:a.x*s,z:a.z*s});
@@ -55,7 +57,7 @@ export function junctionGeometry(n,P,{core,reach,rad}){
       surfaces.push({material:'curb-concrete',...box(u,core,B*side,reach,(B+P.curb)*side)},
         {material:'sidewalk-concrete',...box(u,core,(B+P.curb)*side,reach,R*side)});
     }
-    if(!terminal){
+    if(hasMarkedCrossings(ports.length)){
       crossings.push({d,shape:box(u,reach-P.crossing,-B,reach,B),heading:u,center:portPoint(u,reach-P.crossing/2,0)});
       for(let t=-B+.28;t<B-.25;t+=.85)markings.push(box(u,reach-P.crossing+.2,t,reach-.2,t+.42));
     }

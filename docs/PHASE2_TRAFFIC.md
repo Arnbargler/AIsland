@@ -2,6 +2,9 @@
 
 User authorized the first live traffic test after reviewing the [2B Colossus results](PHASE2_MOBILITY.md#colossus-lan-results--2026-12-25). This is a geometry/mobility experiment, not production traffic or transit.
 
+
+**Later continuation rule:** see [road continuations](ROAD_CONTINUATIONS.md). Only T/Y/X junctions have crossing locks/stop paint. A clear one- or two-arm connector obtains the existing grant on approach rather than requiring a stationary request; the invisible safety hold point and actual exit/conflict/body checks remain.
+
 ## Run and inspect
 
 ```sh

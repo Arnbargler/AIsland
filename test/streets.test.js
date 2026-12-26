@@ -16,7 +16,9 @@ test('street seed, schema, canonical shared compilation, road/lot envelopes and 
   assert.ok(Object.isFrozen(c.definition.streets.lots[0])&&Object.isFrozen(c.streetGeometry.lots[0].footprint));
   const {envelopes,lots,lamps,walks,crossings,lanes,surfaces}=c.streetGeometry;
   assert.equal(lanes.length,2*w.streets.edges.length);
-  assert.equal(crossings.length,lanes.length);
+  const degree=new Map(w.streets.nodes.map(n=>[n.id,0]));
+  for(const {a,b} of w.streets.edges){degree.set(a,degree.get(a)+1);degree.set(b,degree.get(b)+1);}
+  assert.equal(crossings.length,[...degree.values()].filter(d=>d>=3).reduce((a,b)=>a+b,0));
   assert.ok(lots.length>500&&lamps.length>500);
   for(let i=0;i<envelopes.length;i++)for(let j=0;j<i;j++)assert.ok(!overlap(envelopes[i],envelopes[j]));
   for(let i=0;i<lots.length;i++){
@@ -33,7 +35,7 @@ test('manual orthogonal T and corner network uses same compiler; invalid edits r
     streets:{profile:'main-street-v2',nodes:[{id:'a',x:-40,z:-40},{id:'b',x:0,z:-40},{id:'c',x:40,z:-40},{id:'d',x:-40,z:40},{id:'e',x:0,z:40},{id:'f',x:40,z:40}],
       edges:[['a','b'],['b','c'],['c','f'],['f','e'],['e','d'],['d','a'],['b','e']].map(([a,b],i)=>({id:'edge-'+i,a,b})),
       lots:[{id:'plot',road:'edge-0',side:-1,start:10,width:15,depth:10}]}};
-  const c=compileWorld(w).streetGeometry;assert.equal(c.crossings.length,14);assert.equal(c.lots.length,1);
+  const c=compileWorld(w).streetGeometry;assert.equal(c.crossings.length,6);assert.equal(c.lots.length,1);
   const reverse=structuredClone(w);reverse.streets.nodes.reverse();reverse.streets.edges.reverse();assert.deepEqual(compileWorld(reverse).streetGeometry,c);
   const change=fn=>{const x=structuredClone(w);fn(x.streets);return x;};
   assert.throws(()=>validateWorld(change(s=>s.edges[0].b='missing')),/references/);

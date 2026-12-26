@@ -76,7 +76,7 @@ test('stable resident cleanup releases all assignments and does not rename or re
 });
 
 test('resident mode has actual assigned employees and shared traits; clerk physically arrives, jobs remain assigned without activities',()=>{
-  const c={...config,size:240,count:8,homes:2,shops:1,pedestrianRecovery:true,activities:true};
+  const c={...config,size:300,count:8,homes:2,shops:1,pedestrianRecovery:true,activities:true};
   const k=new Kernel(c),r=k.residents,[job]=r.jobs.values(),id=r.jobOwners.get(job.id),i=k.slots.get(id),record=k.activities.people.get(id);
   assert.equal(record.kind,'work');assert.equal(record.phase,'travel');
   assert.strictEqual(record.traits,r.people.get(id).traits);

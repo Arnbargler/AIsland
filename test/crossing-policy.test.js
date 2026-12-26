@@ -32,8 +32,12 @@ test('legacy chamfer asphalt agrees with rendered relief, including Richard #683
   }
   // This compiled crossing guide includes a short normal paved-to-asphalt
   // transition at its mouth; it isn't a lateral detour from the stripes.
-  const link=k.street.net.links.findIndex(l=>l.id==='n-0-0:side:0');
-  const a={x:-466.2751471862576,z:-465.67514718625756},b={x:-466.36,z:-465.76};
+  // n-0-0 is now correctly an unmarked bend. Exercise the same corner
+  // transition on an actual T intersection instead.
+  const link=k.street.net.links.findIndex(l=>l.id==='n-0-1:side:0');
+  const nodes=k.world.definition.streets.nodes,old=nodes.find(n=>n.id==='n-0-0'),tee=nodes.find(n=>n.id==='n-0-1');
+  const dx=tee.x-old.x,dz=tee.z-old.z;
+  const a={x:-466.2751471862576+dx,z:-465.67514718625756+dz},b={x:-466.36+dx,z:-465.76+dz};
   place(k,link,a,b);
   assert.ok(walkSegment(k.street.net.links[link],a.x,a.z,b.x,b.z));
   assert.equal(f.surface(0,a.x,a.z),SURFACE.paving);

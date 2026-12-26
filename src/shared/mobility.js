@@ -1,4 +1,4 @@
-import {junctionGeometry,portPoint,plus,scale,cross,translated} from './junctions.js';
+import {junctionGeometry,portPoint,plus,scale,cross,translated,hasMarkedCrossings} from './junctions.js';
 import {arm} from './road-path.js';
 import {contains as shapeContains,span,worldPoint,corridor,polygon,coveredSegment,overlap} from './planar.js';
 // Renderer-independent street mobility geometry. X/Z metres, right-hand traffic.
@@ -100,7 +100,7 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
             safeLink(mouth(n,d,side)+':throat',at,core,'sidewalk');
           }
         }
-        if(!j.terminal)link(n.id+':side:'+d,byId.get(mouth(n,d,1)+':cross'),byId.get(mouth(n,d,-1)+':cross'),'crossing');
+        if(j.crossings.length)link(n.id+':side:'+d,byId.get(mouth(n,d,1)+':cross'),byId.get(mouth(n,d,-1)+':cross'),'crossing');
       }
       for(const {from,to,points:path} of j.perimeter){
         let prev=byId.get(mouth(n,from,1)+':core');
@@ -114,7 +114,8 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
     for(const sx of [-1,1])for(const sz of [-1,1]){const p=worldPoint(n,sx*W,sz*W);add(n.id+':corner:'+sx+':'+sz,p.x,p.z);}
     for(let d=0;d<4;d++){
       const [x,z]=DIRECTIONS[d],a=corner(n,x-z,z+x),b=corner(n,x+z,z-x);
-      link(n.id+':side:'+d,a,b,n.arms.has(d)?'crossing':'corner');
+      if(!n.arms.has(d))link(n.id+':side:'+d,a,b,'corner');
+      else if(hasMarkedCrossings(n.arms.size))link(n.id+':side:'+d,a,b,'crossing');
     }
   }
   const buildingsByLot=new Map(buildings.map(b=>[b.lot,b]));
@@ -161,12 +162,18 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
     }
     through(Infinity);link(e.id+':walk:'+side+':'+seq,prev,end,'sidewalk',P.walk,true);
   }
-  // A single connected walk graph, including every lot entrance.
-  const seen=new Set([0]),queue=[0];
-  for(let i=0;i<queue.length;i++)for(const k of adj[queue[i]]){
-    const l=links[k],n=l.a===queue[i]?l.b:l.a;if(!seen.has(n)){seen.add(n);queue.push(n);}
+  // A connected road network containing a T/X or a terminal must have
+  // a connected pavement graph. A standalone closed loop with no such
+  // junctions has exactly two sidewalk circuits; do not invent a crossing
+  // to join them. Required routes between the circuits can report no path.
+  const seen=new Set();let components=0;
+  for(let start=0;start<points.length;start++)if(!seen.has(start)){
+    components++;const queue=[start];seen.add(start);
+    for(let i=0;i<queue.length;i++)for(const k of adj[queue[i]]){
+      const l=links[k],n=l.a===queue[i]?l.b:l.a;if(!seen.has(n)){seen.add(n);queue.push(n);}
+    }
   }
-  if(seen.size!==points.length)throw Error('Disconnected pedestrian network');
+  if(components!==1&&!(components===2&&[...nodes.values()].every(n=>n.arms.size===2)))throw Error('Disconnected pedestrian network');
   return {points,links,adj,spawnLinks,spawnOffsets,spawnLength};
 }
 
@@ -234,9 +241,9 @@ const cache=new Map();
 export function vehicleTemplate(mask,P){
   const key=mask+':'+JSON.stringify(P);
   if(cache.has(key))return cache.get(key);
-  const paths=[],cells=[];
+  const paths=[],cells=[],crossingMask=hasMarkedCrossings(DIRECTIONS.filter((_,d)=>mask&(1<<d)).length)?mask:0;
   for(let a=0;a<4;a++)if(mask&(1<<a))for(let b=0;b<4;b++)if(a!==b&&(mask&(1<<b))){
-    const path=turnPath(a,b,P),occupancy=new Set(),crossArms=new Set([a,b]);
+    const path=turnPath(a,b,P),occupancy=new Set(),crossArms=new Set(crossingMask?[a,b]:[]);
     for(const [name,v] of Object.entries(VEHICLE_PROFILES)){
       if(path.radius!==null&&path.radius<v.minRadius)throw Error('Turn radius too tight for '+name);
       for(const p of path.poses){
@@ -245,7 +252,7 @@ export function vehicleTemplate(mask,P){
         if(name==='bus'){
           envelopeCells(body,occupancy);
           const R=P.lane+P.curb+P.verge+P.walk,B=P.lane+P.apron,margin=WALK_RADIUS;
-          for(let d=0;d<4;d++)if((mask&(1<<d))&&!crossArms.has(d)){
+          for(let d=0;d<4;d++)if((crossingMask&(1<<d))&&!crossArms.has(d)){
             const [x,z]=DIRECTIONS[d];
             let hit=clip(body,x,z,R-P.crossing-margin);hit=clip(hit,-x,-z,-R-margin);
             hit=clip(hit,-z,x,-B-margin);hit=clip(hit,z,-x,-B-margin);
@@ -362,7 +369,7 @@ export function sizeJunction(n,P){
 function genericTemplate(n,P,mask){
   const j=n.junction,paths=[],cells=[];
   for(const path of j.paths){
-    const occupancy=new Set(),crossArms=new Set(j.terminal?[]:[path.from,path.to]),v=VEHICLE_PROFILES.bus;
+    const occupancy=new Set(),crossArms=new Set(j.crossings.length?[path.from,path.to]:[]),v=VEHICLE_PROFILES.bus;
     for(const p of path.poses){
       const body=vehicleBody(p,v,PAD);
       envelopeCells(body,occupancy,true);
@@ -391,7 +398,7 @@ export function compileVehicleNetwork(nodes,P){
       return {id:n.id+':turn:'+p.from+':'+p.to,index,
         fromLane:a.id+'-lane-'+(a.b===n?1:-1),toLane:b.id+'-lane-'+(b.a===n?1:-1)};
     });
-    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns,...(n.junction?{generic:true,terminal:n.junction.terminal,template:key,reach:n.junction.reach,core:n.junction.core}:n.angle?{angle:n.angle}:{})});
+    junctions.push({id:n.id,x:n.x,z:n.z,mask,markedCrossings:hasMarkedCrossings(n.arms.size),turns,...(n.junction?{generic:true,terminal:n.junction.terminal,template:key,reach:n.junction.reach,core:n.junction.core}:n.angle?{angle:n.angle}:{})});
   }
   return {templates,junctions};
 }

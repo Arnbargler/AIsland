@@ -80,8 +80,10 @@ test('all pedestrian nodes, pockets and lot approaches connected with radius-saf
   }
 });
 test('live walker routes from lot entrance across marked crossing to opposite lot; rejects road target',()=>{
-  const k=kSize(140,1),c=k.world.streetGeometry,n=c.pedestrian;
-  const a=c.lots[0],b=c.lots.find(l=>l.road===a.road&&l.side!==a.side);assert.ok(b);
+  // A tiny 2×2 road ring has no T/X anymore. Choose lots near an actual
+  // three-arm junction on a 3×3 network to exercise the marked crossing.
+  const k=kSize(300,1),c=k.world.streetGeometry,n=c.pedestrian;
+  const a=c.lots.find(l=>l.road==='r-1-0-z'),b=c.lots.find(l=>l.road===a.road&&l.side!==a.side);assert.ok(b);
   const link=n.links.findIndex(l=>l.id===a.id+':approach');
   setFixture(k,0,link,a.entrance.x,a.entrance.z);
   const road=c.lanes.find(l=>l.road===a.road);

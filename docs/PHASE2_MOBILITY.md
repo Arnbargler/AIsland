@@ -2,7 +2,7 @@
 
 The user approved the 2A visual results and requested the benchmark summary, physical road/sidewalk work and a frame limiter toggle. See [the measured 2A baseline](PHASE2_STREETS.md#colossus-lan-daynight-results--2026-12-25). This records the geometry and first live pedestrian slice at commit 88b31b7, before the [Phase 2C live test fleet](PHASE2_TRAFFIC.md).
 
-**Geometry refinement (2026-12-26):** the [corner pockets](CORNER_POCKETS.md) widen the shared walking region only at grass-side corners. The original road/crossing profile remains unchanged.
+**Geometry refinement (2026-12-26):** the [corner pockets](CORNER_POCKETS.md) widen the shared walking region only at grass-side corners. The original road/crossing profile remains unchanged. The later [road continuation correction](ROAD_CONTINUATIONS.md) removes crossing/stop paint, graph crossing links and locks from one- and two-arm nodes.
 
 ## Run
 
@@ -24,7 +24,7 @@ Refresh the browser. Street-mode movers now spawn on and walk along legal sidewa
 
 ## Pedestrian graph and live movement
 
-- Graph is compiled from the same road nodes, corner pockets, centre of clear pedestrian strip, actual crossing region and lot frontage. A corner connects its two adjacent sidewalks; present arms require crosswalk links, absent arms are ordinary connected paving. Each lot's sidewalk node connects to a 2 m approach ending at the future front entrance boundary. Every link has a physical rectangle and a centre-safe rectangle inset by the exact kernel radius (0.35 m). Corner and branch pockets overlap; the walk graph must be connected.
+- Graph is compiled from the same road nodes, corner pockets, centre of clear pedestrian strip, actual crossing region and lot frontage. A corner connects its two adjacent sidewalks; present arms have crosswalk links only at three- or four-arm junctions, absent arms are ordinary connected paving. Each lot's sidewalk node connects to a 2 m approach ending at the future front entrance boundary. Every link has a physical rectangle and a centre-safe rectangle inset by the exact kernel radius (0.35 m). Corner and branch pockets overlap; the walk graph must be connected except a valid stand-alone closed road loop with two separate sidewalk circuits (no marked crossing).
 - Street-mode spawn samples sidewalk lengths, rejecting occupied starts. Local trips choose a bounded walk along adjacent graph links; explicit target requests use a shortest-path search joining reachable links, rejecting nonwalkable targets. Route decisions occur at arrival/command, not every tick. Cold per-slot routes and dense link/cursor fields move with dense slot removal. Each swept move stays entirely within the active convex safe corridor and is also checked against the existing spatial-grid swept circle collision. Transfer only when the actor physically fits the next shared pocket, never through an illegal corner cut. Right-hand steering bias, no teleporting/watchdogs/forced expirations. The old unrestricted kernel is retained only for the primitive fixture.
 - Standard generated lot classes: 12×18 m small, 16×18 m medium, 24×18 m large; nominal 2 m setbacks on all sides give 8×14, 12×14 and 20×14 m footprint envelopes. Custom valid authored dimensions still compile. Reusable classes are provisional until actual building designs; clear frontage spacing and whole lot collision validation remain. Actual doors, accessible interior thresholds, driveways/curb openings, parking and large civic/corner parcels need the later catalogue; no occupied building exists now.
 

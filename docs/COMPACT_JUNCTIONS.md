@@ -1,5 +1,7 @@
 # Compact angled junctions and crosswalk-free dead ends (2026-12-26)
 
+**Subsequent correction:** [road continuations](ROAD_CONTINUATIONS.md) also remove crossings/stop paint from two-arm connections and stop paint from terminals; clear low-degree connectors permit rolling entry. The geometry comparisons below describe the compact sizing milestone before that policy change.
+
 ## Why
 
 After the irregular city went live (parent `59e2e2f`), the user reported that intersections had become huge. The initial proof-of-concept used 18 m from every generic junction centre to each road mouth (36 m nominal opposite-mouth span), with a 14 m convex asphalt core and 4 m straight throat. This was much larger than the original 6.72 m legacy approach and not a permanent design requirement.
