@@ -3,7 +3,7 @@ import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../s
 import {SpatialGrid} from './grid.js';
 import {PedestrianRecovery} from './pedestrian-recovery.js';
 import {StreetWalking} from './street-walking.js';
-import {Activities} from './activities.js';
+import {Activities,personality} from './activities.js';
 import {MAX_TEST_SHOPS,MAX_TEST_HOMES} from '../shared/buildings.js';
 import {Traffic,MAX_VEHICLES_PER_TYPE,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
@@ -85,7 +85,7 @@ export class Kernel {
   }
   remove(id){
     const i=this.slots.get(id);if(i===undefined)return false;
-    this.recovery?.clear(id);this.activities?.cancel(id,true);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
+    this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
     if(i!==last){
       this.grid.remove(last);
       for(const a of Object.values(this.fields))a[i]=a[last];
@@ -208,6 +208,27 @@ export class Kernel {
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
       this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+(this.traffic?.hotBytes()??0)};
   }
+  inspectResident(id){
+    if(this.activities)return this.activities.inspect(id);
+    if(!this.recovery)throw Error('Live activities and pedestrian recovery are disabled');
+    if(id&&!this.slots.has(id))throw Error('Sim not found');
+    const participants=[];
+    for(const [id,s] of this.recovery.states){
+      if(!this.active[this.slots.get(id)])continue;
+      participants.push({id,activity:'outdoor',phase:s.mode,building:null,partner:0});
+      if(participants.length===32)break;
+    }
+    let selected=null;
+    if(id){
+      const i=this.slots.get(id);
+      selected={id,activity:'outdoor',phase:'moving',building:this.street.net.links[this.walkLink[i]].building??null,partner:0,
+        position:{x:this.x[i],z:this.z[i]},target:{x:this.tx[i],z:this.tz[i]},object:null,slot:null,
+        remainingSeconds:null,visits:0,traits:personality(this.config.seed,id),recent:[],blockedSeconds:this.blocked[i]/this.config.hz,
+        active:!!this.active[i],navigationIntent:this.street.intents[i],movementRecovery:this.recovery.inspect(id)};
+    }
+    return {revision:this.world.definition.revision,tick:this.tick,count:this.count,stats:{participants:this.recovery.states.size,chats:0},
+      participants,selected,navigationOnly:true};
+  }
   verify(){
     if(this.slots.size!==this.count)return false;
     const seen=new Uint8Array(this.count);let membership=0;
@@ -226,7 +247,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify());
+    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.memory.verify());
   }
   digest(){
     const hash=createHash('sha256');

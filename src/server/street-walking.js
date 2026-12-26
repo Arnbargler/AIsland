@@ -1,4 +1,5 @@
 import {inRect,WALK_RADIUS} from '../shared/mobility.js';
+import {MEMORY_POLICY} from './navigation-memory.js';
 const ARRIVAL=.08;
 const other=(l,n)=>l.a===n?l.b:l.a;
 
@@ -7,7 +8,7 @@ const other=(l,n)=>l.a===n?l.b:l.a;
 // convex centre-safe corridor, and transitions only occur in shared pockets.
 export class StreetWalking {
   constructor(kernel,network){
-    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.entries=0;this.exits=0;this.initialVisits=0;this.initialHomeVisits=0;this.homeEntries=0;this.homeExits=0;this.homes=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').length;this.bedSlots=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;this.homeIds=new Set(kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').map(b=>b.id));this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
+    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.intents=kernel.config.pedestrianRecovery?new Array(kernel.x.length):null;this.entries=0;this.exits=0;this.initialVisits=0;this.initialHomeVisits=0;this.homeEntries=0;this.homeExits=0;this.homes=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').length;this.bedSlots=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;this.homeIds=new Set(kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').map(b=>b.id));this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
   }
   spawn(random){
     const n=this.net,at=random()*n.spawnLength;
@@ -65,11 +66,11 @@ export class StreetWalking {
     }
     return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
   }
-  remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;}
-  assign(i,steps){
+  remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;if(this.intents){this.intents[i]=this.intents[last];this.intents[last]=undefined;}}
+  assign(i,steps,intent='required'){
     const k=this.k,last=steps.at(-1);
     if(!last)return false;
-    k.recovery?.routeChanged(i);this.routes[i]=steps;k.walkCursor[i]=0;k.tx[i]=last.x;k.tz[i]=last.z;k.active[i]=1;k.detourUntil[i]=0;
+    k.recovery?.routeChanged(i);if(this.intents)this.intents[i]=intent;this.routes[i]=steps;k.walkCursor[i]=0;k.tx[i]=last.x;k.tz[i]=last.z;k.active[i]=1;k.detourUntil[i]=0;
     return true;
   }
   endStep(link,node){
@@ -79,11 +80,28 @@ export class StreetWalking {
     const dx=(b.x-a.x)/l.length,dz=(b.z-a.z)/l.length;
     const offset=Math.max(0,Math.min(.4,l.width/2-WALK_RADIUS-.02));return {link,x:b.x-dz*offset,z:b.z+dx*offset,node};
   }
-  choose(i){
-    const k=this.k,n=this.net,steps=[];
+  choose(i,strict=false){
+    const memory=this.k.recovery?.memory,avoid=memory?.avoidance(this.k.id[i]);
+    if(memory){
+      for(let j=0;j<3;j++)if(this.chooseRoute(i,avoid,true))return true;
+      if(strict)return false;
+    }
+    return this.chooseRoute(i,null,false);
+  }
+  chooseRoute(i,avoid,honorMemory){
+    const k=this.k,n=this.net,steps=[],memory=k.recovery?.memory;
     let link=k.walkLink[i],l=n.links[link],a=n.points[l.a],b=n.points[l.b];
     let x=k.x[i],z=k.z[i],at=k.randomFor(i)<.5?l.a:l.b,remain=12+k.randomFor(i)*33;
     if(Math.hypot(x-n.points[at].x,z-n.points[at].z)<.3)at=other(l,at);
+    if(avoid?.(link,{x,z},n.points[at])){
+      const alternative=other(l,at);
+      if(!avoid(link,{x,z},n.points[alternative]))at=alternative;
+      else if(honorMemory)return false;
+    }
+    const finish=steps=>{
+      if(honorMemory&&memory?.avoidsGoal(k.id[i],null,steps.at(-1).x,steps.at(-1).z))return false;
+      return this.assign(i,steps,'roam');
+    };
     for(let j=0;j<32;j++){
       l=n.links[link];a=n.points[other(l,at)];b=n.points[at];
       const dx=(b.x-a.x)/l.length,dz=(b.z-a.z)/l.length;
@@ -91,12 +109,12 @@ export class StreetWalking {
       if(remain<d-.1){
         const back=d-remain;
         steps.push({link,x:b.x-dx*back-dz*.4,z:b.z-dz*back+dx*.4});
-        return this.assign(i,steps);
+        return finish(steps);
       }
-      const choices=n.adj[at].filter(k=>k!==link);
+      const choices=n.adj[at].filter(k=>k!==link&&!avoid?.(k,b,n.points[other(n.links[k],at)]));
       // Endpoints at future doorways are legal destinations, not teleport
       // arrivals. Next trip leaves the same approach in the other direction.
-      if(!choices.length){steps.push({link,x:b.x,z:b.z});return this.assign(i,steps);}
+      if(!choices.length){steps.push({link,x:b.x,z:b.z});return finish(steps);}
       remain=Math.max(.2,remain-d);
       steps.push(this.endStep(link,at));
       const through=choices.filter(k=>n.links[k].kind!=='entrance');
@@ -105,25 +123,29 @@ export class StreetWalking {
       const next=pool[Math.floor(k.randomFor(i)*pool.length)];x=b.x;z=b.z;at=other(n.links[next],at);link=next;
     }
     // A bounded local trip can end at its last valid waypoint.
-    return this.assign(i,steps);
+    return finish(steps);
   }
-  plan(i,x,z,targetHint=-1){
+  plan(i,x,z,targetHint=-1,avoid=null){
+    const steps=this.findPlan(i,x,z,targetHint,avoid);
+    return steps?this.assign(i,steps):false;
+  }
+  findPlan(i,x,z,targetHint=-1,avoid=null){
     const k=this.k,n=this.net,source=k.walkLink[i],src=n.links[source];
     if(!src)return false;
     const target=inRect(src.safe,x,z)?source:n.links[targetHint]&&inRect(n.links[targetHint].safe,x,z)?targetHint:n.links.findIndex(l=>inRect(l.safe,x,z));
     if(target<0)return false;
-    if(source===target)return this.assign(i,[{link:source,x,z}]);
+    if(source===target&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
     const dst=n.links[target],N=n.points.length,dist=new Float64Array(N).fill(Infinity),parent=new Int32Array(N).fill(-1),via=new Int32Array(N).fill(-1);
     const heap=[];
     function push(node,cost){let j=heap.length;heap.push({node,cost});while(j){const p=(j-1)>>1;if(heap[p].cost<=cost)break;heap[j]=heap[p];j=p;}heap[j]={node,cost};}
     function pop(){const first=heap[0],last=heap.pop();if(heap.length){let i=0;for(;;){let j=i*2+1;if(j>=heap.length)break;if(j+1<heap.length&&heap[j+1].cost<heap[j].cost)j++;if(heap[j].cost>=last.cost)break;heap[i]=heap[j];i=j;}heap[i]=last;}return first;}
-    for(const a of [src.a,src.b]){dist[a]=Math.hypot(n.points[a].x-k.x[i],n.points[a].z-k.z[i]);push(a,dist[a]);}
-    let best=-1,bestCost=Infinity;
+    for(const a of [src.a,src.b]){if(avoid?.(source,{x:k.x[i],z:k.z[i]},n.points[a]))continue;dist[a]=Math.hypot(n.points[a].x-k.x[i],n.points[a].z-k.z[i]);push(a,dist[a]);}
+    let best=-1,bestCost=Infinity,visited=0;
     while(heap.length){
-      const {node,cost}=pop();if(cost!==dist[node])continue;if(cost>=bestCost)break;
-      if(node===dst.a||node===dst.b){const full=cost+Math.hypot(n.points[node].x-x,n.points[node].z-z);if(full<bestCost){best=node;bestCost=full;}}
+      const {node,cost}=pop();if(cost!==dist[node])continue;if(cost>=bestCost)break;if(avoid&&++visited>MEMORY_POLICY.maxSearchNodes)return false;
+      if((node===dst.a||node===dst.b)&&!avoid?.(target,n.points[node],{x,z})){const full=cost+Math.hypot(n.points[node].x-x,n.points[node].z-z);if(full<bestCost){best=node;bestCost=full;}}
       for(const edge of n.adj[node]){
-        const l=n.links[edge],next=other(l,node),d=cost+l.length;
+        const l=n.links[edge],next=other(l,node),d=cost+l.length;if(avoid?.(edge,n.points[node],n.points[next]))continue;
         if(d<dist[next]){dist[next]=d;parent[next]=node;via[next]=edge;push(next,d);}
       }
     }
@@ -131,7 +153,7 @@ export class StreetWalking {
     const reverse=[];let node=best;
     while(parent[node]>=0){reverse.push(this.endStep(via[node],node));node=parent[node];}
     const steps=[this.endStep(source,node),...reverse.reverse(),{link:target,x,z}];
-    return this.assign(i,steps);
+    return steps;
   }
   waypoint(i){
     const k=this.k,route=this.routes[i];let cursor=k.walkCursor[i];

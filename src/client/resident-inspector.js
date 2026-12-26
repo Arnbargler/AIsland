@@ -11,9 +11,9 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
   }
   function show(data){
     last=data;const s=data.stats;
-    $('residentStatus').textContent='Tick '+data.tick.toLocaleString()+' · '+s.participants+' participating · '+s.chats+' chats';
+    $('residentStatus').textContent='Tick '+data.tick.toLocaleString()+' · '+s.participants+(data.navigationOnly?' tracked walkers':' participating · '+s.chats+' chats');
     const list=$('residentList');list.replaceChildren();
-    if(!data.participants.length)list.textContent='No active shop participants.';
+    if(!data.participants.length)list.textContent=data.navigationOnly?'No tracked walkers. Select a Sim by ID or click one.':'No active shop participants.';
     for(const r of data.participants){
       const b=document.createElement('button'),strong=document.createElement('strong'),span=document.createElement('span');
       b.type='button';b.setAttribute('aria-pressed',String(selected===r.id));strong.textContent='Sim #'+r.id;
@@ -26,10 +26,16 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     rows('residentFields',[['Activity',label(r)],['Phase',r.phase],['Building',r.building??'—'],['Object',r.object??'—'],['Use position',r.slot??'—'],
       ['Conversation partner',r.partner?'Sim #'+r.partner:'—'],['Position (m)',point(r.position)],['Destination (m)',point(r.target)],
       ['Activity remaining',r.remainingSeconds===null?'—':r.remainingSeconds.toFixed(1)+' s'],['Visit count',r.visits],['Walking controller',r.active?'Active':'Idle'],['Blocked time',r.blockedSeconds.toFixed(2)+' s'],
-      ...('movementRecovery' in r?[['Recovery mode',r.movementRecovery?.mode??'Normal'],['No forward progress',r.movementRecovery?r.movementRecovery.secondsWithoutProgress.toFixed(2)+' s':'—']]:[])]);
+      ...('movementRecovery' in r?[['Recovery mode',r.movementRecovery?.mode??'Normal'],['No forward progress',r.movementRecovery?r.movementRecovery.secondsWithoutProgress.toFixed(2)+' s':'—'],
+        ['Navigation intent',r.navigationIntent??'—'],
+        ['Last navigation decision',r.movementRecovery?.memory?.lastDecision?.action??'—'],
+        ['Decision reason',r.movementRecovery?.memory?.lastDecision?.reason??'—'],
+        ['Previous → new target',r.movementRecovery?.memory?.lastDecision?point(r.movementRecovery.memory.lastDecision.from)+' → '+point(r.movementRecovery.memory.lastDecision.to):'—'],
+        ['Remembered passages',(r.movementRecovery?.memory?.obstructions??[]).map(o=>o.link+' · '+o.reason+(o.blocker?' (#'+o.blocker+')':'')+' · '+o.attempts+' attempts · '+o.remainingSeconds.toFixed(1)+' s').join(' | ')||'—'],
+        ['Remembered destinations',(r.movementRecovery?.memory?.goals??[]).map(g=>(g.slot??point(g))+' · '+g.remainingSeconds.toFixed(1)+' s').join(' | ')||'—']]:[])]);
     rows('residentTraits',Object.entries(r.traits).map(([k,v])=>[k[0].toUpperCase()+k.slice(1),v+' / 100']));
     const history=$('residentHistory');history.replaceChildren();
-    if(!r.recent.length)history.textContent='No shop decisions yet.';
+    if(!r.recent.length)history.textContent=data.navigationOnly?'No activity history.':'No shop decisions yet.';
     for(const h of r.recent.slice().reverse()){
       const el=document.createElement('div'),span=document.createElement('span');el.textContent=h.action;span.textContent='Tick '+h.tick.toLocaleString()+(h.detail?' · '+h.detail:'');el.append(span);history.append(el);
     }

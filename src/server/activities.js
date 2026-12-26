@@ -2,6 +2,7 @@
 // own claims/timers/history. Navigation and physical collision stay in Kernel.
 import {inRect,WALK_RADIUS} from '../shared/mobility.js';
 import {staticClear} from '../shared/world.js';
+import {MEMORY_POLICY} from './navigation-memory.js';
 const CLEAR=2*WALK_RADIUS+.12,ARRIVAL=.08,CLAIM_CLEAR=2*WALK_RADIUS+2*ARRIVAL+.02;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const mix=n=>{n=Math.imul(n^(n>>>16),0x21f0aaad);n=Math.imul(n^(n>>>15),0x735a2d97);return (n^(n>>>15))>>>0;};
@@ -72,8 +73,8 @@ export class Activities {
     const k=this.k;k.active[i]=0;k.detourUntil[i]=0;k.blocked[i]=0;
     if(r.slot?.facing)k.heading[i]=Math.atan2(r.slot.facing.z,r.slot.facing.x);
   }
-  travel(i,r,s,kind){
-    if(!this.available(i,s)||!this.street.plan(i,s.position.x,s.position.z,s.link)){return false;}
+  travel(i,r,s,kind,steps=null){
+    if(!this.available(i,s)||!(steps?this.street.assign(i,steps):this.street.plan(i,s.position.x,s.position.z,s.link))){return false;}
     this.claims.set(s.id,r.id);r.slot=s;r.kind=kind;r.phase='travel';r.venue=s.building;this.active.add(r.id);
     this.note(r,'walk to '+kind,s.furniture??s.id);return true;
   }
@@ -86,7 +87,10 @@ export class Activities {
     // Reach an actual sidewalk beyond the approach, not the occupied doorway.
     const shuffled=v.exits.slice();if(this.random(r)<.5)shuffled.reverse();
     const choices=[...shuffled.filter(p=>this.clearAt(i,p)),...shuffled];
-    for(const p of choices)if(this.street.plan(i,p.x,p.z,p.link)){
+    const avoid=this.k.recovery?.memory.avoidance(r.id);
+    // An exit remains important: prefer known-clear topology, but retain
+    // the physical exit route if memory offers no alternate.
+    for(const a of avoid?[avoid,null]:[null])for(const p of choices)if(this.street.plan(i,p.x,p.z,p.link,a)){
       r.kind='leave';r.phase='travel';this.note(r,'leave',v.id);return true;
     }
     this.counters.planFailures++;
@@ -103,29 +107,53 @@ export class Activities {
     const id=work&&this.claims.get(work.id),r=this.people.get(id);
     return r?.kind==='work'&&r.phase==='using'&&!r.partner?r:null;
   }
-  decide(i,r,v,entering=false){
+  decide(i,r,v,entering=false,reconsidering=false){
     this.release(r);this.unschedule(r);this.counters.decisions++;
-    const t=r.traits,options=[];
+    const t=r.traits,options=[],memory=this.k.recovery?.memory,avoid=memory?.avoidance(r.id);let searches=0;
     for(const s of v.slots){
       if(s.role==='work'||!this.available(i,s))continue;
+      if(memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z)){memory.counters.rememberedGoalSkips++;continue;}
       let weight=s.role==='browse'?1+t.curiosity/35:s.role==='wander'?(.35+t.restlessness/65):s.role==='checkout'&&this.clerkFor(s,v)?(.45+t.sociability/30):0;
       if(r.recent.includes(s.id))weight*=.14;
       if(weight>0)options.push({s,weight});
     }
     // Soft preference to leave increases with completed activities: never a
     // mandatory sequence or deadline. Other options can still win.
-    if(!entering)options.push({s:null,weight:.23+r.visitSteps*.43+t.restlessness/150});
+    if(!entering&&!reconsidering)options.push({s:null,weight:.23+r.visitSteps*.43+t.restlessness/150});
     while(options.length){
       let roll=this.random(r)*options.reduce((n,p)=>n+p.weight,0);
       const index=options.findIndex(p=>(roll-=p.weight)<0);
       const {s}=options.splice(index<0?options.length-1:index,1)[0];
       if(!s)return this.leave(i,r,v);
       const kind=s.role==='checkout'?'clerk-chat':s.role;
-      if(this.travel(i,r,s,kind))return true;
+      if(avoid){
+        if(searches++>=MEMORY_POLICY.maxReplacementPlans)break;
+        const steps=this.street.findPlan(i,s.position.x,s.position.z,s.link,avoid);
+        if(!steps){memory.counters.rememberedGoalSkips++;continue;}
+        if(this.travel(i,r,s,kind,steps))return true;
+      }else if(this.travel(i,r,s,kind))return true;
       this.counters.planFailures++;
     }
     if(entering){this.endVisit(r,false);return this.street.choose(i);}
     return this.leave(i,r,v);
+  }
+  // Only discretionary actions *inside* the venue may be abandoned.
+  // The wider visit, an explicit destination, a work assignment and an
+  // exit stay intact until actually accomplished or explicitly cancelled.
+  canReconsider(i){
+    const id=this.k.id[i],r=this.people.get(id),v=this.inside(i);
+    if(!v)return false;
+    if(r?.phase==='travel')return r.venue===v.id&&['browse','wander','clerk-chat'].includes(r.kind);
+    return this.street.intents?.[i]==='roam'&&(!r||r.phase==='moving');
+  }
+  reconsider(i,reason){
+    if(!this.canReconsider(i))return false;
+    const id=this.k.id[i],v=this.inside(i),r=this.record(id);
+    this.join(r,v);
+    // This is an intentional cancellation of an optional action, never
+    // an expired live claim or a fabricated arrival/completion.
+    this.note(r,'reconsidered destination',reason);
+    return this.decide(i,r,v,false,true);
   }
   seed(used=new Set()){
     // Nearby existing movers only; no extra spawns or artificial poses.
@@ -254,7 +282,7 @@ export class Activities {
         traits:r?.traits??personality(k.config.seed,id),position:this.position(i),target:{x:k.tx[i],z:k.tz[i]},object:r?.slot?.furniture??null,
         slot:r?.slot?.id??null,remainingSeconds:deadline?Math.max(0,(deadline-k.tick)/k.config.hz):null,visits:r?.visits??0,
         recent:r?.history.slice()??[],blockedSeconds:k.blocked[i]/k.config.hz,active:!!k.active[i],
-        ...(k.recovery?{movementRecovery:k.recovery.inspect(id)}:{})};
+        ...(k.recovery?{movementRecovery:k.recovery.inspect(id),navigationIntent:this.canReconsider(i)?'Optional activity':k.street.intents[i]}:{})};
     }
     return {revision:k.world.definition.revision,tick:k.tick,count:k.count,stats:this.stats(),participants,selected};
   }

@@ -116,7 +116,7 @@ function setWorld(m){
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+shops.length+' shops · '+homes.length+' homes':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
-  inspector.reset(!!vehicleView);residentInspector.reset(!!config.activities);residentSlot=-1;residentRing.visible=false;
+  inspector.reset(!!vehicleView);residentInspector.reset(!!(config.activities||config.pedestrianRecovery));residentSlot=-1;residentRing.visible=false;
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
 const cap=(a,v)=>{if(a.length<1200)a.push(v);};
@@ -334,7 +334,13 @@ function updateUI(){
       ['Tracked / stalled (2s+)',r.tracked+' / '+r.stalled],['Yield holding / retreating',r.yielding+' / '+r.retreating],
       ['Longest current / historical no progress',fmt(r.longestNoProgressSeconds,1)+' / '+fmt(r.maxNoProgressSeconds,1)+' s'],
       ['Steering / yield decisions',r.steers+' / '+r.yields],['Retreat starts / completed / aborted',r.retreats+' / '+r.retreatCompleted+' / '+r.retreatAborted],
-      ['Scored decisions / deferred',r.decisions+' / '+r.deferred],['Look-ahead probes',r.lookaheads]]);}
+      ['Scored decisions / deferred',r.decisions+' / '+r.deferred],['Look-ahead probes',r.lookaheads],
+      ['Passing clearance checks / narrow',r.clearanceChecks+' / '+r.narrowPassages],
+      ['Remembering Sims / obstructions',r.rememberingSims+' / '+r.rememberedObstructions],
+      ['Remembered destinations / skipped',r.rememberedDestinations+' / '+r.rememberedGoalSkips],
+      ['Alternative route checks / installed',r.routeAttempts+' / '+r.routeChanges],
+      ['No alternative / deferred',r.routeUnavailable+' / '+r.routeDeferred],
+      ['Destinations reconsidered',r.destinationsReconsidered]]);}
     $('trafficPanel').hidden=!s.traffic;
     if(s.traffic){const v=s.traffic;rows('trafficStats',[
       ['Distribution',v.distribution??'centralized'],['Vehicles within 220 m of center',v.centerVehicles??'—'],

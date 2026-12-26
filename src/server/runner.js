@@ -87,8 +87,7 @@ export class Runner {
     }else if(msg.type==='inspect-resident'){
       try{
         if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; select again');
-        if(!this.kernel.activities)throw Error('Live activities are disabled');
-        this.emit({type:'result',requestId:msg.requestId,ok:true,inspection:this.kernel.activities.inspect(msg.residentId)});
+        this.emit({type:'result',requestId:msg.requestId,ok:true,inspection:this.kernel.inspectResident(msg.residentId)});
       }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='verify'){
       this.emit({type:'result',requestId:msg.requestId,ok:this.kernel.verify(),digest:this.kernel.digest()});

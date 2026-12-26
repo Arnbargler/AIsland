@@ -1,10 +1,11 @@
 // Optional local steering experiment, owned exclusively by the kernel.
-// No admission policy, teleport, reservation expiry, or new destination.
+// No admission policy, teleport, reservation expiry, or forced required-goal cancellation.
 // All actual movement goes through Kernel.tryMove and the existing corridor,
 // static, vehicle and swept-circle checks. Probes are read-only (no traffic
 // request/grant side effects). Times are in simulated seconds.
 import {inRect,WALK_RADIUS} from '../shared/mobility.js';
 import {staticClear} from '../shared/world.js';
+import {NavigationMemory,MEMORY_POLICY} from './navigation-memory.js';
 
 export const RECOVERY_POLICY=Object.freeze({
   lookInterval:.2,lookDistance:.85,decisionInterval:.16,headingHold:.25,
@@ -18,13 +19,13 @@ const other=(l,n)=>l.a===n?l.b:l.a;
 
 export class PedestrianRecovery {
   constructor(k){
-    this.k=k;this.street=k.street;this.net=k.street.net;this.states=new Map();
+    this.k=k;this.street=k.street;this.net=k.street.net;this.states=new Map();this.memory=new NavigationMemory(k);
     this.policy=RECOVERY_POLICY;this.lookTicks=this.ticks(this.policy.lookInterval);
     this.budget=Math.ceil(this.policy.decisionsPerSecond/k.config.hz);
     this.counters={lookaheads:0,decisions:0,deferred:0,steers:0,yields:0,retreats:0,retreatCompleted:0,retreatAborted:0,maxNoProgressSeconds:0};
   }
   ticks(seconds){return Math.max(1,Math.ceil(seconds*this.k.config.hz));}
-  beginTick(){this.remaining=this.budget;}
+  beginTick(){this.remaining=this.budget;this.memory.beginTick();}
   clear(id){this.states.delete(id);}
   // Only called when a normal route is replaced or actually arrives.
   routeChanged(i){this.clear(this.k.id[i]);}
@@ -144,6 +145,9 @@ export class PedestrianRecovery {
     const opposing=this.oncoming(i,angle),yielding=opposing>=0&&id>k.id[opposing];
     if(!s.retreat&&stale>=p.retreatAfter+(opposing>=0&&!yielding?1.5:0)&&k.tick>=s.nextRetreat){
       s.nextRetreat=k.tick+this.ticks(p.retreatRetry)+id%this.lookTicks;
+      const obstruction=this.memory.observe(i,angle,distance);
+      if(obstruction.attempts>=MEMORY_POLICY.attempts&&this.memory.reconsider(i,obstruction))return false;
+      obstruction.attempts++;
       if(this.tryRetreat(i,s,angle))return false;
     }
     // Keep the proven right/left detour ordering for ordinary brief
@@ -236,10 +240,10 @@ export class PedestrianRecovery {
       if(s.retreat)retreating++;longest=Math.max(longest,age);if(age>=p.stalledAfter)stalled++;
       if(s.holdUntil>k.tick)yielding++;
     }
-    return {...this.counters,tracked,stalled,yielding,retreating,longestNoProgressSeconds:longest};
+    return {...this.counters,...this.memory.stats(),tracked,stalled,yielding,retreating,longestNoProgressSeconds:longest};
   }
   inspect(id){
-    const s=this.states.get(id);return s?{mode:s.mode,secondsWithoutProgress:(this.k.tick-s.lastForward)/this.k.config.hz,retreating:!!s.retreat}:null;
+    const s=this.states.get(id),memory=this.memory.inspect(id);return s||memory?{mode:s?.mode??'normal',secondsWithoutProgress:s?(this.k.tick-s.lastForward)/this.k.config.hz:0,retreating:!!s?.retreat,memory}:null;
   }
-  digest(){return [...this.states.entries()].sort((a,b)=>a[0]-b[0]).map(([id,s])=>[id,s]);}
+  digest(){return [[...this.states.entries()].sort((a,b)=>a[0]-b[0]),this.memory.digest(),this.street.intents.slice(0,this.k.count)];}
 }

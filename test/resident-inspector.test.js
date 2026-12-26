@@ -24,10 +24,11 @@ test('N inspector polls only while visible, selects by list/ID, ignores old revi
     assert.equal(el('residentList').children.length,1);
     el('residentList').children[0].onclick();assert.equal(ui.selected,7);
     now=501;poll();assert.equal(sent.at(-1).residentId,7);
-    const selected={...data,selected:{id:7,activity:'browse',phase:'using',building:'shop-a',position:{x:1,z:2},target:{x:1,z:2},remainingSeconds:3,visits:1,blockedSeconds:0,active:false,traits:{curiosity:80},recent:[{tick:9,action:'browse',detail:'apples'}]}};
+    const selected={...data,selected:{id:7,activity:'browse',phase:'using',building:'shop-a',position:{x:1,z:2},target:{x:1,z:2},remainingSeconds:3,visits:1,blockedSeconds:0,active:false,traits:{curiosity:80},navigationIntent:'Optional activity',movementRecovery:{mode:'normal',secondsWithoutProgress:0,memory:{lastDecision:{action:'New destination',reason:'Insufficient passing clearance',from:{x:2,z:3},to:{x:1,z:2}},obstructions:[{link:'clerk-aisle',blocker:9,reason:'Insufficient passing clearance',attempts:2,remainingSeconds:30}],goals:[{slot:'old-slot',remainingSeconds:40}]}},recent:[{tick:9,action:'browse',detail:'apples'}]}};
     ui.receive({request:sent.at(-1).request,revision:2,ok:true,inspection:selected});assert.equal(el('residentDetail').hidden,true);
     ui.receive({request:sent.at(-1).request,revision:1,ok:true,inspection:selected});assert.equal(el('residentDetail').hidden,false);
     assert.equal(el('residentHistory').children.length,1);assert.equal(el('residentFocus').disabled,false);
+    const rendered=el('residentFields').children.map(c=>c.textContent).join(' ');for(const label of ['New destination','Insufficient passing clearance','clerk-aisle','old-slot','2 attempts','Optional activity'])assert.ok(rendered.includes(label));
     el('residentFocus').onclick();assert.equal(focused,7);
     globalThis.document.hidden=true;now=1005;poll();assert.equal(sent.length,2);
     globalThis.document.hidden=false;ui.close();poll();assert.equal(sent.length,2);

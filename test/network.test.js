@@ -137,3 +137,18 @@ for(const mode of ['inline','worker'])test(mode+' traffic distribution reset rou
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();await service.close();}
 });
+
+test('worker N inspection works for pedestrian recovery without live shops',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',count:20,shops:0,pedestrianRecovery:true,cars:0,buses:0};
+  const service=await createService({config,port:0,mode:'worker',log:()=>{}});
+  let a;
+  try{
+    a=eventClient('ws://127.0.0.1:'+service.address.port+'/ws');await until(()=>a.frames.length>=2);
+    a.ws.send(JSON.stringify({type:'inspect-resident',request:1,revision:1,residentId:1}));
+    const result=()=>a.messages.find(m=>m.type==='resident-inspection'&&m.request===1);
+    await until(()=>result());assert.ok(result().ok);
+    assert.equal(result().inspection.navigationOnly,true);assert.equal(result().inspection.selected.id,1);
+    assert.equal(result().inspection.selected.navigationIntent,'roam');assert.ok('movementRecovery' in result().inspection.selected);
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();await service.close();}
+});

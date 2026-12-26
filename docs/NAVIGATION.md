@@ -32,4 +32,4 @@ Expose planned path, current waypoint and alternatives, actual collider/traffic 
 
 ## Experimental progress-aware local steering
 
-[Pedestrian recovery](PEDESTRIAN_RECOVERY.md) implements an off-by-default controller with staggered lookahead, best-forward-route progress, local yielding and physical backtracking through the current or preceding corridor. Preserve original destinations and activity claims; crossings keep their original priority rules. See the policy and removal notes before changing recovery.
+[Pedestrian recovery](PEDESTRIAN_RECOVERY.md) implements an off-by-default controller with staggered lookahead, best-forward-route progress, local yielding and physical backtracking through the current or preceding corridor. Preserve original destinations and activity claims during physical recovery; crossings keep their original priority rules. [Navigation memory](NAVIGATION_MEMORY.md) adds private temporary obstruction observations, bounded alternative routing, and intentional discretionary destination reconsideration when the original path fails. Required goals are retained. See the policy and removal notes before changing recovery.
