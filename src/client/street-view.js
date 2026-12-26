@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {compileStreets,LAMP_BASE_RADIUS} from '../shared/streets.js';
+import {compileSurfaceRelief,elevation,SURFACE_HEIGHT} from '../shared/surface-relief.js';
 
 const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7,parking:0xd6d1c4};
 const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'sidewalk-concrete':0xb5b5b2,'curb-concrete':0xa6a299,grass:0x596f3f};
@@ -63,25 +64,29 @@ export function atlasMaterial(material,atlas,id,detailRange=null,applyColor=null
   };
   material.customProgramCacheKey=()=> detailRange?'street-atlas-readable-v1':'street-atlas-v1';material.needsUpdate=true;
 }
-function quads(rects,y,material,layer=0,triangles=[]){
-  if(layer){material.polygonOffset=true;material.polygonOffsetFactor=-layer;material.polygonOffsetUnits=-layer;}
-  const positions=[],uv=[],indices=[],normals=[];
-  for(const r of rects){
-    const base=positions.length/3;
-    for(const [x,z] of [[r.minX,r.minZ],[r.minX,r.maxZ],[r.maxX,r.maxZ],[r.maxX,r.minZ]]){
-      positions.push(x,y,z);uv.push(x,z);normals.push(0,1,0);
-    }
-    indices.push(base,base+1,base+2,base,base+2,base+3);
-  }
-  for(const tri of triangles){
-    const base=positions.length/3,[a,b,c]=tri.points;
-    const order=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z)>0?[a,b,c]:[a,c,b];
-    for(const p of order){positions.push(p.x,y,p.z);uv.push(p.x,p.z);normals.push(0,1,0);}
-    indices.push(base,base+1,base+2);
-  }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);
-  return new THREE.Mesh(g,material);
+function batch(){return {positions:[],uv:[],normals:[],indices:[]};}
+function face(g,points,normal,uv){
+  const p=[];for(const q of points)if(!p.length||Math.hypot(q.x-p.at(-1).x,q.y-p.at(-1).y,q.z-p.at(-1).z)>1e-8)p.push(q);
+  if(p.length>2&&Math.hypot(p[0].x-p.at(-1).x,p[0].y-p.at(-1).y,p[0].z-p.at(-1).z)<1e-8)p.pop();
+  if(p.length<3)return;
+  const base=g.positions.length/3;
+  for(const q of p){g.positions.push(q.x,q.y,q.z);g.normals.push(...normal);g.uv.push(...uv(q));}
+  for(let i=1;i<p.length-1;i++)g.indices.push(base,base+i,base+i+1);
+}
+function top(g,p,offset=0,uv=q=>[q.x,q.z]){
+  const {dx,dz}=p.plane,len=Math.hypot(dx,1,dz);
+  // Relief polygons are CCW in X/Z; reverse for upward-facing Three.js triangles.
+  face(g,[...p.points].reverse().map(q=>({...q,y:elevation(p,q.x,q.z)+offset})),[-dx/len,1/len,-dz/len],uv);
+}
+function wall(g,p){
+  const [a,b,c,d]=p.points,x=b.x-a.x,z=b.z-a.z,len=Math.hypot(x,z);
+  if(len<1e-8)return;
+  const sign=(a.y+b.y>c.y+d.y)?1:-1;
+  face(g,p.points,[z/len*sign,0,-x/len*sign],q=>[q.x*x/len+q.z*z/len,q.y]);
+}
+function meshOf(g,mat){
+  const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(g.positions,3));geom.setAttribute('normal',new THREE.Float32BufferAttribute(g.normals,3));geom.setAttribute('uv',new THREE.Float32BufferAttribute(g.uv,2));geom.setIndex(g.indices);geom.computeBoundingSphere();
+  return new THREE.Mesh(geom,mat);
 }
 function patches(r,w){
   return [{...r,maxX:r.minX+w},{...r,minX:r.maxX-w},{...r,maxZ:r.minZ+w,minX:r.minX+w,maxX:r.maxX-w},{...r,minZ:r.maxZ-w,minX:r.minX+w,maxX:r.maxX-w}];
@@ -91,31 +96,46 @@ function instances(geometry,material,lamps,y){
   lamps.forEach((p,i)=>mesh.setMatrixAt(i,m.makeTranslation(p.x,y,p.z)));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();return mesh;
 }
 export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtlas,options={}){
-  const c=compileStreets(world.streets,world.bounds,world.seed),group=new THREE.Group(),materials=new Map();
+  const c=compileStreets(world.streets,world.bounds,world.seed),relief=compileSurfaceRelief(c,world.bounds),group=new THREE.Group(),materials=new Map();
   let disposed=false;
-  function surface(id,rects,y){
-    const mat=new THREE.MeshLambertMaterial({color:fallback[id]});materials.set(id,mat);group.add(quads(rects,y,mat,id==='grass'?0:id==='curb-concrete'?4:id==='asphalt'?3:2,c.cornerTriangles.filter(t=>t.material===id)));
+  const batches=new Map(Object.keys(fallback).map(id=>[id,batch()]));
+  for(const p of relief.patches)top(batches.get(p.material),p);
+  for(const p of relief.walls())wall(batches.get(p.material),p);
+  for(const [id,g] of batches){
+    const mat=new THREE.MeshLambertMaterial({name:id,color:fallback[id]});materials.set(id,mat);group.add(meshOf(g,mat));
   }
-  surface('grass',[world.bounds],-.012);
-  for(const id of ['asphalt','sidewalk-brick','sidewalk-concrete','curb-concrete'])surface(id,[...c.surfaces.filter(r=>r.material===id),...(id==='curb-concrete'?c.approaches:[])],id==='curb-concrete'?.009:0);
-  for(const kind of ['centre','stop','crossing',...(c.parking.length?['parking']:[])])group.add(quads(c.markings.filter(r=>r.kind===kind),.015,new THREE.MeshLambertMaterial({color:painted[kind]}),6));
-  // Empty parcels: visible boundary and future building footprint, not buildings or collision.
-  group.add(quads(c.lots.flatMap(l=>patches(l.bounds,.12)),.003,new THREE.MeshLambertMaterial({color:0xaaa08a}),4));
+  // Clip paint and lot outlines against the very same top polygons. Paint
+  // follows a slope, never disappears into a taller lawn or floats over a curb.
+  function overlay(rects,material,offset){
+    const g=batch();
+    for(const r of rects)for(const p of relief.clipRect(r))top(g,p,offset);
+    group.add(meshOf(g,material));
+  }
+  for(const kind of ['centre','stop','crossing',...(c.parking.length?['parking']:[])])
+    overlay(c.markings.filter(r=>r.kind===kind),new THREE.MeshLambertMaterial({name:kind+'-paint',color:painted[kind]}),.006);
   const occupied=new Set(c.buildings.map(b=>b.lot));
-  group.add(quads(c.lots.filter(l=>!occupied.has(l.id)).map(l=>l.footprint),.002,new THREE.MeshLambertMaterial({color:0x7e8074}),2));
+  overlay(c.lots.flatMap(l=>patches(l.bounds,.12)),new THREE.MeshLambertMaterial({name:'lot-boundary',color:0xaaa08a}),.004);
+  overlay(c.lots.filter(l=>!occupied.has(l.id)).map(l=>l.footprint),new THREE.MeshLambertMaterial({name:'vacant-footprint',color:0x7e8074}),.003);
   const iron=new THREE.MeshLambertMaterial({color:0x20292a});
   const light=new THREE.MeshLambertMaterial({color:0xffe5b8,emissive:0xffbb61,emissiveIntensity:0});
   const pole=new THREE.LatheGeometry([[LAMP_BASE_RADIUS,0],[LAMP_BASE_RADIUS,.20],[.12,.24],[.095,.64],[.075,3.65],[.14,3.74],[.14,3.83]].map(v=>new THREE.Vector2(...v)),8);
   const globe=new THREE.LatheGeometry([[0,0],[.13,.02],[.20,.16],[.22,.32],[.15,.49],[.05,.57],[0,.58]].map(v=>new THREE.Vector2(...v)),8);
-  group.add(instances(pole,iron,c.lamps,0),instances(globe,light,c.lamps,3.83),
-    instances(new THREE.ConeGeometry(.17,.15,8),iron,c.lamps,4.45));
+  const lampY=SURFACE_HEIGHT.sidewalk;
+  group.add(instances(pole,iron,c.lamps,lampY),instances(globe,light,c.lamps,lampY+3.83),
+    instances(new THREE.ConeGeometry(.17,.15,8),iron,c.lamps,lampY+4.45));
   // Cheap stylized pool: no per-lamp real-time light, shadow map, or server update.
-  const poolGeometry=new THREE.PlaneGeometry(8.4,8.4);poolGeometry.rotateX(-Math.PI/2);
+  // Drape the existing cheap light pools onto the top polygons once.
+  // Still one static draw, no lights, shadows or per-frame rebuild.
+  const poolBatch=batch(),radius=4.2;
+  for(const p of c.lamps){
+    const r={minX:p.x-radius,maxX:p.x+radius,minZ:p.z-radius,maxZ:p.z+radius};
+    for(const part of relief.clipRect(r))if(!part.walkOffset)top(poolBatch,part,.012,q=>[(q.x-r.minX)/(radius*2),(q.z-r.minZ)/(radius*2)]);
+  }
   const poolMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,blending:THREE.AdditiveBlending,
-    vertexShader:'varying vec2 p; void main(){p=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}',
-    fragmentShader:'varying vec2 p; void main(){float a=max(0.0,1.0-length(p));gl_FragColor=vec4(1.0,0.69,0.30,a*a*0.26);}'});
-  const pools=instances(poolGeometry,poolMat,c.lamps,.025);group.add(pools);
-  const dotsG=new THREE.BufferGeometry();dotsG.setAttribute('position',new THREE.Float32BufferAttribute(c.lamps.flatMap(p=>[p.x,4.13,p.z]),3));
+    vertexShader:'varying vec2 p; void main(){p=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'varying vec2 p; void main(){float a=max(0.0,1.0-length(p));gl_FragColor=vec4(1.0,0.69,0.30,a*a*0.26);}'});poolMat.name='lamp-pools';
+  const pools=meshOf(poolBatch,poolMat);group.add(pools);
+  const dotsG=new THREE.BufferGeometry();dotsG.setAttribute('position',new THREE.Float32BufferAttribute(c.lamps.flatMap(p=>[p.x,lampY+4.13,p.z]),3));
   const dots=new THREE.Points(dotsG,new THREE.PointsMaterial({color:0xffd18b,size:1.6,sizeAttenuation:false}));group.add(dots);
   function night(enabled){light.emissiveIntensity=enabled?1.7:0;pools.visible=enabled;dots.visible=enabled;}
   night(false);
@@ -145,5 +165,5 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,atlas,id);onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
   function dispose(){disposed=true;const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,night,debug,dispose,applyVisualTheme};
+  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme};
 }

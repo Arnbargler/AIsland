@@ -13,7 +13,7 @@ The user observed pedestrian bunching at intersection corners after the fair dec
 
 ## Materials and cost
 
-Retain the original red brick tile only in the streetlight verge, except existing driveway aprons. Add original procedural `sidewalk-concrete` tile: aligned 1.1 m × 1.1 m grey concrete squares, subtle mottling, 18 mm dark joints, 256² RGB tile covering 2.2 m × 2.2 m. The entire walking strip, driveway pedestrian crossing, junction paving and new chamfer use this material. Curbs, asphalt, grass and brick RGB hashes are unchanged.
+Retain the original red brick tile only in the streetlight verge. The previous asphalt gaps at driveway aprons have since been replaced by [continuous sloped brick verge and lowered curbs](SURFACE_RELIEF.md). Add original procedural `sidewalk-concrete` tile: aligned 1.1 m × 1.1 m grey concrete squares, subtle mottling, 18 mm dark joints, 256² RGB tile covering 2.2 m × 2.2 m. The entire walking strip, driveway pedestrian crossing, junction paving and new chamfer use this material. Curbs, asphalt, grass and brick RGB hashes are unchanged.
 
 Atlas grows from 576² to 864 × 576, still one runtime GPU texture, five rather than four batched static textured surface meshes. Each chamfer is one extra static triangle; no individual slab polygons, material per corner, extra simulation entity, or per-frame generation. Original source [recipe and preview](TEXTURES.md) use the same offline pipeline. Actual street-view visual acceptance remains with the user on Colossus.
 

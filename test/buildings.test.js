@@ -200,7 +200,7 @@ test('worker serves shop catalogue and atlas; failed reset preserves revision an
   try{
     const url='http://127.0.0.1:'+s.address.port,health=async()=>await (await fetch(url+'/health')).json();
     assert.equal((await health()).config.shops,6);
-    for(const [file,type] of [['/buildings/building-atlas.png','image/png'],['/buildings/manifest.json','application/json'],['/shared/buildings.js','text/javascript'],['/shared/furniture.js','text/javascript'],['/building-view.js','text/javascript']]){
+    for(const [file,type] of [['/buildings/building-atlas.png','image/png'],['/buildings/manifest.json','application/json'],['/shared/buildings.js','text/javascript'],['/shared/surface-relief.js','text/javascript'],['/shared/furniture.js','text/javascript'],['/building-view.js','text/javascript']]){
       const r=await fetch(url+file);assert.ok(r.ok);assert.ok(r.headers.get('content-type').startsWith(type));assert.ok((await r.arrayBuffer()).byteLength>0);
     }
     assert.equal((await s.command('verify')).ok,true);

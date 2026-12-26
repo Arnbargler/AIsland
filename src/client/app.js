@@ -11,6 +11,7 @@ import {VISUAL_THEMES,DEFAULT_VISUAL_THEME} from '/shared/visual-themes.js';
 import {createThemeSwitcher} from '/theme-loader.js';
 import {createWalkSpace,createWalkCamera,createWalkMouseLook} from '/walk-camera.js';
 import {LAMP_BASE_RADIUS} from '/shared/streets.js';
+import {BUILDING_BASE_Y,SURFACE_HEIGHT} from '/shared/surface-relief.js';
 import {createSimFollower} from '/sim-follow.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
@@ -18,7 +19,9 @@ let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,
 let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
+const currentHeight=new Float32Array(10000),previousHeight=new Float32Array(10000);
 let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,curtainMessageTimer;
+const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
 let desiredTheme=DEFAULT_VISUAL_THEME;
 try{const saved=localStorage.getItem('aisland.visualTheme');if(Object.hasOwn(VISUAL_THEMES,saved))desiredTheme=saved;}catch{}
 for(const theme of Object.values(VISUAL_THEMES)){
@@ -86,7 +89,7 @@ function applyWalkPose(){
   const p=walk.pose();
   camera.position.set(p.x,p.y,p.z);
   camera.lookAt(p.x+p.dx,p.y+p.dy,p.z+p.dz);
-  controls.target.set(p.x+p.dx*6,0,p.z+p.dz*6);
+  controls.target.set(p.x+p.dx*6,groundHeight(p.x,p.z),p.z+p.dz*6);
 }
 function syncWalkUI(){
   $('firstPerson').textContent=walk?'Orbit view':'First person';
@@ -98,8 +101,8 @@ function leaveWalk(){
   if(!walk)return;
   const p=walk.pose(),h=Math.hypot(p.dx,p.dz)||1;
   walk=null;mouseLook.release();walkDrag=null;clickStart=null;keys.clear();camera.near=orbitNear;camera.updateProjectionMatrix();
-  controls.enabled=true;controls.target.set(p.x,0,p.z);
-  camera.position.set(p.x-7*p.dx/h,6,p.z-7*p.dz/h);controls.update();syncWalkUI();
+  controls.enabled=true;const base=groundHeight(p.x,p.z);controls.target.set(p.x,base,p.z);
+  camera.position.set(p.x-7*p.dx/h,base+6,p.z-7*p.dz/h);controls.update();syncWalkUI();
 }
 function toggleWalk(){
   if(walk){leaveWalk();return;}
@@ -111,7 +114,7 @@ function toggleWalk(){
     walkSpace=createWalkSpace(world.bounds,rectangles);
   }
   camera.getWorldDirection(forward);
-  walk=createWalkCamera(walkSpace,camera.position,forward);
+  walk=createWalkCamera(walkSpace,camera.position,forward,groundHeight);
   if(!walk){curtainMessage('No clear ground nearby. Move the orbit camera and try again.');return;}
   controls.enabled=false;camera.near=.08;camera.updateProjectionMatrix();applyWalkPose();syncWalkUI();mouseLook.capture();
 }
@@ -184,7 +187,7 @@ function setWorld(m){
   if(world.schemaVersion===2){
     streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;},undefined,{themeManaged:true});scene.add(streetView.group);
     if(streetView.compiled.buildings.length){
-      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
+      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
     }
     if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);}
     if(first){$('grid').checked=false;$('markerScale').value='1';markerScale=1;}
@@ -200,10 +203,10 @@ function setWorld(m){
   if(homes.length&&!homes.some(b=>b.recipe===$('homeStyle').value))$('homeStyle').value=homes[0].recipe;
   $('roofRow').hidden=$('buildingTextureStatus').hidden=$('curtainTextureStatus').hidden=!buildingView;for(const id of ['night','walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}lighting();streetDebug();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
-  grid.position.set(cx,.002,cz);grid.visible=$('grid').checked;scene.add(grid);
+  grid.position.set(cx,streetView?SURFACE_HEIGHT.floor+.006:.002,cz);grid.visible=$('grid').checked;scene.add(grid);
   for(const a of world.obstacles){
     const block=new THREE.Mesh(new THREE.BoxGeometry(a.maxX-a.minX,a.height,a.maxZ-a.minZ),new THREE.MeshLambertMaterial({color:0x405d66}));
-    block.position.set((a.minX+a.maxX)/2,a.height/2,(a.minZ+a.maxZ)/2);obstacles.add(block);
+    const x=(a.minX+a.maxX)/2,z=(a.minZ+a.maxZ)/2;block.position.set(x,groundHeight(x,z)+a.height/2,z);obstacles.add(block);
   }
   if(first){if(shops.length)shopClose();else if(homes.length)buildingClose('home');else if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
@@ -240,6 +243,10 @@ function handleSnapshot(buffer){
     const id=f.view.getUint32(o,true),x=f.view.getFloat32(o+4,true),z=f.view.getFloat32(o+8,true),angle=f.view.getFloat32(o+12,true),j=i*3;
     if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(angle)||!id)throw new Error('Invalid pose');
     const match=haveFrame&&ids[i]===id;
+    // Height is derived locally once per received changed pose, not sent
+    // over the wire or re-sampled for every render submission.
+    const y=match&&current[j]===x&&current[j+1]===z?currentHeight[i]:groundHeight(x,z);
+    previousHeight[i]=smooth&&match?currentHeight[i]:y;currentHeight[i]=y;
     previous[j]=smooth&&match?current[j]:x;previous[j+1]=smooth&&match?current[j+1]:z;previous[j+2]=smooth&&match?current[j+2]:angle;
     current[j]=x;current[j+1]=z;current[j+2]=angle;
     if(!match){ids[i]=id;color.setHSL(((id*.61803398875)%1),.78,.58);mesh.setColorAt(i,color);}
@@ -359,7 +366,7 @@ const inspector=createTrafficInspector({
 function centerSim(id,data,hideInside=true){
   leaveWalk();const i=simSlot(id),x=i>=0?current[i*3]:data.position.x,z=i>=0?current[i*3+1]:data.position.z;
   if(hideInside&&data.building&&buildingView){$('hideRoofs').checked=true;buildingView.hideRoofs(true);}
-  controls.target.set(x,0,z);camera.position.set(x+7,13,z+7);controls.update();
+  const y=i>=0?currentHeight[i]:groundHeight(x,z);controls.target.set(x,y,z);camera.position.set(x+7,y+13,z+7);controls.update();
 }
 const residentInspector=createResidentInspector({
   send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
@@ -381,7 +388,7 @@ const pickBase=new THREE.Vector3(),pickTop=new THREE.Vector3(),pickRayPoint=new 
 function pickSim(ray){
   let best=Infinity,id=0;
   for(let i=0;i<count;i++){
-    const x=current[i*3],z=current[i*3+1];pickBase.set(x,.35*markerScale,z);pickTop.set(x,1.35*markerScale,z);
+    const x=current[i*3],z=current[i*3+1];pickBase.set(x,currentHeight[i]+.35*markerScale,z);pickTop.set(x,currentHeight[i]+1.35*markerScale,z);
     const distance=ray.distanceSqToSegment(pickBase,pickTop,pickRayPoint,pickSegmentPoint);
     const along=ray.origin.distanceToSquared(pickRayPoint);
     if(distance<=(.35*markerScale)**2&&along<best){best=along;id=ids[i];}
@@ -436,12 +443,12 @@ function render(now){
     camera.position.add(forward);controls.target.add(forward);
   }
   const a=interpolation?Math.min(1,Math.max(0,(now-drawAt)/interval)):1;
-  if(!walk){if(haveFrame)follower.update(ids,count,previous,current,a,controls.target,camera.position);controls.update();}
+  if(!walk){if(haveFrame)follower.update(ids,count,previous,current,a,controls.target,camera.position,previousHeight,currentHeight);controls.update();}
   if(haveFrame&&(dirty||a<1)){
     for(let i=0,j=0;i<count;i++,j+=3){
       const x=previous[j]+(current[j]-previous[j])*a,z=previous[j+1]+(current[j+1]-previous[j+1])*a;
       // Capsule is yaw-symmetric; no need to ship arm/heading animation yet.
-      matrix.makeScale(markerScale,markerScale,markerScale);matrix.setPosition(x,.85*markerScale,z);mesh.setMatrixAt(i,matrix);
+      matrix.makeScale(markerScale,markerScale,markerScale);matrix.setPosition(x,previousHeight[i]+(currentHeight[i]-previousHeight[i])*a+.85*markerScale,z);mesh.setMatrixAt(i,matrix);
     }
     mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=a<1;
   }
@@ -449,7 +456,7 @@ function render(now){
   if(highlight&&haveFrame){
     const i=simSlot(highlight),j=i*3;
     residentRing.visible=i>=0;
-    if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
+    if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,previousHeight[i]+(currentHeight[i]-previousHeight[i])*a+.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
   }else residentRing.visible=false;
   updateHomeShadows();renderer.render(scene,camera);
 }

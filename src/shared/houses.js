@@ -1,3 +1,4 @@
+import {FLOOR_THICKNESS} from './surface-relief.js';
 // Original residential recipes. Both share one floor plan and the same
 // independently placed furniture models; only exterior finishes/roof differ.
 import {HOME_ROOMS} from './home-interiors.js';
@@ -49,7 +50,7 @@ export function houseRecipe(id){
     }
     if(cursor<end)put('last-pier',exterior,cursor,0,end,h);
   };
-  box('floor','shop-floor',-4,0,-depth,4,.018,0);
+  box('floor','shop-floor',-4,0,-depth,4,FLOOR_THICKNESS,0);
   panel('front','front',-4,4,[[-3.45,-1.4],[1.4,3.45]],true);
   panel('rear','back',-4,4,[[-3.35,-1.7],[1.7,3.35]]);
   panel('left','left',-depth+.22,-.22,[[-9.7,-8.1],[-2.5,-.95]]);

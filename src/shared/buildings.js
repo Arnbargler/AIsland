@@ -1,3 +1,4 @@
+import {FLOOR_THICKNESS} from './surface-relief.js';
 import {BUNGALOW_RECIPE,COTTAGE_RECIPE,HOME_RECIPES,HOME_FIT,MAX_TEST_HOMES,houseRecipe} from './houses.js';
 export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
@@ -23,7 +24,7 @@ function mainStreet(furnished=false){
   const wall=(id,x0,y0,x1,y1)=>box(id,'wall-brick',x0,y0,-.40,x1,y1,-.18,y0<1.75);
   // Standard wall units; the storefront openings are assembled, not painted
   // across solid wall. Glass retains its solid collision box; render it as a pane.
-  box('floor','shop-floor',-4,0,-depth,4,.018,0);
+  box('floor','shop-floor',-4,0,-depth,4,FLOOR_THICKNESS,0);
   box('left-wall','wall-brick',-4,0,-depth,-3.78,3.3,-.40,true);
   box('right-wall','wall-brick',3.78,0,-depth,4,3.3,-.40,true);
   box('back-wall','wall-brick',-3.78,0,-depth,3.78,3.3,-depth+.22,true);

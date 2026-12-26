@@ -191,6 +191,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   }
   const opaque=group.children.slice(),windows=makeWindowView(buildings,{onStatus:options.onCurtainStatus,loader:options.curtainLoader,regionSize:REGION,themeManaged:options.themeManaged});
   if(windows.meshes.length)group.add(...windows.meshes);
+  group.position.y=options.baseY??0;group.updateMatrixWorld(true);
   if(!options.themeManaged&&buildings.length)atlasLoader().then(atlas=>{
     if(disposed)return;for(const [id,m] of materials)if(textured.has(id))atlasMaterial(m,atlas,id,readableMaterials.get(id));onStatus('loaded');
   }).catch(e=>{if(!disposed)onStatus('Building texture fallback: '+e.message);});

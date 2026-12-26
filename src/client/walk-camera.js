@@ -66,20 +66,27 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS){
   }
   return {clear,drop,step};
 }
-export function createWalkCamera(space,origin,direction){
+export function createWalkCamera(space,origin,direction,heightAt=()=>0){
   const p=space.drop(origin.x,origin.z);if(!p)return null;
-  let x=p.x,z=p.z,yaw=Math.hypot(direction.x,direction.z)>1e-8?Math.atan2(direction.x,-direction.z):0,pitch=0;
+  let x=p.x,z=p.z,baseY=heightAt(p.x,p.z),yaw=Math.hypot(direction.x,direction.z)>1e-8?Math.atan2(direction.x,-direction.z):0,pitch=0;
   function look(dx,dy){yaw+=dx*.004;pitch=clamp(pitch-dy*.004,-Math.PI*.475,Math.PI*.475);}
   // Moving the mouse right turns right; positive pitch looks up. Walking is level
   // irrespective of pitch, with normalized diagonal speed.
   function move(keys,dt){
     const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a')),length=Math.hypot(forward,side);
-    if(!length||dt<=0)return;
-    const speed=(keys.has('shift')?4.5:1.8)*Math.min(.1,dt)/length;
-    const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed,dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*side)*speed;
-    const next=space.step(x,z,dx,dz);x=next.x;z=next.z;
+    if(dt<=0)return;
+    if(length){
+      const speed=(keys.has('shift')?4.5:1.8)*Math.min(.1,dt)/length;
+      const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed,dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*side)*speed;
+      const next=space.step(x,z,dx,dz);x=next.x;z=next.z;
+    }
+    // Smooth the small vertical changes without changing horizontal speed
+    // or treating a curb as a collision obstacle. Continue easing at rest.
+    const target=heightAt(x,z);
+    baseY+=(target-baseY)*(1-Math.exp(-Math.min(.1,dt)*18));
+    if(Math.abs(baseY-target)<.0001)baseY=target;
   }
-  function pose(){return {x,y:WALK_EYE_HEIGHT,z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)};}
+  function pose(){return {x,y:baseY+WALK_EYE_HEIGHT,z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)};}
   return {look,move,pose};
 }
 

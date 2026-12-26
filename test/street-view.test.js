@@ -19,9 +19,11 @@ test('street render groups batch static geometry, share one atlas, toggle night 
     assert.match(shader.fragmentShader,/textureGrad/);assert.ok(shader.uniforms.tileRegion);
     assert.ok(m.geometry.attributes.uv.count>0);
   }
-  const batches=meshes.filter(m=>m.isInstancedMesh);assert.equal(batches.length,4);
+  const batches=meshes.filter(m=>m.isInstancedMesh);assert.equal(batches.length,3);
   assert.ok(batches.every(m=>m.count===view.compiled.lamps.length));
-  const pool=batches.find(m=>m.material.isShaderMaterial),dots=meshes.find(m=>m.isPoints);
+  const pool=meshes.find(m=>m.material.name==='lamp-pools'),dots=meshes.find(m=>m.isPoints);
+  assert.ok(pool.geometry.attributes.position.count>0);
+  assert.equal(pool.isInstancedMesh,undefined);
   assert.equal(pool.visible,false);assert.equal(dots.visible,false);view.night(true);
   assert.equal(pool.visible,true);assert.equal(dots.visible,true);view.night(false);
   assert.equal(pool.visible,false);assert.equal(dots.visible,false);

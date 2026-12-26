@@ -56,7 +56,7 @@ export function compileStreets(streets,bounds,seed=42){
   const nodes=new Map(),edges=new Map(),ids=new Set(),envelopes=[],surfaces=[],markings=[],lamps=[],lots=[],crossings=[],lanes=[],walks=[],cornerTriangles=[],cornerPockets=[],approaches=[];
   function unique(o){if(!id(o.id)||ids.has(o.id))error('duplicate/invalid ID '+o.id);ids.add(o.id);}
   function reserve(r){if(!inside(r,bounds)||envelopes.some(a=>overlap(a,r)))error('overlapping or out-of-bounds road envelope '+r.id);envelopes.push(r);}
-  function surface(material,r){if(r.maxX>r.minX&&r.maxZ>r.minZ)surfaces.push({material,...r});}
+  function surface(material,r,relief){if(r.maxX>r.minX&&r.maxZ>r.minZ)surfaces.push({material,...r,...(relief?{relief}:{})});}
   function mark(kind,r){markings.push({kind,...r});}
   for(const raw of streets.nodes){
     if(!shape(raw,['id','x','z'])||!finite(raw.x)||!finite(raw.z))error('node fields');
@@ -113,7 +113,7 @@ export function compileStreets(streets,bounds,seed=42){
       const shift=(VEHICLE_PROFILES.car.front-VEHICLE_PROFILES.car.rear)/2;
       parking.push({...stall,lot:l.id,building:b.id,road:l.road,driveway:drive.id,
         rearAxle:{x:stall.center.x-stall.front.x*shift,z:stall.center.z-stall.front.z*shift}});
-      surface('asphalt',local(e,s0,R*l.side,s1,(R+setback)*l.side));
+      surface('asphalt',local(e,s0,R*l.side,s1,(R+setback)*l.side),'parking');
       const near=R+setback-stall.local.maxZ,far=R+setback-stall.local.minZ;
       // Residential driveways are ordinary pads, not striped shop bays.
       if(b.kind!=='home'){
@@ -181,8 +181,9 @@ export function compileStreets(streets,bounds,seed=42){
       for(const d of drives){
         surface('sidewalk-brick',local(e,walkAt,(A+P.curb)*side,d.s0,(R-P.walk)*side));
         surface('sidewalk-concrete',local(e,walkAt,(R-P.walk)*side,d.s0,R*side));
-        // Flush driveway apron replaces the curb/verge; the concrete crossing
-        // still spans the full clear sidewalk. The road/lanes are unchanged.
+        // Keep the original planar driveway classification and clear sidewalk.
+        // compileSurfaceRelief derives its visible lowered curb and brick ramp
+        // from the road port; the road/lanes and walking rules are unchanged.
         surface('asphalt',local(e,d.s0,A*side,d.s1,(A+P.curb+P.verge)*side));
         surface('sidewalk-concrete',d.pedestrianCrossing);walkAt=d.s1;
       }

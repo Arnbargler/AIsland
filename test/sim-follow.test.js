@@ -41,3 +41,11 @@ test('compact roster virtualizes multi-column rows responsively, including last 
   const names=prepareRoster([[1,'Mary','Smith','work','using','female'],[2,'John','Brown','home','travel','male']]);
   assert.equal(names[0].sex,'male');assert.equal(names[1].sex,'female');
 });
+
+test('follow uses the same interpolated surface height as a rendered Sim',()=>{
+  const f=createSimFollower(),ids=new Uint32Array([2]),prev=new Float32Array([0,0,0]),curr=new Float32Array([1,0,0]);
+  const target={x:0,y:0,z:0},camera={x:4,y:9,z:7};f.start(2);
+  f.update(ids,1,prev,curr,.5,target,camera,new Float32Array([0]),new Float32Array([.2]));
+  assert.ok(Math.abs(target.y-.1)<1e-6);assert.ok(Math.abs(camera.y-target.y-9)<1e-6);
+  assert.equal(target.x,.5);assert.equal(camera.x,4.5);
+});
