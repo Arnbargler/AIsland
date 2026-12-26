@@ -11,7 +11,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const args={};
 for(const arg of process.argv.slice(2)){
   const m=/^--([a-z-]+)=(.+)$/.exec(arg);
-  if(!m||!['counts','mode','seconds','warmup','repeats','seed','size','hz','publish-hz','raw','output','layout','shops','homes','cars','buses','activities','traffic-distribution'].includes(m[1]))throw Error('Unknown option '+arg);
+  if(!m||!['counts','mode','seconds','warmup','repeats','seed','size','hz','publish-hz','raw','output','layout','shops','homes','cars','buses','activities','traffic-distribution','pedestrian-recovery'].includes(m[1]))throw Error('Unknown option '+arg);
   args[m[1]]=m[2];
 }
 const counts=(args.counts||'1000,5000,10000').split(',').map(Number);
@@ -19,7 +19,8 @@ const mode=args.mode||'both',seconds=Number(args.seconds??120),warmup=Number(arg
 if(!['worker','inline','both'].includes(mode)||!Number.isFinite(seconds)||seconds<=0||seconds>3600||
    !Number.isFinite(warmup)||warmup<0||warmup>3600||!Number.isInteger(repeats)||repeats<1||repeats>20)throw Error('Invalid benchmark options');
 if(args.activities!==undefined&&!['0','1'].includes(args.activities))throw Error('Use --activities=0 or 1');
-const base={...DEFAULT_CONFIG,...(args.layout?{layout:args.layout}:{}),...Object.fromEntries(['shops','homes','cars','buses'].filter(k=>args[k]!==undefined).map(k=>[k,Number(args[k])])),activities:args.activities==='1',trafficDistribution:args['traffic-distribution']??'centralized',seed:Number(args.seed??42),size:Number(args.size??1000),hz:Number(args.hz??60),publishHz:Number(args['publish-hz']??30)};
+if(args['pedestrian-recovery']!==undefined&&!['0','1'].includes(args['pedestrian-recovery']))throw Error('Use --pedestrian-recovery=0 or 1');
+const base={...DEFAULT_CONFIG,pedestrianRecovery:args['pedestrian-recovery']==='1',...(args.layout?{layout:args.layout}:{}),...Object.fromEntries(['shops','homes','cars','buses'].filter(k=>args[k]!==undefined).map(k=>[k,Number(args[k])])),activities:args.activities==='1',trafficDistribution:args['traffic-distribution']??'centralized',seed:Number(args.seed??42),size:Number(args.size??1000),hz:Number(args.hz??60),publishHz:Number(args['publish-hz']??30)};
 const runs=[];
 const metadata={timestamp:new Date().toISOString(),node:process.version,cpu:cpus()[0]?.model,logicalCores:availableParallelism(),totalmem:totalmem(),raw,seconds,warmup,repeats};
 function print(result){

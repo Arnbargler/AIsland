@@ -25,7 +25,8 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     $('residentSelected').textContent='Sim #'+r.id+' · '+label(r);
     rows('residentFields',[['Activity',label(r)],['Phase',r.phase],['Building',r.building??'—'],['Object',r.object??'—'],['Use position',r.slot??'—'],
       ['Conversation partner',r.partner?'Sim #'+r.partner:'—'],['Position (m)',point(r.position)],['Destination (m)',point(r.target)],
-      ['Activity remaining',r.remainingSeconds===null?'—':r.remainingSeconds.toFixed(1)+' s'],['Visit count',r.visits],['Walking controller',r.active?'Active':'Idle'],['Blocked time',r.blockedSeconds.toFixed(2)+' s']]);
+      ['Activity remaining',r.remainingSeconds===null?'—':r.remainingSeconds.toFixed(1)+' s'],['Visit count',r.visits],['Walking controller',r.active?'Active':'Idle'],['Blocked time',r.blockedSeconds.toFixed(2)+' s'],
+      ...('movementRecovery' in r?[['Recovery mode',r.movementRecovery?.mode??'Normal'],['No forward progress',r.movementRecovery?r.movementRecovery.secondsWithoutProgress.toFixed(2)+' s':'—']]:[])]);
     rows('residentTraits',Object.entries(r.traits).map(([k,v])=>[k[0].toUpperCase()+k.slice(1),v+' / 100']));
     const history=$('residentHistory');history.replaceChildren();
     if(!r.recent.length)history.textContent='No shop decisions yet.';

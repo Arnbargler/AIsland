@@ -253,7 +253,8 @@ export class Activities {
       selected={id,activity:r?.kind??'outdoor',phase:r?.phase??'moving',building:r?.venue??this.inside(i)?.id??null,partner:r?.partner??0,
         traits:r?.traits??personality(k.config.seed,id),position:this.position(i),target:{x:k.tx[i],z:k.tz[i]},object:r?.slot?.furniture??null,
         slot:r?.slot?.id??null,remainingSeconds:deadline?Math.max(0,(deadline-k.tick)/k.config.hz):null,visits:r?.visits??0,
-        recent:r?.history.slice()??[],blockedSeconds:k.blocked[i]/k.config.hz,active:!!k.active[i]};
+        recent:r?.history.slice()??[],blockedSeconds:k.blocked[i]/k.config.hz,active:!!k.active[i],
+        ...(k.recovery?{movementRecovery:k.recovery.inspect(id)}:{})};
     }
     return {revision:k.world.definition.revision,tick:k.tick,count:k.count,stats:this.stats(),participants,selected};
   }

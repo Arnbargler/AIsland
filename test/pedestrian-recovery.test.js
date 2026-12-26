@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
+import {parseOptions} from '../src/server/index.js';
+import {transformPoint} from '../src/shared/buildings.js';
+import {inRect} from '../src/shared/mobility.js';
+
+const config={...DEFAULT_CONFIG,layout:'streets',count:2,cars:0,buses:0,pedestrianRecovery:true};
+const place=(k,i,link,p)=>{
+  k.x[i]=k.prevX[i]=p.x;k.z[i]=k.prevZ[i]=p.z;k.walkLink[i]=link;k.grid.move(i,p.x,p.z);
+};
+const dist=(k,i,p)=>Math.hypot(k.x[i]-p.x,k.z[i]-p.z);
+function safeStep(k){
+  k.step();
+  for(let i=0;i<k.count;i++)assert.ok(Math.hypot(k.x[i]-k.prevX[i],k.z[i]-k.prevZ[i])<=k.speed[i]/k.config.hz+1e-8);
+  if(k.tick%60===0)assert.ok(k.verify(),'invalid at '+k.tick);
+}
+test('optional pedestrian recovery is validated; legacy is unchanged and no admission limit is added',()=>{
+  assert.deepEqual(validateConfig({...config,pedestrianRecovery:false}),validateConfig({...config,pedestrianRecovery:undefined}));
+  assert.equal(parseOptions(['--layout=streets','--pedestrian-recovery=1'],{}).config.pedestrianRecovery,true);
+  assert.throws(()=>validateConfig({...DEFAULT_CONFIG,pedestrianRecovery:true}),/requires streets/);
+  assert.throws(()=>validateConfig({...config,pedestrianRecovery:1}),/boolean/);
+  assert.throws(()=>parseOptions(['--pedestrian-recovery=2'],{}),/0 or 1/);
+  const a=new Kernel({...config,pedestrianRecovery:false}),b=new Kernel({...config,pedestrianRecovery:undefined});
+  for(let i=0;i<300;i++){a.step();b.step();}assert.equal(a.digest(),b.digest());
+});
+test('look-ahead steers two opposing walkers safely around each other on a sidewalk and grocery aisle',()=>{
+  for(const indoor of [false,true]){
+    const k=new Kernel({...config,shops:indoor?1:0}),n=k.street.net,b=k.world.streetGeometry.buildings[0];
+    const link=indoor?n.links.findIndex(l=>l.building===b.id&&l.kind==='interior'&&l.length>2):n.links.findIndex(l=>l.kind==='sidewalk'&&l.length>8);
+    const l=n.links[link],a=n.points[l.a],q=n.points[l.b],pos=t=>({x:a.x+(q.x-a.x)*t,z:a.z+(q.z-a.z)*t});
+    const targets=[pos(.9),pos(.1)],done=[false,false];
+    for(let i=0;i<2;i++)place(k,i,link,pos(i?.85:.15));
+    for(let i=0;i<2;i++)assert.ok(k.setTarget(k.id[i],targets[i].x,targets[i].z));
+    for(let t=0;t<1800&&!done.every(Boolean);t++){
+      safeStep(k);
+      for(let i=0;i<2;i++)if(!done[i]&&dist(k,i,targets[i])<.08){done[i]=true;k.active[i]=0;}
+    }
+    assert.deepEqual(done,[true,true]);assert.ok(k.recovery.stats().steers>0);assert.ok(k.verify());
+  }
+});
+test('a physically occupied doorway triggers bounded retreat without changing the requested goal or faking arrival',()=>{
+  const k=new Kernel({...config,shops:1}),b=k.world.streetGeometry.buildings[0],n=k.street.net;
+  const door=n.links.findIndex(l=>l.id===b.id+':doorway'),approach=n.links.findIndex(l=>l.id===b.lot+':approach');
+  const start=transformPoint(b,0,1.7),block=transformPoint(b,0,-.05),target=transformPoint(b,0,-8.2);
+  place(k,0,approach,start);place(k,1,door,block);
+  assert.ok(k.setTarget(k.id[0],target.x,target.z));assert.ok(k.setTarget(k.id[1],b.navigation.back.x,b.navigation.back.z));k.active[1]=0;
+  for(let t=0;t<900;t++){
+    safeStep(k);
+    assert.equal(k.tx[0],target.x);assert.equal(k.tz[0],target.z);assert.equal(k.arrivals,0);
+    assert.equal(k.x[1],block.x);assert.equal(k.z[1],block.z);
+  }
+  assert.ok(k.recovery.stats().retreats>0,JSON.stringify(k.recovery.stats()));
+  assert.ok(k.recovery.stats().retreatCompleted>0);
+  assert.equal(k.stats().buildings.entries,0);
+  // Once the real obstruction moves, the original goal is still actionable.
+  k.active[1]=1;
+  for(let t=0;t<2400&&dist(k,0,target)>.12;t++){
+    safeStep(k);
+    if(dist(k,1,b.navigation.back)<.08)k.active[1]=0;
+  }
+  assert.ok(k.stats().buildings.entries>=1);assert.ok(k.verify());
+  const id=k.id[0];assert.ok(k.remove(id));assert.ok(!k.recovery.states.has(id));assert.ok(k.verify());
+});
+test('a traveling shopper retains its exact furniture claim throughout physical retreats',()=>{
+  const k=new Kernel({...config,shops:1,activities:true}),b=k.world.streetGeometry.buildings[0],n=k.street.net,a=k.activities;
+  for(let i=0;i<2;i++)a.cancel(k.id[i]);
+  const door=n.links.findIndex(l=>l.id===b.id+':doorway'),approach=n.links.findIndex(l=>l.id===b.lot+':approach');
+  place(k,0,approach,transformPoint(b,0,1.7));place(k,1,door,transformPoint(b,0,-.05));
+  assert.ok(k.setTarget(k.id[1],b.navigation.back.x,b.navigation.back.z));k.active[1]=0;
+  const v=a.venues.get(b.id),r=a.record(k.id[0]),slot=v.slots.find(s=>s.role==='browse');
+  a.join(r,v);assert.ok(a.travel(0,r,slot,'browse'));assert.ok(k.verify());
+  for(let t=0;t<900;t++){
+    safeStep(k);
+    assert.equal(a.claims.get(slot.id),r.id);assert.equal(r.slot,slot);assert.equal(r.phase,'travel');
+    assert.equal(k.tx[0],slot.position.x);assert.equal(k.tz[0],slot.position.z);assert.equal(k.arrivals,0);
+  }
+  assert.ok(k.recovery.stats().retreatCompleted>0);
+  assert.ok(k.verify());assert.equal(a.inspect(r.id).selected.movementRecovery.mode,k.recovery.inspect(r.id).mode);
+});
+test('dense bidirectional sidewalk procession preserves clearance, uses bounded steering and makes progress',()=>{
+  const k=new Kernel({...config,count:16}),n=k.street.net;
+  const link=n.links.findIndex(l=>l.kind==='sidewalk'&&l.length>=18),l=n.links[link],a=n.points[l.a],b=n.points[l.b];
+  const pos=(s,side=0)=>({x:a.x+(b.x-a.x)*s/l.length-(b.z-a.z)*side/l.length,z:a.z+(b.z-a.z)*s/l.length+(b.x-a.x)*side/l.length});
+  const goals=[],passed=new Set();
+  for(let i=0;i<16;i++){
+    const s=i<8?1+i*.84:l.length-1-(i-8)*.84;
+    place(k,i,link,pos(s));
+    goals.push(i<8?pos(l.length-1-(i%8)*.84,.40):pos(1+(i%8)*.84,-.40));
+  }
+  for(let i=0;i<16;i++)assert.ok(k.setTarget(k.id[i],goals[i].x,goals[i].z));
+  assert.ok(k.verify());
+  const mid=pos(l.length/2),dx=(b.x-a.x)/l.length,dz=(b.z-a.z)/l.length;
+  for(let t=0;t<3600;t++){
+    const before=k.recovery.counters.decisions;safeStep(k);
+    assert.ok(k.recovery.counters.decisions-before<=k.recovery.budget);
+    for(let i=0;i<16;i++)if((k.x[i]-mid.x)*dx+(k.z[i]-mid.z)*dz>0?i<8:i>=8)passed.add(i);
+  }
+  assert.ok(passed.size>=12,'passed '+passed.size);assert.ok(k.verify());
+});
+test('twelve opposing shoppers pass through a real grocery doorway and reach separate destinations',()=>{
+  for(const enabled of [false,true]){
+    const k=new Kernel({...config,count:12,shops:1,pedestrianRecovery:enabled}),b=k.world.streetGeometry.buildings[0],n=k.street.net;
+    const goals=[],crossed=new Set(),arrived=new Set();
+    for(let i=0;i<12;i++){
+      const p=transformPoint(b,0,i<6?-4.6+i*.9:.8+(i-6)*.9);
+      const link=n.links.findIndex(l=>(l.building===b.id||l.id===b.lot+':approach')&&inRect(l.safe,p.x,p.z));
+      assert.ok(link>=0);place(k,i,link,p);
+      goals.push(i<6?transformPoint(b,.4,1.6+i*.84):transformPoint(b,-.4,-8.1+(i-6)*.84));
+    }
+    for(let i=0;i<12;i++)assert.ok(k.setTarget(k.id[i],goals[i].x,goals[i].z));
+    assert.ok(k.verify());
+    for(let t=0;t<3600&&arrived.size<12;t++){
+      safeStep(k);
+      for(let i=0;i<12;i++){
+        const d=(k.x[i]-b.origin.x)*b.front.x+(k.z[i]-b.origin.z)*b.front.z;
+        if(i<6?d>.08:d<-.08)crossed.add(i);
+        if(!arrived.has(i)&&dist(k,i,goals[i])<.08){arrived.add(i);k.active[i]=0;}
+      }
+    }
+    assert.equal(crossed.size,12);assert.equal(arrived.size,12);assert.ok(k.verify());
+    assert.ok(k.stats().maxStoppedSeconds<2);
+  }
+});
+test('1k mixed walkers and six live groceries with optional recovery are deterministic and retain actual visits',()=>{
+  const c={...config,count:1000,shops:6,cars:16,buses:4,activities:true},a=new Kernel(c),b=new Kernel(c);
+  for(let t=0;t<1800;t++){a.step();b.step();if(t%300===0){assert.ok(a.verify());assert.ok(b.verify());}}
+  assert.equal(a.digest(),b.digest());
+  for(let t=1800;t<5400;t++){a.step();if(t%300===0)assert.ok(a.verify());}
+  const s=a.stats();assert.ok(a.verify());assert.equal(s.failedPlans,0);assert.equal(s.activities.planFailures,0);
+  assert.ok(s.buildings.entries>0&&s.buildings.exits>0);assert.ok(s.traffic.turnsCompleted>0);assert.ok(s.pedestrianRecovery.decisions>0);
+  assert.equal(s.buildings.entries-s.buildings.exits,s.buildings.inside);
+});

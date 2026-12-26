@@ -19,6 +19,7 @@
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
     <p id="runInfo" class="muted">Waiting for server</p>
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
+    <div id="recoveryPanel" hidden><div class="section-label">Pedestrian recovery</div><dl id="recoveryStats"></dl></div>
     <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
     <div id="buildingPanel" hidden><div class="section-label">Test buildings</div><dl id="buildingStats"></dl></div>
     <div id="activitiesPanel" hidden><div class="section-label">Live activities</div><dl id="activitiesStats"></dl></div>
@@ -59,6 +60,7 @@
       <label class="field">Map width (m) <input id="size" type="number" min="40" max="2000" required value="1000"></label>
       <label class="field">Test shops <input id="shops" type="number" min="0" max="64" required value="0"></label>
       <label class="field">Test homes <input id="homes" type="number" min="0" max="64" required value="0"></label>
+      <label class="check"><input id="pedestrianRecovery" type="checkbox"> Improved pedestrian steering/recovery (experimental)</label>
       <label class="check"><input id="activities" type="checkbox"> Live shop activities (experimental)</label>
       <label class="field">Test cars <input id="cars" type="number" min="0" max="1000" required value="16"></label>
       <label class="field">Test buses <input id="buses" type="number" min="0" max="1000" required value="4"></label>

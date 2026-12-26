@@ -69,7 +69,7 @@ export class StreetWalking {
   assign(i,steps){
     const k=this.k,last=steps.at(-1);
     if(!last)return false;
-    this.routes[i]=steps;k.walkCursor[i]=0;k.tx[i]=last.x;k.tz[i]=last.z;k.active[i]=1;k.detourUntil[i]=0;
+    k.recovery?.routeChanged(i);this.routes[i]=steps;k.walkCursor[i]=0;k.tx[i]=last.x;k.tz[i]=last.z;k.active[i]=1;k.detourUntil[i]=0;
     return true;
   }
   endStep(link,node){
@@ -146,7 +146,8 @@ export class StreetWalking {
     }
     const p=route[cursor];
     if(cursor===route.length-1&&Math.hypot(p.x-k.x[i],p.z-k.z[i])<=ARRIVAL){
-      k.arrivals++;if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
+      if(k.recovery?.finishTemporary(i))return null;
+      k.recovery?.routeChanged(i);k.arrivals++;if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
     }
     return p;
   }

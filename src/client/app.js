@@ -112,7 +112,7 @@ function setWorld(m){
   }
   if(first){if(shops.length)shopClose();else if(homes.length)buildingClose('home');else if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
-  $('shops').value=config.shops??0;$('homes').value=config.homes??0;$('activities').checked=!!config.activities;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
+  $('shops').value=config.shops??0;$('homes').value=config.homes??0;$('activities').checked=!!config.activities;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+shops.length+' shops · '+homes.length+' homes':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
@@ -191,12 +191,12 @@ function connect(){
 function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ping',clientTime:Date.now()}));}
 setInterval(()=>{bestRtt=Infinity;ping();},5000);
 function fleetSettings(defaults=false){
-  const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=$('shops').disabled=$('homes').disabled=$('trafficDistribution').disabled=!streets;
+  const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=$('shops').disabled=$('homes').disabled=$('pedestrianRecovery').disabled=$('trafficDistribution').disabled=!streets;
   $('activities').disabled=!streets||Number($('shops').value)<=0;if($('activities').disabled)$('activities').checked=false;
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
 $('layout').onchange=()=>fleetSettings(true);$('shops').oninput=()=>fleetSettings();
-function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,shops:Number($('shops').value),homes:Number($('homes').value),activities:$('activities').checked}:{})};}
+function settings(){const layout=$('layout').value;return {count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,shops:Number($('shops').value),homes:Number($('homes').value),pedestrianRecovery:$('pedestrianRecovery').checked,activities:$('activities').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -329,6 +329,12 @@ function updateUI(){
       ['Decisions / completed',v.decisions+' / '+v.completed],['Visits / departures',v.visits+' / '+v.departures],
       ['Browse starts / wanders',v.browses+' / '+v.wanders],['Clerk chats / shopper chats',v.clerkChats+' / '+v.shopperChats],
       ['Activity plan failures',v.planFailures]]);}
+    $('recoveryPanel').hidden=!s.pedestrianRecovery;
+    if(s.pedestrianRecovery){const r=s.pedestrianRecovery;rows('recoveryStats',[
+      ['Tracked / stalled (2s+)',r.tracked+' / '+r.stalled],['Yield holding / retreating',r.yielding+' / '+r.retreating],
+      ['Longest current / historical no progress',fmt(r.longestNoProgressSeconds,1)+' / '+fmt(r.maxNoProgressSeconds,1)+' s'],
+      ['Steering / yield decisions',r.steers+' / '+r.yields],['Retreat starts / completed / aborted',r.retreats+' / '+r.retreatCompleted+' / '+r.retreatAborted],
+      ['Scored decisions / deferred',r.decisions+' / '+r.deferred],['Look-ahead probes',r.lookaheads]]);}
     $('trafficPanel').hidden=!s.traffic;
     if(s.traffic){const v=s.traffic;rows('trafficStats',[
       ['Distribution',v.distribution??'centralized'],['Vehicles within 220 m of center',v.centerVehicles??'—'],
