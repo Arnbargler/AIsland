@@ -169,12 +169,12 @@ export class Kernel {
     for(let k=0;k<n;k++){
       const i=(start+k)%n;
       this.prevX[i]=this.x[i];this.prevZ[i]=this.z[i];
-      if(!this.active[i])continue;
+      if(!this.active[i]){this.recovery?.cancelDecision(this.id[i]);continue;}
       let dx,dz,distance,waypoint;
       if(this.street){
-        const p=this.street.waypoint(i);if(!p)continue;waypoint=p;
+        const p=this.street.waypoint(i);if(!p){this.recovery?.cancelDecision(this.id[i]);continue;}waypoint=p;
         dx=p.x-this.x[i];dz=p.z-this.z[i];distance=Math.hypot(dx,dz);
-        if(distance<=1e-8)continue;
+        if(distance<=1e-8){this.recovery?.cancelDecision(this.id[i]);continue;}
       }else{
         let c=this.corner[i], p=c<0?null:this.world.corners[c];
         dx=(p?p.x:this.tx[i])-this.x[i],dz=(p?p.z:this.tz[i])-this.z[i], distance=Math.hypot(dx,dz);
@@ -300,7 +300,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.memory.verify())&&(!this.curtains||this.curtains.verify())&&(!this.residents||this.residents.verify());
+    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.residents||this.residents.verify());
   }
   digest(){
     const hash=createHash('sha256');

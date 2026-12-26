@@ -52,6 +52,9 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
       ['Activity remaining',r.remainingSeconds===null?'—':r.remainingSeconds.toFixed(1)+' s'],['Visit count',r.visits],['Walking controller',r.active?'Active':'Idle'],['Blocked time',r.blockedSeconds.toFixed(2)+' s'],
       ...('movementRecovery' in r?[['Recovery mode',r.movementRecovery?.mode??'Normal'],['No forward progress',r.movementRecovery?r.movementRecovery.secondsWithoutProgress.toFixed(2)+' s':'—'],
         ['Navigation intent',r.navigationIntent??'—'],
+        ['Decision queue',r.movementRecovery?.decisionQueueSeconds!=null?r.movementRecovery.decisionQueueSeconds.toFixed(2)+' s waiting':'Not queued'],
+        ['Last scored decision',r.movementRecovery?.lastScoredDecisionSeconds!=null?r.movementRecovery.lastScoredDecisionSeconds.toFixed(2)+' s ago':'—'],
+        ['Wait for last decision',r.movementRecovery?.lastDecisionWaitSeconds!=null?r.movementRecovery.lastDecisionWaitSeconds.toFixed(2)+' s':'—'],
         ['Last navigation decision',r.movementRecovery?.memory?.lastDecision?.action??'—'],
         ['Decision reason',r.movementRecovery?.memory?.lastDecision?.reason??'—'],
         ['Previous → new target',r.movementRecovery?.memory?.lastDecision?point(r.movementRecovery.memory.lastDecision.from)+' → '+point(r.movementRecovery.memory.lastDecision.to):'—'],
@@ -59,7 +62,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         ['Remembered destinations',(r.movementRecovery?.memory?.goals??[]).map(g=>(g.slot??point(g))+' · '+g.remainingSeconds.toFixed(1)+' s').join(' | ')||'—']]:[])]);
     rows('residentTraits',Object.entries(r.traits).map(([k,v])=>[k[0].toUpperCase()+k.slice(1),v+' / 100']));
     const history=$('residentHistory');history.replaceChildren();
-    if(!r.recent.length)history.textContent=data.navigationOnly?'No activity history.':'No shop decisions yet.';
+    if(!r.recent.length)history.textContent='movementRecovery' in r?'No activity history yet. Navigation details are shown above.':'No activity history yet.';
     for(const h of r.recent.slice().reverse()){
       const el=document.createElement('div'),span=document.createElement('span');el.textContent=h.action;span.textContent='Tick '+h.tick.toLocaleString()+(h.detail?' · '+h.detail:'');el.append(span);history.append(el);
     }

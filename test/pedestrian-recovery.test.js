@@ -4,6 +4,7 @@ import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
 import {parseOptions} from '../src/server/index.js';
 import {transformPoint} from '../src/shared/buildings.js';
 import {inRect} from '../src/shared/mobility.js';
+import {DecisionScheduler} from '../src/server/decision-scheduler.js';
 
 const config={...DEFAULT_CONFIG,layout:'streets',count:2,cars:0,buses:0,pedestrianRecovery:true};
 const place=(k,i,link,p)=>{
@@ -130,4 +131,36 @@ test('1k mixed walkers and six live groceries with optional recovery are determi
   const s=a.stats();assert.ok(a.verify());assert.equal(s.failedPlans,0);assert.equal(s.activities.planFailures,0);
   assert.ok(s.buildings.entries>0&&s.buildings.exits>0);assert.ok(s.traffic.turnsCompleted>0);assert.ok(s.pedestrianRecovery.decisions>0);
   assert.equal(s.buildings.entries-s.buildings.exits,s.buildings.inside);
+});
+
+test('queued sidewalk decision is cancelled on real clearance, replacement route or stable ID removal',()=>{
+  for(const outcome of ['clear','replace','remove']){
+    const k=new Kernel({...config,count:4}),n=k.street.net;
+    // Tiny compute allowance to reproduce queueing with only four physical
+    // actors. Two distinct stationary bodies block two ordinary walkers.
+    k.recovery.scheduler=new DecisionScheduler(1);
+    const link=n.links.findIndex(l=>l.kind==='sidewalk'&&l.length>=18),l=n.links[link],a=n.points[l.a],b=n.points[l.b];
+    const pos=d=>({x:a.x+(b.x-a.x)*d/l.length,z:a.z+(b.z-a.z)*d/l.length});
+    for(let i=0;i<2;i++){
+      const d=2+i*6,goal=pos(d+3),block=pos(d+.705);
+      place(k,i,link,pos(d));place(k,i+2,link,block);
+      k.street.assign(i+2,[{link,x:block.x,z:block.z}]);k.active[i+2]=0;
+      assert.ok(k.setTarget(k.id[i],goal.x,goal.z));
+    }
+    assert.ok(k.verify());safeStep(k);
+    const q=k.recovery.scheduler;
+    assert.equal(q.pending.size,1);
+    const id=q.pending.keys().next().value,i=k.slots.get(id),blocker=k.id[i+2];
+    assert.equal(k.inspectResident(id).selected.movementRecovery.decisionQueueSeconds,0);
+    const before=k.digest();k.stats();k.inspectResident(id);assert.equal(k.digest(),before);
+    if(outcome==='clear'){
+      const p={x:k.x[i],z:k.z[i]};
+      assert.ok(k.remove(blocker));safeStep(k);
+      assert.ok(dist(k,k.slots.get(id),p)>0,'direct step resumes on the next tick without scoring');
+    }else if(outcome==='replace'){
+      const p=pos(1);assert.ok(k.setTarget(id,p.x,p.z));
+    }else assert.ok(k.remove(id));
+    assert.ok(!q.pending.has(id));assert.ok(k.verify());
+    assert.ok(q.cancelled>0);
+  }
 });

@@ -6,6 +6,7 @@
 import {inRect,WALK_RADIUS} from '../shared/mobility.js';
 import {staticClear} from '../shared/world.js';
 import {NavigationMemory,MEMORY_POLICY} from './navigation-memory.js';
+import {DecisionScheduler} from './decision-scheduler.js';
 
 export const RECOVERY_POLICY=Object.freeze({
   lookInterval:.2,lookDistance:.85,decisionInterval:.16,headingHold:.25,
@@ -21,12 +22,14 @@ export class PedestrianRecovery {
   constructor(k){
     this.k=k;this.street=k.street;this.net=k.street.net;this.states=new Map();this.memory=new NavigationMemory(k);
     this.policy=RECOVERY_POLICY;this.lookTicks=this.ticks(this.policy.lookInterval);
-    this.budget=Math.ceil(this.policy.decisionsPerSecond/k.config.hz);
-    this.counters={lookaheads:0,decisions:0,deferred:0,steers:0,yields:0,retreats:0,retreatCompleted:0,retreatAborted:0,maxNoProgressSeconds:0};
+    this.scheduler=new DecisionScheduler(Math.ceil(this.policy.decisionsPerSecond/k.config.hz));
+    this.counters={lookaheads:0,decisions:0,steers:0,yields:0,retreats:0,retreatCompleted:0,retreatAborted:0,maxNoProgressSeconds:0};
   }
+  get budget(){return this.scheduler.budget;}
   ticks(seconds){return Math.max(1,Math.ceil(seconds*this.k.config.hz));}
-  beginTick(){this.remaining=this.budget;this.memory.beginTick();}
-  clear(id){this.states.delete(id);}
+  beginTick(){this.scheduler.beginTick(this.k.tick);this.memory.beginTick();}
+  cancelDecision(id){this.scheduler.cancel(id);}
+  clear(id){this.cancelDecision(id);this.states.delete(id);}
   // Only called when a normal route is replaced or actually arrives.
   routeChanged(i){this.clear(this.k.id[i]);}
   state(i,p,d){
@@ -129,6 +132,7 @@ export class PedestrianRecovery {
     const link=k.walkLink[i],cursor=r.route[r.cursor].link===link?r.cursor:r.cursor-1;
     if(cursor<0||r.route[cursor].link!==link)throw Error('Retreat lost original corridor');
     this.street.routes[i]=r.route;k.walkCursor[i]=cursor;s.retreat=null;s.waypoint=null;
+    this.cancelDecision(k.id[i]);
     s.mode='yield';s.holdUntil=k.tick+this.ticks(this.policy.retreatHold);s.headingUntil=0;
     s.nextDecision=s.holdUntil;s.nextRetreat=k.tick+this.ticks(this.policy.retreatRetry);s.goodSince=0;
     if(completed)this.counters.retreatCompleted++;else this.counters.retreatAborted++;
@@ -140,8 +144,8 @@ export class PedestrianRecovery {
   }
   decide(i,s,angle,distance,length,stale){
     const k=this.k,p=this.policy,x=k.x[i],z=k.z[i],id=k.id[i];
-    if(this.remaining<=0){this.counters.deferred++;s.nextDecision=k.tick+1+id%3;return false;}
-    this.remaining--;this.counters.decisions++;s.nextDecision=k.tick+this.ticks(p.decisionInterval)+id%3;
+    const waited=this.scheduler.request(id);if(waited===null)return false;
+    s.lastDecisionTick=k.tick;s.lastDecisionWaitTicks=waited;this.counters.decisions++;s.nextDecision=k.tick+this.ticks(p.decisionInterval)+id%3;
     const opposing=this.oncoming(i,angle),yielding=opposing>=0&&id>k.id[opposing];
     if(!s.retreat&&stale>=p.retreatAfter+(opposing>=0&&!yielding?1.5:0)&&k.tick>=s.nextRetreat){
       s.nextRetreat=k.tick+this.ticks(p.retreatRetry)+id%this.lookTicks;
@@ -196,9 +200,9 @@ export class PedestrianRecovery {
       }
       this.counters.maxNoProgressSeconds=Math.max(this.counters.maxNoProgressSeconds,(k.tick-s.lastForward)/k.config.hz);
       if(s.retreat&&(k.tick-s.lastProgress)/k.config.hz>=p.retreatTimeout){this.restore(i,s,false);return false;}
-      if(s.holdUntil>k.tick)return false;
-      if(s.headingUntil>k.tick&&k.tryMove(i,s.heading,length))return true;
-      if(k.traffic?.walkDenied(i)){s.headingUntil=0;return false;}
+      if(s.holdUntil>k.tick){this.cancelDecision(id);return false;}
+      if(s.headingUntil>k.tick&&k.tryMove(i,s.heading,length)){this.cancelDecision(id);return true;}
+      if(k.traffic?.walkDenied(i)){this.cancelDecision(id);s.headingUntil=0;return false;}
       s.headingUntil=0;
     }
     // Look ahead at staggered 5 Hz; after a failed physical direct move
@@ -218,12 +222,13 @@ export class PedestrianRecovery {
       }
     }
     if(k.tryMove(i,angle,length)){
+      if(s)this.cancelDecision(id);
       if(s&&!s.retreat&&s.goodSince&&k.tick-s.goodSince>=this.ticks(p.clearAfter))this.clear(id);
       return true;
     }
-    if(k.traffic?.walkDenied(i))return false;
+    if(k.traffic?.walkDenied(i)){if(s)this.cancelDecision(id);return false;}
     s??=this.state(i,waypoint,distance);
-    if(k.tick>=s.nextDecision){
+    if(k.tick>=s.nextDecision&&this.scheduler.ready(id)){
       const stale=(k.tick-(s.retreat?s.lastProgress:s.lastForward))/k.config.hz;
       if(this.decide(i,s,angle,distance,length,stale))return true;
       if(s.retreat&&s.waypoint===null)return false; // newly installed retreat
@@ -240,10 +245,15 @@ export class PedestrianRecovery {
       if(s.retreat)retreating++;longest=Math.max(longest,age);if(age>=p.stalledAfter)stalled++;
       if(s.holdUntil>k.tick)yielding++;
     }
-    return {...this.counters,...this.memory.stats(),tracked,stalled,yielding,retreating,longestNoProgressSeconds:longest};
+    return {...this.counters,...this.scheduler.stats(k.config.hz),...this.memory.stats(),tracked,stalled,yielding,retreating,longestNoProgressSeconds:longest};
   }
   inspect(id){
-    const s=this.states.get(id),memory=this.memory.inspect(id);return s||memory?{mode:s?.mode??'normal',secondsWithoutProgress:s?(this.k.tick-s.lastForward)/this.k.config.hz:0,retreating:!!s?.retreat,memory}:null;
+    const k=this.k,s=this.states.get(id),memory=this.memory.inspect(id),wait=this.scheduler.wait(id);
+    return s||memory?{mode:s?.mode??'normal',secondsWithoutProgress:s?(k.tick-s.lastForward)/k.config.hz:0,retreating:!!s?.retreat,memory,
+      decisionQueueSeconds:wait===null?null:wait/k.config.hz,
+      lastScoredDecisionSeconds:s?.lastDecisionTick===undefined?null:(k.tick-s.lastDecisionTick)/k.config.hz,
+      lastDecisionWaitSeconds:s?.lastDecisionWaitTicks===undefined?null:s.lastDecisionWaitTicks/k.config.hz}:null;
   }
-  digest(){return [[...this.states.entries()].sort((a,b)=>a[0]-b[0]),this.memory.digest(),this.street.intents.slice(0,this.k.count)];}
+  verify(){return this.memory.verify()&&this.scheduler.verify(id=>this.states.has(id)&&!!this.k.active[this.k.slots.get(id)]);}
+  digest(){return [[...this.states.entries()].sort((a,b)=>a[0]-b[0]),this.memory.digest(),this.street.intents.slice(0,this.k.count),this.scheduler.digest()];}
 }
