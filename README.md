@@ -42,7 +42,7 @@ Enable **Resident identities, homes and jobs** in G or use `--residents=1 --coun
 
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
-The [curved-road district and freely oriented frontage lots](docs/CURVED_STREETS.md) demonstrate actual curved lanes, sidewalks, and buildings at non-cardinal headings in the default city. G → Curved street focuses the bend; turn Curved-road district off to compare the original grid. The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.
+The [irregular street layout](docs/IRREGULAR_STREETS.md) adds seeded diagonal roads, angled junctions, real terminal streets and bus turnarounds to the [curved roads and freely oriented frontage lots](docs/CURVED_STREETS.md). In G use Angled junction, Dead end or Curved street; turn Irregular street layout off for the preceding curved grid or turn both generator options off for the original straight grid. The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.
 
 ## Visual direction
 
@@ -57,6 +57,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Lessons learned](docs/LESSONS_LEARNED.md) | Audit of AIworld and evidence from its experiments |
 | [Architecture](docs/ARCHITECTURE.md) | Entity data, clocks, phases, workers and networking |
 | [World and map editor](docs/WORLD_EDITOR.md) | Canonical editable map schema and generation/compiler pipeline |
+| [Irregular streets and dead ends](docs/IRREGULAR_STREETS.md) | Arbitrary approach headings, physical turnarounds, diagonal streets and seeded topology |
 | [Curved streets and rotated lots](docs/CURVED_STREETS.md) | Authored curve controls, port angles, rotated footprints and real navigation |
 | [Visual direction](docs/VISUAL_DIRECTION.md) | Approved 1950s metropolis concept sheet, style mix and art constraints |
 | [Design standards](docs/DESIGN_STANDARDS.md) | Road, lot, building, vehicle and interaction contracts |

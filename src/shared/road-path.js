@@ -4,17 +4,19 @@
 import {point,unit,rotate,polygon,rect} from './planar.js';
 const EPS=1e-7,STEP=2,ANGLE=.035,MAX_DEPTH=15;
 export const ARM_DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
-export function arm(n,d){const [x,z]=ARM_DIRS[d];return n.angle?rotate({x,z},n.angle):{x,z};}
+export function arm(n,d){const [x,z]=n.headings?[Math.cos(n.headings[d]),Math.sin(n.headings[d])]:ARM_DIRS[d];return n.angle?rotate({x,z},n.angle):{x,z};}
+export const portCount=n=>n.headings?.length??4;
+export function junctionReach(n,P){return n.reach??(n.headings?18:P.lane+P.curb+P.verge+P.walk);}
 const add=(p,d,s)=>point(p.x+d.x*s,p.z+d.z*s);
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
 const good=p=>p&&Object.keys(p).length===2&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 export function roadPath(raw,a,b,P){
-  const R=P.lane+P.curb+P.verge+P.walk,lead=R+8,dir=unit(b.x-a.x,b.z-a.z);
+  const startReach=junctionReach(a,P),endReach=junctionReach(b,P),dir=unit(b.x-a.x,b.z-a.z);
   function aligned(a,b){return dot(a,b)>0&&Math.abs(a.x*b.z-a.z*b.x)<EPS;}
-  function port(n,v){return ARM_DIRS.findIndex((_,d)=>aligned(arm(n,d),v));}
+  function port(n,v){return Array.from({length:portCount(n)},(_,d)=>d).findIndex(d=>aligned(arm(n,d),v));}
   const ports=Object.hasOwn(raw,'ports')?raw.ports:[port(a,dir),port(b,{x:-dir.x,z:-dir.z})];
-  if(!Array.isArray(ports)||ports.length!==2||ports.some(d=>!Number.isInteger(d)||d<0||d>3))throw Error('Invalid streets: non-orthogonal port alignment '+raw.id);
+  if(!Array.isArray(ports)||ports.length!==2||ports.some((d,i)=>!Number.isInteger(d)||d<0||d>=portCount(i?b:a)))throw Error('Invalid streets: non-orthogonal port alignment '+raw.id);
   const u=arm(a,ports[0]),v=arm(b,ports[1]),endDir={x:-v.x,z:-v.z};
   const samples=[];let length=0;
   function append(p,d){
@@ -23,11 +25,11 @@ export function roadPath(raw,a,b,P){
   }
   append(a,u);
   if(!Object.hasOwn(raw,'curve')){
-    if(distance(a,b)<2*R+8||!aligned(dir,u)||!aligned(dir,endDir))throw Error('Invalid streets: non-orthogonal or short edge '+raw.id);
+    if(distance(a,b)<startReach+endReach+8||!aligned(dir,u)||!aligned(dir,endDir))throw Error('Invalid streets: non-orthogonal or short edge '+raw.id);
     append(b,u);
   }else{
     if(!Array.isArray(raw.curve)||!raw.curve.length||raw.curve.length>12)throw Error('Invalid streets: curve controls '+raw.id);
-    let start=add(a,u,lead),finish=add(b,v,lead),previous=u;
+    let start=add(a,u,startReach+8),finish=add(b,v,endReach+8),previous=u;
     append(start,u);
     for(let i=0;i<raw.curve.length;i++){
       const c=raw.curve[i],last=i===raw.curve.length-1;
@@ -74,7 +76,7 @@ export function roadPath(raw,a,b,P){
     }
     return st.slice(1).map((b,i)=>polygon([at(st[i],t),at(b,t),at(b,w),at(st[i],w)]));
   }
-  return {length,ports,samples,at,stations,strips,curved:!!raw.curve,dx:u.x,dz:u.z};
+  return {length,startReach,endReach,ports,samples,at,stations,strips,curved:!!raw.curve,dx:u.x,dz:u.z};
 }
 export function laneSamples(e,s,t,end){
   const st=e.stations(Math.min(s,end),Math.max(s,end));if(s>end)st.reverse();

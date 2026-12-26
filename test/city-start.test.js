@@ -11,7 +11,7 @@ import {decodeSnapshot} from '../src/shared/protocol.js';
 
 test('bare launch selects full LAN city; explicit layouts retain test presets and overrides',()=>{
   const {config,host,port,mode}=parseOptions([],{});
-  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',curvedRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true,pedestrianRecovery:true});
+  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',curvedRoads:true,irregularRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true,pedestrianRecovery:true});
   assert.equal(host,'0.0.0.0');assert.equal(port,8091);assert.equal(mode,'worker');
   const html=readFileSync(new URL('../src/client/index.html',import.meta.url),'utf8');
   for(const [name,max] of [['homes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]])assert.match(html,new RegExp('id="'+name+'"[^>]*max="'+max+'"'));
@@ -19,6 +19,12 @@ test('bare launch selects full LAN city; explicit layouts retain test presets an
   assert.equal(parseOptions(['--layout=primitive'],{}).host,'127.0.0.1');
   const old=parseOptions(['--layout=streets'],{}).config;
   assert.equal(old.cars,16);assert.equal(old.buses,4);assert.equal(old.homes,undefined);assert.equal(old.shops,undefined);assert.equal(old.residents,undefined);
+  assert.equal(old.irregularRoads,undefined);
+  assert.equal(parseOptions(['--irregular-roads=0'],{}).config.irregularRoads,undefined);
+  assert.equal(parseOptions(['--layout=streets','--irregular-roads=1'],{}).config.irregularRoads,true);
+  assert.throws(()=>parseOptions(['--irregular-roads=2'],{}),/irregular-roads/);
+  assert.throws(()=>parseOptions(['--layout=primitive','--irregular-roads=1'],{}),/Irregular roads require streets/);
+  for(const id of ['angledClose','deadEndClose','irregularRoads'])assert.ok(html.includes(`id="${id}"`));
   assert.equal(parseOptions(['--homes=12','--cars=2','--host=127.0.0.1'],{HOMES:'24'}).config.homes,12);
   assert.equal(parseOptions(['--host=127.0.0.1'],{}).host,'127.0.0.1');
   assert.equal(parseOptions([],{HOST:'127.0.0.1',HOMES:'24'}).config.homes,24);

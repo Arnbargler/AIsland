@@ -52,7 +52,7 @@ export class Traffic {
     const motions=new Map();
     for(const j of c.vehicle.junctions){
       const junction={id:j.id,x:j.x,z:j.z,angle:j.angle,grants:new Set(),turns:[]};this.junctions.push(junction);
-      const template=c.vehicle.templates[j.mask];
+      const template=c.vehicle.templates[j.template??j.mask];
       for(const record of j.turns){
         const p=template.paths[record.index];
         if(!motions.has(p))motions.set(p,buildMotion(p));

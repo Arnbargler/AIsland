@@ -174,7 +174,7 @@ export function compileSurfaceRelief(c,bounds){
   }
   if(leg>0)for(const j of c.vehicle.junctions)for(const sx of [-1,1])for(const sz of [-1,1]){
     const xArm=sx>0?0:2,zArm=sz>0?1:3;
-    if(!(j.mask&(1<<xArm))||!(j.mask&(1<<zArm)))continue;
+    if(j.generic||!(j.mask&(1<<xArm))||!(j.mask&(1<<zArm)))continue;
     const du=j.angle?rotate(point(sx,0),j.angle):point(sx,0),dv=j.angle?rotate(point(0,sz),j.angle):point(0,sz);
     const origin=point(j.x+(du.x+dv.x)*B,j.z+(du.z+dv.z)*B),at=(u,v)=>point(origin.x+du.x*u+dv.x*v,origin.z+du.z*u+dv.z*v);
     const ccw=p=>area(p)<0?p.reverse():p;

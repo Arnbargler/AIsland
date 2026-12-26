@@ -1,4 +1,5 @@
-import {contains as shapeContains,span,worldPoint,corridor} from './planar.js';
+import {portPoint,plus,scale,cross,translated} from './junctions.js';
+import {contains as shapeContains,span,worldPoint,corridor,polygon,coveredSegment,overlap} from './planar.js';
 // Renderer-independent street mobility geometry. X/Z metres, right-hand traffic.
 export const WALK_RADIUS=.35;
 export const VEHICLE_PROFILES=Object.freeze({
@@ -64,7 +65,39 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
   // Each corner is a shared, full-width square, optionally enlarged toward
   // the chamfered grass. Crossing strips line up
   // exactly with the marked road portion; unused arms are entirely paving.
+  const mouth=(n,d,side)=>n.id+':mouth:'+d+':'+side;
   for(const n of sorted(nodes.values())){
+    if(n.junction){
+      const j=n.junction,addLocal=(id,p)=>add(id,n.x+p.x,n.z+p.z),road=j.road.map(r=>translated(r,n));
+      // The angular offset at a join is not a square corner. Derive the
+      // largest radius-safe guide width; free walking still has the whole
+      // paved surface. Never classify a road shortcut as non-road.
+      function safeLink(id,a,b,kind){
+        for(let w=P.walk;w>=1-1e-6;w-=.1){
+          const safe=corridor(points[a],points[b],w/2-WALK_RADIUS);
+          if(!road.some(r=>overlap(r,safe,WALK_RADIUS,true)))return link(id,a,b,kind,w);
+        }
+        throw Error('Invalid streets: no pedestrian clearance '+id);
+      }
+      for(const {d,u} of j.ports){
+        for(const side of [-1,1]){
+          const lip=addLocal(mouth(n,d,side),portPoint(u,j.reach,W*side));
+          const at=addLocal(mouth(n,d,side)+':cross',portPoint(u,j.reach-P.crossing/2,W*side));
+          const core=addLocal(mouth(n,d,side)+':core',portPoint(u,j.core,W*side));
+          safeLink(mouth(n,d,side)+':lip',lip,at,'sidewalk');
+          safeLink(mouth(n,d,side)+':throat',at,core,'sidewalk');
+        }
+        link(n.id+':side:'+d,byId.get(mouth(n,d,1)+':cross'),byId.get(mouth(n,d,-1)+':cross'),'crossing');
+      }
+      for(const {from,to,points:path} of j.perimeter){
+        let prev=byId.get(mouth(n,from,1)+':core');
+        for(let i=1;i<path.length;i++){
+          const at=i===path.length-1?byId.get(mouth(n,to,-1)+':core'):addLocal(n.id+':perimeter:'+from+':'+i,path[i]);
+          safeLink(n.id+':perimeter-link:'+from+':'+i,prev,at,'corner');prev=at;
+        }
+      }
+      continue;
+    }
     for(const sx of [-1,1])for(const sz of [-1,1]){const p=worldPoint(n,sx*W,sz*W);add(n.id+':corner:'+sx+':'+sz,p.x,p.z);}
     for(let d=0;d<4;d++){
       const [x,z]=DIRECTIONS[d],a=corner(n,x-z,z+x),b=corner(n,x+z,z-x);
@@ -76,10 +109,10 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
   for(const l of lots){if(!lotsByRoad.has(l.road))lotsByRoad.set(l.road,[]);lotsByRoad.get(l.road).push(l);}
   for(const e of sorted(edges.values()))for(const side of [-1,1]){
     const [ax,az]=DIRECTIONS[e.ports[0]],[bx,bz]=DIRECTIONS[e.ports[1]];
-    let prev=corner(e.a,ax-az*side,az+ax*side),seq=0;
-    const end=corner(e.b,bx+bz*side,bz-bx*side);
+    let prev=e.a.junction?byId.get(mouth(e.a,e.ports[0],side)):corner(e.a,ax-az*side,az+ax*side),seq=0;
+    const end=e.b.junction?byId.get(mouth(e.b,e.ports[1],-side)):corner(e.b,bx+bz*side,bz-bx*side);
     const these=(lotsByRoad.get(e.id)||[]).filter(l=>l.side===side).sort((a,b)=>a.frontageDistance-b.frontageDistance||(a.id<b.id?-1:a.id>b.id?1:0));
-    const knots=e.curved?e.samples.filter(p=>p.s>R+EPS&&p.s<e.length-R-EPS):[];
+    const knots=e.curved?e.samples.filter(p=>p.s>e.startReach+EPS&&p.s<e.length-e.endReach-EPS):[];
     let k=0;
     function through(s){
       while(k<knots.length&&knots[k].s<s-EPS){
@@ -178,11 +211,11 @@ function bodyOnRoad(polygon,mask,P){
   }
   return true;
 }
-function envelopeCells(poly,cells){
+function envelopeCells(poly,cells,numeric=false){
   // Conservative AABB raster, used only to classify possible conflicts.
   const size=.25,xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]);
   for(let x=Math.floor(Math.min(...xs)/size);x<=Math.floor(Math.max(...xs)/size);x++)
-    for(let z=Math.floor(Math.min(...zs)/size);z<=Math.floor(Math.max(...zs)/size);z++)cells.add(x+':'+z);
+    for(let z=Math.floor(Math.min(...zs)/size);z<=Math.floor(Math.max(...zs)/size);z++)cells.add(numeric?x+z*65536:x+':'+z);
 }
 const cache=new Map();
 export function vehicleTemplate(mask,P){
@@ -219,18 +252,72 @@ export function vehicleTemplate(mask,P){
   // Bounded cache: profile is constant in the current schema.
   if(cache.size>=24)cache.clear();cache.set(key,result);return result;
 }
+// Arbitrary-heading turn: tangent straight/arc/straight, with a smooth
+// lane shift and a real half-circle for the terminal turnaround.
+function genericTurn(j,from,to,P){
+  const u=j.ports.find(p=>p.d===from).u,v=j.ports.find(p=>p.d===to).u,A=P.lane,R=j.reach,poses=[];
+  const f=scale(u,-1),a=portPoint(u,R,-A/2),b=portPoint(v,R,A/2);
+  const straight=(a,b,d)=>sampleStraight(poses,[a.x,a.z],[b.x,b.z],d.x,d.z);
+  if(from===to){
+    const r=4.5,count=Math.ceil(R/.06),arc=Math.ceil(Math.PI*r/.06);
+    function local(x,z,dx,dz){const p=portPoint(u,x,z),d=portPoint(u,dx,dz),length=Math.hypot(d.x,d.z);poses.push({...p,dx:d.x/length,dz:d.z/length});}
+    const delta=r-A/2;
+    for(let i=0;i<=count;i++){const t=i/count,h=t*t*(3-2*t);local(R*(1-t),-A/2-delta*h,-R,-6*delta*t*(1-t));}
+    for(let i=1;i<=arc;i++){const t=i/arc*Math.PI;local(-r*Math.sin(t),-r*Math.cos(t),-Math.cos(t),Math.sin(t));}
+    for(let i=1;i<=count;i++){const t=i/count,h=t*t*(3-2*t);local(R*t,r-delta*h,R,-6*delta*t*(1-t));}
+    return {kind:'uturn',radius:r,poses};
+  }
+  const theta=Math.atan2(cross(f,v),f.x*v.x+f.z*v.z);
+  if(Math.abs(theta)<EPS){straight(a,b,f);return {kind:'straight',radius:null,poses};}
+  const sign=Math.sign(theta),kind=sign>0?'right':'left',r=sign>0?P.rightTurnRadius:P.leftTurnRadius,
+    t=cross(plus(b,a,-1),v)/cross(f,v),I=plus(a,f,t),offset=r*Math.tan(Math.abs(theta)/2),
+    start=plus(I,f,-offset),end=plus(I,v,offset),C=plus(start,{x:-f.z,z:f.x},sign*r);
+  if((start.x-a.x)*f.x+(start.z-a.z)*f.z< -EPS||(b.x-end.x)*v.x+(b.z-end.z)*v.z< -EPS)throw Error('Turn tangent outside angled junction');
+  straight(a,start,f);
+  const count=Math.ceil(r*Math.abs(theta)/MAX_STEP);
+  for(let i=1;i<=count;i++){
+    const t=theta*i/count,c=Math.cos(t),s=Math.sin(t),d={x:f.x*c-f.z*s,z:f.x*s+f.z*c};
+    poses.push({...plus(C,{x:-d.z,z:d.x},-sign*r),dx:d.x,dz:d.z});
+  }
+  straight(end,b,v);return {kind,radius:r,poses};
+}
+function genericTemplate(n,P,mask){
+  const j=n.junction,paths=[],cells=[];
+  for(const {d:a} of j.ports)for(const {d:b} of j.ports)if(a!==b||j.terminal){
+    const path=genericTurn(j,a,b,P),occupancy=new Set(),crossArms=new Set([a,b]);
+    for(const [name,v] of Object.entries(VEHICLE_PROFILES)){
+      if(path.radius!==null&&path.radius<v.minRadius)throw Error('Turn radius too tight for '+name);
+      for(const p of path.poses){
+        const body=vehicleBody(p,v,PAD),points=body.map(([x,z])=>({x,z}));
+        if(!j.road.some(r=>points.every(p=>shapeContains(r,p.x,p.z)))&&points.some((p,i)=>!coveredSegment(j.road,p,points[(i+1)%points.length])))throw Error('Vehicle '+name+' cannot clear angled junction '+n.id+' '+a+'→'+b);
+        if(name==='bus'){
+          envelopeCells(body,occupancy,true);
+          const shape=polygon(points);
+          for(const c of j.crossings)if(!crossArms.has(c.d)&&overlap(shape,c.shape,WALK_RADIUS,true))crossArms.add(c.d);
+        }
+      }
+    }
+    cells.push(occupancy);paths.push({from:a,to:b,...path,crossArms:[...crossArms].sort((a,b)=>a-b),conflicts:[]});
+  }
+  for(let i=0;i<paths.length;i++)for(let k=i;k<paths.length;k++){
+    let conflict=i===k;
+    if(!conflict)for(const cell of cells[i])if(cells[k].has(cell)){conflict=true;break;}
+    if(conflict){paths[i].conflicts.push(k);if(i!==k)paths[k].conflicts.push(i);}
+  }
+  return {mask,paths};
+}
 function deepFreeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))deepFreeze(v);Object.freeze(o);}return o;}
 export function compileVehicleNetwork(nodes,P){
   const junctions=[],templates={};
   for(const n of sorted(nodes.values())){
     let mask=0;for(const d of n.arms.keys())mask|=1<<d;
-    const template=vehicleTemplate(mask,P);templates[mask]=template;
+    const key=n.junction?'junction-'+n.id:mask,template=n.junction?genericTemplate(n,P,mask):vehicleTemplate(mask,P);templates[key]=template;
     const turns=template.paths.map((p,index)=>{
       const a=n.arms.get(p.from),b=n.arms.get(p.to);
       return {id:n.id+':turn:'+p.from+':'+p.to,index,
         fromLane:a.id+'-lane-'+(a.b===n?1:-1),toLane:b.id+'-lane-'+(b.a===n?1:-1)};
     });
-    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns,...(n.angle?{angle:n.angle}:{})});
+    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns,...(n.junction?{generic:true,terminal:n.junction.terminal,template:key}:n.angle?{angle:n.angle}:{})});
   }
   return {templates,junctions};
 }

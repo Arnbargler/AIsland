@@ -11,7 +11,7 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 
 | Setting | Default |
 | --- | --- |
-| Layout / map | Streets, 1,000 x 1,000 m, seed 42; curved-road district on |
+| Layout / map | Streets, 1,000 x 1,000 m, seed 42; irregular streets and curved-road district on |
 | Residents | 1,000; names, personalities, home and job assignments enabled |
 | Homes | 500 (250 brick bungalows, 250 Cape Cod cottages) |
 | Grocery shops | 100 |
@@ -26,7 +26,7 @@ This is a **trusted-LAN-only** launch preset, by user request. The previous expl
 
 ## Overrides and reproducible experiments
 
-G → Curved street focuses the demonstration bend. G → Curved-road district or `--curved-roads=0` restores the original straight full-city layout on reset/startup. See [curved streets and rotated lots](CURVED_STREETS.md).
+G → Angled junction, Dead end or Curved street focuses the new geometry. G → Irregular street layout or `--irregular-roads=0` restores the preceding curved grid. Disable both Irregular street layout and Curved-road district (CLI: `--irregular-roads=0 --curved-roads=0`) for the original straight full city. See [irregular streets](IRREGULAR_STREETS.md) and [curved streets and rotated lots](CURVED_STREETS.md).
 
 G server settings can change building counts, population, traffic and features and reset the city. Home limit is now 500, shop limit 100, each subject to actual compatible lot supply; invalid/unspawnable maps fail with the validation error and do not replace the live world. They are test counts, not a guarantee that every map size/seed can fit all 600 buildings or run at target frame/tick rates. No changes to movement, traffic rules, identity/household assignment or asset recipes.
 

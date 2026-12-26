@@ -1,4 +1,5 @@
 import {compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
+import {junctionGeometry,translated} from './junctions.js';
 import {roadPath,laneSamples,motionPose,arm} from './road-path.js';
 import {rect,polygon,oriented,overlap,fits as inside,contains,unit,worldPoint,convex,coveredSegment} from './planar.js';
 import {compileWalkNetwork,compileVehicleNetwork,VEHICLE_PROFILES,WALK_RADIUS,vehicleBody} from './mobility.js';
@@ -38,7 +39,7 @@ function plotGeometry(raw,e){
   const origin={x:pose.x-toward.x*setback,z:pose.z-toward.z*setback};
   const at=(x,z)=>({x:origin.x+right.x*x+front.x*z,z:origin.z+right.z*x+front.z*z});
   const box=(margin=0)=>oriented(origin,right,front,{minX:-raw.width/2+margin,maxX:raw.width/2-margin,minZ:-raw.depth+margin,maxZ:-margin});
-  const advanced=e.curved||!!e.a.angle||!!e.b.angle||raw.angle!==undefined||setback!==0;
+  const advanced=e.curved||!!e.a.angle||!!e.b.angle||!!e.a.headings||!!e.b.headings||(Math.abs(e.dx)>1e-7&&Math.abs(e.dz)>1e-7)||raw.angle!==undefined||setback!==0;
   const port=e.at(mid,(R-P.walk/2)*side),profile=LOT_PROFILES.find(p=>p.width===raw.width&&p.depth===raw.depth)?.id||'custom';
   // Keep the exact old straight-grid arithmetic, including operation order,
   // so an existing seeded benchmark remains bit-for-bit comparable.
@@ -48,7 +49,7 @@ function plotGeometry(raw,e){
   }
   return {id:raw.id,road:raw.road,bounds:box(),profile,side,frontageDistance:mid,footprint:box(2),entrance:at(0,-2),sidewalkPort:{x:port.x,z:port.z},frame:{origin,front,right,width:raw.width,depth:raw.depth},roadFront:{x:pose.x,z:pose.z}};
 }
-export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false){
+export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,irregularRoads=false){
   if(size<120)error('street maps require at least 120 m');
   const margin=R+18+4,n=Math.max(2,Math.floor((size-2*margin)/115)+1);
   const axis=()=>Array.from({length:n},(_,i)=>Math.round((-size/2+margin+i*(size-2*margin)/(n-1)+(i>0&&i<n-1?(random()-.5)*12:0))*100)/100);
@@ -71,7 +72,8 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false){
       choices.forEach((p,i)=>{lots.push({id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start:at,width:p.width,depth:p.depth});at+=p.width+gap;});
     }
   }
-  if(curvedRoads&&n>=4)generateCurvedBlocks(nodes,edges,lots,n,size);
+  if(irregularRoads&&n>=4)generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads);
+  else if(curvedRoads&&n>=4)generateCurvedBlocks(nodes,edges,lots,n,size);
   const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops,P);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P)];return result;
 }
 
@@ -107,6 +109,102 @@ function generateCurvedBlocks(nodes,edges,lots,n,size){
   lots.splice(0,lots.length,...accepted);
 }
 
+// Seeded variation, still plain authored nodes/edges/lots. Keep the outer
+// city boundary, vary interior blocks, omit non-bridges and turn several
+// omitted links into residential spurs. No special generator-only routing.
+function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved){
+  const byNode=new Map(nodes.map(n=>[n.id,n])),round=x=>Math.round(x*100)/100;
+  for(let z=1;z<n-1;z++)for(let x=1;x<n-1;x++){
+    const p=byNode.get('n-'+x+'-'+z);
+    if(random()<.30){p.x=round(p.x+(random()-.5)*34);p.z=round(p.z+(random()-.5)*34);}
+  }
+  function connected(){
+    const adj=new Map(nodes.map(p=>[p.id,[]]));
+    for(const e of edges){adj.get(e.a).push(e.b);adj.get(e.b).push(e.a);}
+    const reached=new Set([nodes[0].id]),queue=[nodes[0].id];
+    for(const p of queue)for(const q of adj.get(p))if(!reached.has(q)){reached.add(q);queue.push(q);}
+    return reached.size===nodes.length;
+  }
+  // Diagonal streets cut across selected blocks. Remove the four bordering
+  // links first so the diagonal meets a three-way junction rather than
+  // creating a narrow 45-degree fifth arm or a crossing without a node.
+  const blocks=[],usedBlocks=new Set();
+  for(let z=1;z<n-2;z++)for(let x=1;x<n-2;x++)blocks.push({x,z,rank:random()});
+  blocks.sort((a,b)=>a.rank-b.rank);let diagonals=0;
+  for(const {x,z} of blocks){
+    if(diagonals>=Math.min(3,Math.max(1,Math.floor(n/3))))break;
+    const corners=['n-'+x+'-'+z,'n-'+(x+1)+'-'+z,'n-'+x+'-'+(z+1),'n-'+(x+1)+'-'+(z+1)];
+    if(corners.some(p=>usedBlocks.has(p)))continue;
+    const ring=edges.filter(e=>corners.includes(e.a)&&corners.includes(e.b));
+    if(ring.length!==4)continue;
+    const [a,b]=random()<.5?[corners[0],corners[3]]:[corners[1],corners[2]],diagonal={id:'diagonal-'+x+'-'+z,a,b};
+    for(const e of ring)edges.splice(edges.indexOf(e),1);
+    edges.push(diagonal);
+    if(!connected()){edges.pop();edges.push(...ring);continue;}
+    for(const p of corners)usedBlocks.add(p);diagonals++;
+  }
+  const candidates=edges.filter(e=>!e.id.startsWith('diagonal-')).map(e=>({e,rank:random()})).sort((a,b)=>a.rank-b.rank),removed=[];
+  // About 12% of connections (not nodes) disappear; graph stays connected.
+  for(const {e} of candidates){
+    if(removed.length>=Math.max(2,Math.round(edges.length*.12)))break;
+    const i=edges.indexOf(e);edges.splice(i,1);
+    if(connected())removed.push(e);else edges.splice(i,0,e);
+  }
+  const spurCount=Math.max(1,Math.min(5,Math.round(n/2)));
+  for(const e of removed){
+    if(nodes.length>=n*n+spurCount)break;
+    const [a,b]=random()<.5?[byNode.get(e.a),byNode.get(e.b)]:[byNode.get(e.b),byNode.get(e.a)];
+    const fraction=.58+random()*.06,p={id:'end-'+e.id,x:round(a.x+(b.x-a.x)*fraction),z:round(a.z+(b.z-a.z)*fraction)};
+    if(Math.hypot(p.x-a.x,p.z-a.z)<55||Math.hypot(p.x-b.x,p.z-b.z)<36)continue;
+    nodes.push(p);byNode.set(p.id,p);edges.push({id:'spur-'+e.id,a:a.id,b:p.id});
+  }
+  const incident=new Map(nodes.map(p=>[p.id,[]]));
+  for(const e of edges){const a=byNode.get(e.a),b=byNode.get(e.b);incident.get(a.id).push(Math.atan2(b.z-a.z,b.x-a.x));incident.get(b.id).push(Math.atan2(a.z-b.z,a.x-b.x));}
+  for(const p of nodes){
+    const angles=incident.get(p.id);
+    if(angles.length===1||angles.some(a=>Math.abs(Math.sin(2*a))>1e-7))p.headings=angles.sort((a,b)=>a-b);
+  }
+  if(curved){
+    const eligible=edges.map(e=>{const a=byNode.get(e.a),b=byNode.get(e.b),leadA=(a.headings?18:R)+8,leadB=(b.headings?18:R)+8;return {e,a,b,leadA,leadB,span:Math.hypot(b.x-a.x,b.z-a.z)-leadA-leadB,rank:random()};})
+      .filter(p=>p.span>=55).sort((a,b)=>a.rank-b.rank);
+    for(const {e,a,b,leadA,leadB,span} of eligible.slice(0,2)){
+      const d=unit(b.x-a.x,b.z-a.z),start={x:a.x+d.x*leadA,z:a.z+d.z*leadA},end={x:b.x-d.x*leadB,z:b.z-d.z*leadB},offset=Math.min(8,span*span/780)*(random()<.5?-1:1);
+      const mid={x:(start.x+end.x)/2-d.z*offset,z:(start.z+end.z)/2+d.x*offset},shift=(p,s)=>({x:p.x+d.x*s,z:p.z+d.z*s}),h=span/6;
+      e.curve=[{c1:shift(start,h),c2:shift(mid,-h),end:mid},{c1:shift(mid,h),c2:shift(end,-h)}];
+    }
+  }
+  // Temporary compiler frames only; the exported definition contains no
+  // meshes, junction templates, or precomputed navigation.
+  const frames=new Map(nodes.map(p=>[p.id,{...p,arms:new Map()}]));
+  const roads=edges.map(e=>{const f=edgeFrame(e,frames);f.a.arms.set(f.ports[0],f);f.b.arms.set(f.ports[1],f);return f;});
+  const roadShapes=[...frames.values()].flatMap(p=>p.headings?junctionGeometry(p,P).envelopes.map(r=>translated(r,p)):[nodeRect(p,-R,-R,R,R)]);
+  for(const e of roads)roadShapes.push(...e.strips(e.startReach,-R,e.length-e.endReach,R));
+  const bounds={minX:-size/2,maxX:size/2,minZ:-size/2,maxZ:size/2},accepted=[],shapes=[];
+  // Centred frontage slots; accept only real polygon fits. Preserve a useful
+  // lot count without forcing a rectangular lot grid at skewed corners.
+  const candidatesLots=[];
+  for(const e of roads)for(const side of [-1,1]){
+    const gap=e.curved?3:.9,first=e.startReach+2,end=e.length-e.endReach-2,choices=[];let used=0;
+    while(end-first-used>=12){const w=12+(random()<.22?2:0);if(end-first-used<w)break;choices.push(w);used+=w+gap;}
+    let start=first+(end-first-used+gap)/2;
+    for(let i=0;i<choices.length;i++){const width=choices[i];candidatesLots.push({l:{id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start,width,depth:18,...(e.curved?{setback:2.5}:{})},e,rank:Math.abs(start+width/2-e.length/2)});start+=width+gap;}
+  }
+  // Prefer mid-block fits; order is stable, seeded street choice independent
+  // of later building count.
+  candidatesLots.sort((a,b)=>a.rank-b.rank||(a.l.id<b.l.id?-1:a.l.id>b.l.id?1:0));
+  for(const {l,e} of candidatesLots){
+    const g=plotGeometry(l,e);if(!inside(g.bounds,bounds)||roadShapes.some(r=>overlap(r,g.bounds))||shapes.some(r=>overlap(r,g.bounds)))continue;
+    // On a curve the access strip in the setback also needs free space.
+    if(e.curved){
+      const t=R*l.side,front=g.frame.origin;
+      const access=polygon([e.at(l.start,t),e.at(l.start+l.width,t),{x:front.x-g.frame.right.x*l.width/2*l.side,z:front.z-g.frame.right.z*l.width/2*l.side},{x:front.x+g.frame.right.x*l.width/2*l.side,z:front.z+g.frame.right.z*l.width/2*l.side}]);
+      if(shapes.some(r=>overlap(r,access)))continue;
+    }
+    accepted.push(l);shapes.push(g.bounds);
+  }
+  lots.splice(0,lots.length,...accepted);
+}
+
 export function compileStreets(streets,bounds,seed=42){
   if(!shape(streets,['profile','nodes','edges','lots',...(Object.hasOwn(streets??{},'buildings')?['buildings']:[])])||streets.profile!=='main-street-v2')error('profile/fields');
   if(!Array.isArray(streets.nodes)||!Array.isArray(streets.edges)||!Array.isArray(streets.lots)||
@@ -119,18 +217,32 @@ export function compileStreets(streets,bounds,seed=42){
   const strip=(material,e,s,t,u,v,relief)=>{for(const r of e.strips(s,t,u,v))surface(material,r,relief);};
   const paint=(kind,e,s,t,u,v)=>{for(const r of e.strips(s,t,u,v))mark(kind,r);};
   for(const raw of streets.nodes){
-    if(!shape(raw,['id','x','z',...(Object.hasOwn(raw,'angle')?['angle']:[])])||!finite(raw.x)||!finite(raw.z)||(raw.angle!==undefined&&!finite(raw.angle)))error('node fields');
+    if(!shape(raw,['id','x','z',...(Object.hasOwn(raw,'angle')?['angle']:[]),...(Object.hasOwn(raw,'headings')?['headings']:[])])||!finite(raw.x)||!finite(raw.z)||(raw.angle!==undefined&&!finite(raw.angle)))error('node fields');
+    if(raw.headings!==undefined){
+      if(!Array.isArray(raw.headings)||raw.headings.length<1||raw.headings.length>4||!raw.headings.every(finite))error('node headings '+raw.id);
+      for(let i=0;i<raw.headings.length;i++)for(let j=0;j<i;j++){
+        const gap=Math.acos(Math.max(-1,Math.min(1,Math.cos(raw.headings[i]-raw.headings[j]))));
+        if(gap<55*Math.PI/180)error('junction headings closer than 55 degrees '+raw.id);
+      }
+    }
     unique(raw);nodes.set(raw.id,{...raw,arms:new Map()});
   }
-  for(const n of sorted(nodes.values()))reserve({id:n.id,...nodeRect(n,-R,-R,R,R)});
+  const degrees=new Map();for(const e of streets.edges)for(const k of [e.a,e.b])degrees.set(k,(degrees.get(k)??0)+1);
+  for(const n of nodes.values())if(n.headings||degrees.get(n.id)===1)n.reach=18;
   for(const raw of sorted(streets.edges)){
     if(!shape(raw,['id','a','b',...(Object.hasOwn(raw,'ports')?['ports']:[]),...(Object.hasOwn(raw,'curve')?['curve']:[])])||!nodes.has(raw.a)||!nodes.has(raw.b)||raw.a===raw.b)error('edge references');
     unique(raw);const e=edgeFrame(raw,nodes),{a,b,length,ports:[d,other]}=e;
     if(a.arms.has(d)||b.arms.has(other))error('duplicate direction '+raw.id);
     a.arms.set(d,e);b.arms.set(other,e);edges.set(raw.id,e);
-    for(const [i,r] of e.strips(R,-R,length-R,R).entries())reserve({id:e.curved?e.id+':strip:'+i:e.id,...r});
+
   }
-  for(const n of nodes.values())if(n.arms.size===0||n.arms.size===1)error('isolated node or unsupported dead end '+n.id);
+  for(const n of sorted(nodes.values())){
+    if(!n.arms.size)error('isolated node '+n.id);
+    if(n.headings&&n.headings.length!==n.arms.size)error('unused authored heading '+n.id);
+    if(n.reach){n.junction=junctionGeometry(n,P);for(const r of n.junction.envelopes)reserve({id:n.id,...translated(r,n)});}
+    else reserve({id:n.id,...nodeRect(n,-R,-R,R,R)});
+  }
+  for(const e of sorted(edges.values()))for(const [i,r] of e.strips(e.startReach,-R,e.length-e.endReach,R).entries())reserve({id:e.curved?e.id+':strip:'+i:e.id,...r});
   const reached=new Set(),stack=[nodes.values().next().value];
   while(stack.length){const n=stack.pop();if(reached.has(n.id))continue;reached.add(n.id);for(const e of n.arms.values())stack.push(e.a===n?e.b:e.a);}
   if(reached.size!==nodes.size)error('disconnected network');
@@ -139,7 +251,7 @@ export function compileStreets(streets,bounds,seed=42){
     if(!shape(raw,['id','road','side','start','width','depth',...(Object.hasOwn(raw,'angle')?['angle']:[]),...(Object.hasOwn(raw,'setback')?['setback']:[])])||!edges.has(raw.road)||![-1,1].includes(raw.side)||
        ![raw.start,raw.width,raw.depth].every(finite)||raw.width<6||raw.depth<6||raw.depth>60||(raw.angle!==undefined&&!finite(raw.angle))||(raw.setback!==undefined&&(!finite(raw.setback)||raw.setback<0||raw.setback>30)))error('lot fields/dimensions');
     unique(raw);const e=edges.get(raw.road),end=raw.start+raw.width;
-    if(raw.start<R+1||end>e.length-R-1)error('lot junction clearance '+raw.id);
+    if(raw.start<e.startReach+1||end>e.length-e.endReach-1)error('lot junction clearance '+raw.id);
     const l=plotGeometry(raw,e),r=l.bounds;
     if(!inside(r,bounds)||envelopes.some(a=>overlap(a,r))||lots.some(a=>overlap(a.bounds,r)))error('lot overlap/bounds '+raw.id);
     lots.push(l);
@@ -186,7 +298,7 @@ export function compileStreets(streets,bounds,seed=42){
         roadPort:{x:p.x,z:p.z},...(frame?{out:{x:-p.dz*l.side,z:p.dx*l.side},width:s1-s0}: {})};
       if(s1-s0<VEHICLE_PROFILES.car.width+.4||stall.local.maxZ-stall.local.minZ<VEHICLE_PROFILES.car.front+VEHICLE_PROFILES.car.rear+.4)error('parking clearance '+stall.id);
       if(s0<mid+half&&s1>mid-half)error('parking overlaps approach '+stall.id);
-      if(s0<R+P.approachTaper||s1>e.length-R-P.approachTaper)error('driveway junction clearance '+stall.id);
+      if(s0<e.startReach+P.approachTaper||s1>e.length-e.endReach-P.approachTaper)error('driveway junction clearance '+stall.id);
       if(!driveByRoad.has(roadKey))driveByRoad.set(roadKey,[]);
       driveByRoad.get(roadKey).push(drive);driveways.push(drive);
       parking.push({...stall,lot:l.id,building:b.id,road:l.road,driveway:drive.id,
@@ -215,7 +327,7 @@ export function compileStreets(streets,bounds,seed=42){
   // or nearby unrelated roads reduce/omit the optional pocket. Same
   // derived triangle drives the pavement and radius-safe navigation box.
   for(const n of sorted(nodes.values()))for(const sx of [-1,1])for(const sz of [-1,1]){
-    if(!n.arms.has(slot(sx,0))||!n.arms.has(slot(0,sz)))continue;
+    if(n.junction||!n.arms.has(slot(sx,0))||!n.arms.has(slot(0,sz)))continue;
     for(let d=CORNER_CHAMFER;d>=1.5;d-=.5){
       const r=nodeRect(n,R*sx,R*sz,(R+d)*sx,(R+d)*sz);
       if(!inside(r,bounds)||envelopes.some(e=>overlap(e,r))||lots.some(l=>overlap(l.bounds,r))||cornerPockets.some(p=>overlap(p.bounds,r)))continue;
@@ -228,6 +340,12 @@ export function compileStreets(streets,bounds,seed=42){
   // Junction is a non-overlapping 3×3 partition: road centre and live arms,
   // otherwise paving. Junction corners join the edge sidewalks exactly.
   for(const n of sorted(nodes.values())){
+    if(n.junction){
+      for(const r of n.junction.surfaces)surface(r.material,translated(r,n));
+      for(const c of n.junction.crossings)crossings.push({id:n.id+'-cross-'+c.d,road:n.arms.get(c.d).id,...translated(c.shape,n),heading:c.heading,center:{x:n.x+c.center.x,z:n.z+c.center.z}});
+      for(const r of n.junction.markings)mark('crossing',translated(r,n));
+      continue;
+    }
     const cuts=[-R,-B,B,R];
     for(let iz=0;iz<3;iz++)for(let ix=0;ix<3;ix++){
       const dx=ix-1,dz=iz-1,d=slot(dx,dz),road=(ix===1&&iz===1)||n.arms.has(d);
@@ -250,21 +368,21 @@ export function compileStreets(streets,bounds,seed=42){
     }
   }
   for(const e of sorted(edges.values())){
-    const end=e.length-R;
-    strip('asphalt',e,R,-A,end,A);
+    const start=e.startReach,end=e.length-e.endReach;
+    strip('asphalt',e,start,-A,end,A);
     for(const side of [-1,1]){
       const drives=driveByRoad.get(e.id+':'+side)??[];
-      let curbAt=R+P.approachTaper;
+      let curbAt=start+P.approachTaper;
       for(const d of drives){strip('curb-concrete',e,curbAt,A*side,d.s0,(A+P.curb)*side);curbAt=d.s1;}
       strip('curb-concrete',e,curbAt,A*side,end-P.approachTaper,(A+P.curb)*side);
       // Short diagonal curb transitions widen only the junction approach.
-      for(const [s,dir] of [[R,1],[end,-1]]){
+      for(const [s,dir] of [[start,1],[end,-1]]){
         const t=s+dir*P.approachTaper,p=(u,v)=>{const {x,z}=e.at(u,v*side);return {x,z};};
         const a=p(s,A),b=p(s,B),c=p(t,A),d=p(s,B+P.curb),f=p(t,A+P.curb);
         cornerTriangles.push({material:'asphalt',points:[a,b,c]},
           {material:'curb-concrete',points:[b,c,f]},{material:'curb-concrete',points:[b,f,d]});
       }
-      let walkAt=R;
+      let walkAt=start;
       for(const d of drives){
         strip('sidewalk-brick',e,walkAt,(A+P.curb)*side,d.s0,(R-P.walk)*side);
         strip('sidewalk-concrete',e,walkAt,(R-P.walk)*side,d.s0,R*side);
@@ -276,23 +394,23 @@ export function compileStreets(streets,bounds,seed=42){
       }
       strip('sidewalk-brick',e,walkAt,(A+P.curb)*side,end,(R-P.walk)*side);
       strip('sidewalk-concrete',e,walkAt,(R-P.walk)*side,end,R*side);
-      for(const [i,r] of e.strips(R,(R-P.walk)*side,end,R*side).entries())walks.push({id:e.id+'-walk-'+side+(e.curved?':'+i:''),road:e.id,...r});
+      for(const [i,r] of e.strips(start,(R-P.walk)*side,end,R*side).entries())walks.push({id:e.id+'-walk-'+side+(e.curved?':'+i:''),road:e.id,...r});
       // Right-hand vehicle envelopes: one lane per direction.
-      const stop=side===1?end-1:R+1;
-      const from=e.at(side===1?R:end,side*A/2),to=e.at(side===1?end:R,side*A/2),stopPoint=e.at(stop,side*A/2);
-      const motion=e.curved?laneSamples(e,side===1?R:end,side*A/2,side===1?end:R):null;
+      const stop=side===1?end-1:start+1;
+      const from=e.at(side===1?start:end,side*A/2),to=e.at(side===1?end:start,side*A/2),stopPoint=e.at(stop,side*A/2);
+      const motion=e.curved?laneSamples(e,side===1?start:end,side*A/2,side===1?end:start):null;
       if(motion)validateLane(e,motion);
       lanes.push({id:e.id+'-lane-'+side,road:e.id,from:{x:from.x,z:from.z},to:{x:to.x,z:to.z},width:P.lane,
         stopLine:{x:stopPoint.x,z:stopPoint.z},stopAxle:Object.fromEntries(Object.entries(VEHICLE_PROFILES).map(([id,v])=>{const {x,z}=e.at(stop-side*(v.front+.2),side*A/2);return [id,{x,z}];})),...(motion?{motion}:{})});
-      const usable=end-R-8,n=Math.max(1,Math.floor(usable/P.lampSpacing)+1);
+      const usable=end-start-8,n=Math.max(1,Math.floor(usable/P.lampSpacing)+1);
       for(let i=0;i<n;i++){
-        const s=R+4+(i+.5)*usable/n;
+        const s=start+4+(i+.5)*usable/n;
         if(drives.some(d=>s>d.s0-.22&&s<d.s1+.22))continue;
         lamps.push({id:e.id+'-lamp-'+side+'-'+i,road:e.id,...(({x,z})=>({x,z}))(e.at(s,side*(A+P.curb+P.verge/2)))});
       }
     }
-    for(let s=R+4;s+3<end-3;s+=9)paint('centre',e,s,-.065,s+3,.065);
-    for(const s of [R+1,end-1])paint('stop',e,s-.12,s===R+1?-A:0,s+.12,s===R+1?0:A);
+    for(let s=start+4;s+3<end-3;s+=9)paint('centre',e,s,-.065,s+3,.065);
+    for(const s of [start+1,end-1])paint('stop',e,s-.12,s===start+1?-A:0,s+.12,s===start+1?0:A);
   }
   const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings,cornerPockets),vehicle=compileVehicleNetwork(nodes,P);
   validateBuildingCorridors(buildings,pedestrian);

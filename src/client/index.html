@@ -41,6 +41,8 @@
     <p id="themeStatus" class="muted" role="status" hidden></p>
     <button id="streetClose" type="button" hidden>Street close-up</button>
     <button id="curveClose" type="button" hidden>Curved street</button>
+    <button id="angledClose" type="button" hidden>Angled junction</button>
+    <button id="deadEndClose" type="button" hidden>Dead end</button>
     <button id="shopClose" type="button" hidden>Shop close-up</button>
     <button id="shopInterior" type="button" hidden>Shop interior</button>
     <label class="field" id="homeStyleRow" hidden>Home design <select id="homeStyle"><option value="brick-bungalow-v1">Brick bungalow</option><option value="cape-cod-v1">Cape Cod cottage</option></select></label>
@@ -75,6 +77,7 @@
       <label class="field">Test shops <input id="shops" type="number" min="0" max="100" required value="0"></label>
       <label class="field">Test homes <input id="homes" type="number" min="0" max="500" required value="0"></label>
       <label class="check"><input id="pedestrianRecovery" type="checkbox"> Improved pedestrian steering/recovery (experimental)</label>
+      <label class="check"><input type="checkbox" id="irregularRoads"> Irregular street layout</label>
       <label class="check"><input type="checkbox" id="curvedRoads"> Curved-road district</label>
       <label class="check"><input id="freeWalking" type="checkbox"> Free outdoor walking (experimental)</label>
       <p class="muted" id="freeWalkingHelp" hidden>Sidewalks preferred; slower grass, personality-dependent unmarked crossings. Uses improved recovery. Building portals and physical collisions remain protected.</p>

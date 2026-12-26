@@ -157,7 +157,7 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
     for(let i=0;i<4;i++)segment(walkLines,pts[i],pts[(i+1)%4],.06);
   }
   for(const l of c.lanes){const p=l.motion?.poses??[l.from,l.to];for(let i=1;i<p.length;i++)segment(vehicleLines,p[i-1],p[i],.07);}
-  for(const j of c.vehicle.junctions)for(const t of c.vehicle.templates[j.mask].paths)
+  for(const j of c.vehicle.junctions)for(const t of c.vehicle.templates[j.template??j.mask].paths)
     for(let i=0;i<t.poses.length-1;i+=8)segment(vehicleLines,j.angle?rotate(t.poses[i],j.angle):t.poses[i],j.angle?rotate(t.poses[Math.min(i+8,t.poses.length-1)],j.angle):t.poses[Math.min(i+8,t.poses.length-1)],.07,j.x,j.z);
   const walkDebug=lines(walkLines,0x66e9b1),vehicleDebug=lines(vehicleLines,0xffb456);
   function debug(walk,vehicle){walkDebug.visible=walk;vehicleDebug.visible=vehicle;}
