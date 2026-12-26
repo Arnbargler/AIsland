@@ -4,6 +4,7 @@
 import {walkPoint,walkSegment,inRect,WALK_RADIUS} from '../shared/mobility.js';
 import {staticClear} from '../shared/world.js';
 import {residentPersonality} from './personality.js';
+import {OutdoorRecovery} from './outdoor-recovery.js';
 import {WalkingSpace,SURFACE,SURFACE_NAMES,SURFACE_SPEED,isRoad} from './walking-space.js';
 
 export const WALK_VETO=Object.freeze({static:1,person:2,'road preference':3,'crossing reserved':4,'vehicle body':5,'approaching vehicle':6});
@@ -16,12 +17,12 @@ export function walkingPreferences(t){
   return {roadWaitSeconds:Math.max(0,1.5+5*patience+5*anxiety-6*rebellious),
     roadCost:1.25+.9*anxiety+.6*(1-rebellious)+.25*patience,
     grassCost:FREE_WALK_POLICY.grassCost+.2*patience,
-    reach:1.8+assertive*(FREE_WALK_POLICY.maxReach-1.8),
+    reach:1.8+assertive*(FREE_WALK_POLICY.maxReach-1.8),patience,
     reconsiderSeconds:5+7*persistence+3*patience,assertive};
 }
 export class FreeWalking{
   constructor(k){
-    this.k=k;this.space=new WalkingSpace(k.world);this.preferences=new Map();this.last=new Map();
+    this.k=k;this.space=new WalkingSpace(k.world);this.preferences=new Map();this.last=new Map();this.advanced=new OutdoorRecovery(this);
     this.counters={departures:0,rejoins:0,grassEntries:0,roadEntries:0,unmarkedEntries:0,roadPreferenceWaits:0,detours:0,detoursFinished:0,detoursBlocked:0,
       approachingVehicleWaits:0,driverBrakeSteps:0,driverRoadYields:0};
   }
@@ -29,7 +30,7 @@ export class FreeWalking{
     const k=this.k,id=k.id[i];this.preferences.set(id,walkingPreferences(residentPersonality(k.config.seed,id)));
     this.refresh(i);
   }
-  remove(id){this.preferences.delete(id);this.last.delete(id);}
+  remove(id){this.preferences.delete(id);this.last.delete(id);this.advanced.remove(id);this.k.traffic?.forgetWalker(id);}
   outdoor(i){return outdoorLink(this.k.street.net.links[this.k.walkLink[i]]);}
   surface(i,x,z){
     const l=this.k.street.net.links[this.k.walkLink[i]];
@@ -73,17 +74,20 @@ export class FreeWalking{
     const ordinary=inside&&l.kind!=='crossing';
     if(!ordinary&&!this.permits(i,x,z,nx,nz,true))return false;
     if(!k.grid.clear(i,x,z,nx,nz,k.x,k.z,2*WALK_RADIUS))return this.deny(i,'person');
-    if(!ordinary&&k.traffic&&!k.traffic.canWalkFree(i,x,z,nx,nz,true))return false;
+    if(k.traffic&&(!ordinary||k.traffic.egress.has(k.id[i]))){
+      const egress=k.recovery.states.get(k.id[i])?.freePlan?.egressVehicle??0;
+      if(!k.traffic.canWalkFree(i,x,z,nx,nz,true,egress))return false;
+    }
     return true;
   }
-  probe(i,x,z,nx,nz){
+  probe(i,x,z,nx,nz,egress=0){
     const k=this.k;
     return this.clear(i,x,z,nx,nz)&&staticClear(k.world,x,z,nx,nz)&&this.permits(i,x,z,nx,nz)&&
-      k.grid.clear(i,x,z,nx,nz,k.x,k.z,2*WALK_RADIUS)&&(!k.traffic||k.traffic.canWalkFree(i,x,z,nx,nz,false));
+      k.grid.clear(i,x,z,nx,nz,k.x,k.z,2*WALK_RADIUS)&&(!k.traffic||k.traffic.canWalkFree(i,x,z,nx,nz,false,egress));
   }
   moved(i,x,z,nx,nz){
     const k=this.k,l=k.street.net.links[k.walkLink[i]],from=k.walkSurface[i],to=this.surface(i,nx,nz);
-    k.walkSurface[i]=to;
+    k.walkSurface[i]=to;k.traffic?.noteWalkingMove(k.id[i],nx,nz);
     if(to!==from){
       if(to===SURFACE.grass)this.counters.grassEntries++;
       if(!isRoad(from)&&isRoad(to))this.counters.roadEntries++;
@@ -134,12 +138,15 @@ export class FreeWalking{
   }
   continueDetour(i,s){
     const k=this.k;let p=s.freeTarget,dx=p.x-k.x[i],dz=p.z-k.z[i],distance=Math.hypot(dx,dz);
-    if(distance<=FREE_WALK_POLICY.rejoinDistance){
-      if(!p.next){s.freeTarget=null;this.counters.detoursFinished++;return false;}
+    if(distance<=(s.freePlan?.kind? .025:FREE_WALK_POLICY.rejoinDistance)){
+      if(!p.next){
+        s.freeTarget=null;this.counters.detoursFinished++;
+        this.advanced.finish(i,s,'completed');return false;
+      }
       p=s.freeTarget=p.next;dx=p.x-k.x[i];dz=p.z-k.z[i];distance=Math.hypot(dx,dz);
     }
     if(k.tryMove(i,Math.atan2(dz,dx),Math.min(k.speed[i]*this.factor(i)/k.config.hz,distance)))return true;
-    s.freeTarget=null;this.counters.detoursBlocked++;return false;
+    s.freeTarget=null;this.counters.detoursBlocked++;this.advanced.finish(i,s,'blocked');return false;
   }
   transfer(i,previous){const k=this.k;if(outdoorLink(previous)&&this.outdoor(i)&&!walkPoint(previous,k.x[i],k.z[i]))this.counters.rejoins++;this.refresh(i);}
   stats(){
@@ -149,12 +156,12 @@ export class FreeWalking{
       if(this.outdoor(i)&&!walkPoint(k.street.net.links[k.walkLink[i]],k.x[i],k.z[i]))outside++;
       if(k.recovery.states.get(k.id[i])?.freeTarget)detouring++;
     }
-    return {...this.counters,surfaces:on,offCorridor:outside,detouring};
+    return {...this.counters,surfaces:on,offCorridor:outside,detouring,expanded:this.advanced.stats()};
   }
   inspect(i){
     const k=this.k,id=k.id[i],l=k.street.net.links[k.walkLink[i]],s=k.recovery.states.get(id);
     return {surface:SURFACE_NAMES[k.walkSurface[i]],speedFactor:this.factor(i),outdoor:this.outdoor(i),offCorridor:this.outdoor(i)&&!walkPoint(l,k.x[i],k.z[i]),
-      anchor:l.id,lastVeto:k.walkVeto[i]?{reason:vetoNames[k.walkVeto[i]-1],secondsAgo:(k.tick-k.walkVetoTick[i])/k.config.hz}:null,preferences:this.preferences.get(id),noProgressSeconds:this.waitSeconds(i),detourTarget:s?.freeTarget??null,lastDetour:this.last.get(id)??null};
+      anchor:l.id,lastVeto:k.walkVeto[i]?{reason:vetoNames[k.walkVeto[i]-1],secondsAgo:(k.tick-k.walkVetoTick[i])/k.config.hz}:null,preferences:this.preferences.get(id),noProgressSeconds:this.waitSeconds(i),detourTarget:s?.freeTarget??null,lastDetour:this.last.get(id)??null,expanded:this.advanced.inspect(id),expandedPlan:s?.freePlan??null,escaping:!!k.traffic?.egress.has(id)};
   }
   verify(i){
     const k=this.k,id=k.id[i];

@@ -2,7 +2,7 @@
 // most, bounded history and no inspector traffic while closed/hidden.
 const $=id=>document.getElementById(id);
 const reasons={pedestrian:'Pedestrian priority',conflict:'Conflicting turn',exit:'Exit blocked',leader:'Vehicle ahead','vehicle-clearance':'Vehicle clearance','pedestrian-clearance':'Pedestrian clearance'};
-const details={'crossing-request':'Pedestrian requested entry','crossing-occupied':'Pedestrian on crossing','conflicting-turn':'Conflicting turn reserved','exit-occupied':'Exit lane occupied','exit-reserved':'Exit lane reserved','exit-too-short':'Exit too short','following-gap':'Following gap','swept-body':'Swept footprint blocked'};
+const details={'crossing-request':'Pedestrian requested entry','crossing-occupied':'Pedestrian on crossing','conflicting-turn':'Conflicting turn reserved','exit-occupied':'Exit lane occupied','exit-reserved':'Exit lane reserved','exit-too-short':'Exit too short','following-gap':'Following gap','swept-body':'Swept footprint blocked','pedestrian-egress':'Waiting for pedestrian to clear reserved crossing','unmarked-road-ahead':'Pedestrian on road ahead','pedestrian-ahead':'Pedestrian ahead'};
 const reason=r=>reasons[r]??'—',seconds=n=>Number.isFinite(n)?n.toFixed(2)+' s':'—',label=v=>(v.type==='bus'?'Bus':'Car')+' #'+(v.id-0x80000000);
 export function createTrafficInspector({send,view,focus,revision,metadata,changed,closeSettings}){
   const panel=$('inspectorPanel'),button=$('inspectorButton');

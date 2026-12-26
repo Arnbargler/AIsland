@@ -430,7 +430,18 @@ function updateUI(){
       ['Road entries / unmarked entries',f.roadEntries+' / '+f.unmarkedEntries],
       ['Detours started / reached / blocked',f.detours+' / '+f.detoursFinished+' / '+f.detoursBlocked],
       ['Road preference / approaching car vetoes',f.roadPreferenceWaits+' / '+f.approachingVehicleWaits],
-      ['Vehicle pedestrian braking steps',f.driverBrakeSteps],['Unmarked-road yield steps',f.driverRoadYields]]);}
+      ['Vehicle pedestrian braking steps',f.driverBrakeSteps],['Unmarked-road yield steps',f.driverRoadYields],
+      ...(f.expanded?[
+        ['Expanded searches / failed / deferred',f.expanded.searches+' / '+f.expanded.searchFailures+' / '+f.expanded.searchDeferred],
+        ['4 / 6 / 10 m searches',f.expanded.expanded4+' / '+f.expanded.expanded6+' / '+f.expanded.expanded10],
+        ['Expanded search budget / tick',f.expanded.searchBudget],['Expanded swept probes',f.expanded.probes],
+        ['Object-shaped / wide / vehicle-yield plans',f.expanded.shapedPlans+' / '+f.expanded.widePlans+' / '+f.expanded.yieldPlans],
+        ['Expanded plans active / completed',f.expanded.active+' / '+f.expanded.completed],
+        ['Expanded blocked / cancelled',f.expanded.blocked+' / '+f.expanded.cancelled],
+        ['Approach changes / remembered obstacles invalidated',f.expanded.sideChanges+' / '+f.expanded.memoriesInvalidated],
+        ['Sims remembering local obstacles',f.expanded.remembering],
+        ['Reserved-crossing escapes / active Sims',f.expanded.reservedEscapes+' / '+f.expanded.escaping],
+        ['Stopped-vehicle escape yield steps',f.expanded.egressYieldSteps]]:[])]);}
     $('recoveryPanel').hidden=!s.pedestrianRecovery;
     if(s.pedestrianRecovery){const r=s.pedestrianRecovery;rows('recoveryStats',[
       ['Tracked / stalled (2s+)',r.tracked+' / '+r.stalled],['Yield holding / retreating',r.yielding+' / '+r.retreating],

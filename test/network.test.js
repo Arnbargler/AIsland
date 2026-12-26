@@ -276,10 +276,12 @@ for(const mode of ['inline','worker'])test(mode+' free walking reset, live stats
     await until(()=>a.frames.some(f=>f.revision===2)&&stats(2));
     assert.equal(world(2).config.freeWalking,true);assert.equal(world(2).config.pedestrianRecovery,true);
     assert.equal(Object.values(stats(2).freeWalking.surfaces).reduce((a,b)=>a+b,0),20);
+    assert.ok(stats(2).freeWalking.expanded.searchBudget>0);assert.ok('reservedEscapes' in stats(2).freeWalking.expanded);
     a.ws.send(JSON.stringify({type:'inspect-resident',request:1,revision:2,residentId:1}));
     const result=()=>a.messages.find(m=>m.type==='resident-inspection'&&m.request===1);
     await until(()=>result());assert.ok(result().ok);
     assert.ok(result().inspection.selected.freeWalking.anchor);
+    assert.ok(Array.isArray(result().inspection.selected.freeWalking.expanded.memories));
     assert.ok('rebelliousness' in result().inspection.selected.traits);
     assert.ok((await service.command('verify')).ok);
     a.ws.send(JSON.stringify({type:'reset',config:{...config,freeWalking:false,pedestrianRecovery:true}}));

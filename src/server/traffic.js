@@ -3,7 +3,7 @@ import {MAX_SNAPSHOT_VEHICLES,MAX_VEHICLES_PER_TYPE} from '../shared/protocol.js
 import {SpatialGrid} from './grid.js';
 import {SURFACE,isRoad} from './walking-space.js';
 import {FREE_WALK_POLICY} from './free-walking.js';
-import {boundsOf,expand,anyNearby,overlaps,circleOverlaps,sweptBody,segmentRect,walkerHitsVehicle} from './vehicle-collision.js';
+import {boundsOf,expand,anyNearby,overlaps,circleOverlaps,sweptBody,segmentRect,segmentRectRange,segmentHitsHull,walkerHitsVehicle} from './vehicle-collision.js';
 
 export {MAX_VEHICLES_PER_TYPE};
 export const MAX_VEHICLES=MAX_SNAPSHOT_VEHICLES,DEFAULT_CARS=16,DEFAULT_BUSES=4;
@@ -60,7 +60,7 @@ export class Traffic {
       }
     }
     this.grid=new SpatialGrid(kernel.world.bounds,Math.max(64,cars+buses),12);
-    this.waitingPedIds=new Set();
+    this.waitingPedIds=new Set();this.egress=new Map();this.egressHolders=new Map();this.grantSweeps=new WeakMap();
     this.statsData={turnsCompleted:0,grants:0,pedestrianYields:0,vehicleYields:0,crossingsCleared:0,compatibleGrants:0,collisionStops:0,exitWaits:0,conflictWaits:0,leaderWaits:0,maxVehicleWaitSeconds:0,maxPedestrianWaitSeconds:0};
     this.pedWaitRun=new Map();this.pedWaitingNow=0;this.vehicleWaitingNow=0;
     const total=cars+buses,types=Array.from({length:total},(_,i)=>i<buses?'bus':'car');
@@ -115,6 +115,15 @@ export class Traffic {
     return id;
   }
   crossOccupied(c){return !!this.crossOccupant(c);}
+  safeLockedOccupants(c){
+    const k=this.k;
+    return !anyNearby(k.grid,c.rect,i=>inRect(c.rect,k.x[i],k.z[i])&&
+      (()=>{
+        const owner=this.byId(this.egress.get(k.id[i])?.get(c.i));
+        return !owner||!c.locks.has(owner.slot)||owner.speed>=.05||!this.egressHolders.get(owner.id)?.has(k.id[i])||
+          !this.reservedEscapeClear(c,k.x[i],k.z[i],k.x[i],k.z[i],owner.slot);
+      })());
+  }
   recordBlock(v,kind,id,at,detail){
     if(v.waitReason)return;
     v.blockerKind=kind;v.blockerId=id;v.blockerAt=at;v.blockerDetail=detail;
@@ -137,25 +146,120 @@ export class Traffic {
   // Free walkers are classified by their actual swept positions, not
   // the graph link they happen to be following. Read-only probes never
   // request a crossing or count a wait.
-  canWalkFree(i,x,z,nx,nz,record=false){
+  // Cold, read-only obstacle query. The previous tick's wait identity
+  // survives beginTick; the current live block fields are reset before Sims.
+  walkingObstacle(i,x,z,nx,nz,reach){
+    const k=this.k,id=k.id[i],radius=reach+AXLE_REACH+WALK_RADIUS;
+    let best=null,score=Infinity;
+    anyNearby(this.grid,{minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius},j=>{
+      const v=this.vehicles[j],p=v.pose,d=Math.hypot(p.x-x,p.z-z);
+      if(d>radius)return false;
+      const yielding=isRoad(k.walkSurface[i])&&(this.egressHolders.get(v.id)?.has(id)||
+        v.stoppedTicks>0&&v.lastWaitBlockerKind==='pedestrian'&&v.lastWaitBlockerId===id&&!this.remainingClear(v,x,z,x,z,1));
+      if(!yielding&&!walkerHitsVehicle(x,z,nx,nz,p,v.profile))return false;
+      const value=d-(yielding?100:0);
+      if(value<score||(value===score&&v.id<best.v.id)){score=value;best={v,yielding};}
+      return false;
+    });
+    return best;
+  }
+  // Refuges and cooperative escapes must respect the remainder of other
+  // committed movements. Cache the conservative swept
+  // hulls for the whole grant (including approach and rear-clearance).
+  // The cache is derived data; it is never a reservation or wait timeout.
+  grantProgress(v){
+    const t=v.grant.turn;return v.phase==='turn'?v.s:v.grant.exiting?t.motion.length+v.s:v.s-t.from.length;
+  }
+  grantEnvelope(v){
+    let shapes=this.grantSweeps.get(v.grant);if(shapes)return shapes;
+    const t=v.grant.turn,start=t.from.stops[v.name]-t.from.length,end=t.motion.length+v.profile.rear+RELEASE_GAP;
+    const pose=s=>s<0?lanePose(t.from,t.from.length+s):s<=t.motion.length?turnPose(t,s):lanePose(t.to,s-t.motion.length);
+    shapes=[];
+    for(const [from,to] of [[start,0],[0,t.motion.length],[t.motion.length,end]]){
+      for(let a=from;a<to-EPS;){
+        const b=Math.min(to,a+MAX_SUBSTEP),poly=sweptBody(pose(a),pose(b),v.profile);
+        shapes.push({from:a,to:b,poly,bounds:boundsOf(poly,WALK_RADIUS+.05)});a=b;
+      }
+    }
+    this.grantSweeps.set(v.grant,shapes);return shapes;
+  }
+  remainingClear(v,x,z,nx,nz,horizon=Infinity){
+    if(!v.grant){
+      const end=Math.min(v.lane.length,v.s+Math.min(3,horizon)),poly=sweptBody(v.pose,lanePose(v.lane,end),v.profile);
+      return !segmentHitsHull(x,z,nx,nz,poly,WALK_RADIUS+.05);
+    }
+    const s=this.grantProgress(v),end=s+horizon;
+    for(const a of this.grantEnvelope(v)){
+      if(a.to<s-EPS||a.from>end+EPS||!segmentRect(x,z,nx,nz,a.bounds))continue;
+      if(segmentHitsHull(x,z,nx,nz,a.poly,WALK_RADIUS+.05))return false;
+    }
+    return true;
+  }
+  // The portion inside the reserved rectangle must be outside all other
+  // lock holders' remaining envelopes. The cooperating owner stays stopped
+  // while the admitted walker occupies its crossing. The ordinary body
+  // and moving-vehicle sweeps still check the ENTIRE movement.
+  reservedEscapeClear(c,x,z,nx,nz,stoppedSlot=-1){
+    const r=segmentRectRange(x,z,nx,nz,c.rect);if(!r)return true;
+    const dx=nx-x,dz=nz-z,a=x+dx*r[0],b=z+dz*r[0],p=x+dx*r[1],q=z+dz*r[1];
+    for(const slot of c.locks)if(slot!==stoppedSlot&&!this.remainingClear(this.vehicles[slot],a,b,p,q))return false;
+    return true;
+  }
+  noteWalkingMove(id,x,z){
+    const records=this.egress.get(id);if(!records)return;
+    for(const [ci,owner] of records)if(!this.crossings[ci].locks.size||!inRect(this.crossings[ci].rect,x,z)){
+      records.delete(ci);
+      if(![...records.values()].includes(owner)){
+        const holders=this.egressHolders.get(owner);holders?.delete(id);if(!holders?.size)this.egressHolders.delete(owner);
+      }
+    }
+    if(!records.size)this.egress.delete(id);
+  }
+  forgetWalker(id){
+    for(const owner of this.egress.get(id)?.values()??[]){
+      const holders=this.egressHolders.get(owner);holders?.delete(id);if(!holders?.size)this.egressHolders.delete(owner);
+    }
+    this.egress.delete(id);
+  }
+  // A stopped vehicle may cooperate with the specific road walker it
+  // cannot pass. Once the walker enters its locked crossing, the grant
+  // remains owned but the vehicle yields until real physical egress.
+  // Other compatible grant holders must have a clear remaining sweep.
+  canOfferEscape(v,id){
+    return !!v?.grant&&v.speed<.05&&(this.egressHolders.get(v.id)?.has(id)||
+      v.stoppedTicks>0&&v.lastWaitBlockerKind==='pedestrian'&&v.lastWaitBlockerId===id);
+  }
+  canWalkFree(i,x,z,nx,nz,record=false,egressVehicle=0){
     const k=this.k,f=k.free,l=k.street.net.links[k.walkLink[i]];
     if(!f.outdoor(i))return true; // strict compiled doorway/interior
-    if(l.kind!=='crossing'&&walkSegment(l,x,z,nx,nz))return true; // proven non-road path
+    const id=k.id[i],admitted=this.egress.get(id);
+    if(l.kind!=='crossing'&&walkSegment(l,x,z,nx,nz)&&!admitted&&!egressVehicle)return true; // proven non-road path
     // A live marked-crossing grant is still an actual protected region,
     // even when approached from a different link or off the network.
-    let crossed=-1;
+    let crossed=-1,escapes=null;
+    const from=f.surface(i,x,z),to=f.surface(i,nx,nz);
+    const escape=egressVehicle&&this.byId(egressVehicle),offer=this.canOfferEscape(escape,id);
     const locked=f.space.crossingHit(x,z,nx,nz,ci=>{
       const c=this.crossings[ci];
-      if(inRect(c.rect,x,z))return false;
-      if(c.locks.size)return true;
-      crossed=ci;return false;
+      const inside=inRect(c.rect,x,z);
+      if(c.locks.size){
+        // Ordinary entries are still forbidden. A cooperating stopped
+        // holder yields to its admitted escapee; all other swept paths
+        // remain excluded, including while moving inside the rectangle.
+        const owner=this.byId(admitted?.get(ci));
+        const cooperating=owner&&c.locks.has(owner.slot)&&owner.speed<.05?owner:offer&&c.locks.has(escape.slot)?escape:null;
+        if(inside)return !this.reservedEscapeClear(c,x,z,nx,nz,cooperating?.slot);
+        if(!cooperating||!isRoad(from)||!this.reservedEscapeClear(c,x,z,nx,nz,cooperating.slot))return true;
+        if(record&&inRect(c.rect,nx,nz)){escapes??=new Map();escapes.set(ci,cooperating.id);}
+        return false;
+      }
+      if(!inside)crossed=ci;return false;
     });
     if(locked){
       if(record)f.deny(i,'crossing reserved');
       if(record&&!this.waitingPedIds.has(k.id[i])){this.waitingPedIds.add(k.id[i]);this.statsData.pedestrianYields++;this.pedWaitingNow++;}
       return false;
     }
-    const from=f.surface(i,x,z),to=f.surface(i,nx,nz);
     // For a new roadway entry, allow braking room for approaching traffic.
     // A walker already in the road must be able to escape; only actual
     // swept-body/marked-reservation clearance applies to further steps.
@@ -188,6 +292,14 @@ export class Traffic {
       return false;
     }
     if(record&&crossed>=0&&!this.crossings[crossed].requested)this.crossings[crossed].requested=k.id[i];
+    if(escapes){
+      let entries=this.egress.get(id);if(!entries)this.egress.set(id,entries=new Map());
+      for(const [ci,owner] of escapes)if(!entries.has(ci)){
+        entries.set(ci,owner);let holders=this.egressHolders.get(owner);
+        if(!holders)this.egressHolders.set(owner,holders=new Set());holders.add(id);
+        f.advanced.counters.reservedEscapes++;
+      }
+    }
     return true;
   }
   walkDenied(i){return this.waitingPedIds.has(this.k.id[i]);}
@@ -304,6 +416,13 @@ export class Traffic {
   }
   advance(v,dt){
     let limit=Infinity,target=SPEED[v.name];
+    const escapees=this.egressHolders.get(v.id);
+    if(escapees?.size){
+      const id=escapees.values().next().value;
+      this.recordBlock(v,'pedestrian',id,v.grant.turn.junction.id,'pedestrian-egress');
+      this.wait(v,'pedestrian');this.k.free.advanced.counters.egressYieldSteps++;
+      v.speed=0;return; // actual admitted pedestrian physically in a locked crossing
+    }
     if(v.phase==='lane'){
       const upcoming=!v.grant,enter=v.grant&&!v.grant.exiting;
       if(upcoming)limit=Math.max(0,v.lane.stops[v.name]-v.s);
@@ -389,7 +508,7 @@ export class Traffic {
       moving:this.vehicles.filter(v=>v.speed>.05).length,waiting:this.vehicleWaitingNow,pedestriansWaiting:this.pedWaitingNow,
       committed:this.vehicles.filter(v=>v.grant).length,...this.statsData};
   }
-  digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next.id,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason])];}
+  digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next.id,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason,...(this.k.free?[v.lastWaitBlockerId,v.lastWaitBlockerKind]:[])]),...(this.k.free?[[...this.egress].map(([id,set])=>[id,[...set]])]:[])];}
   verify(){
     const ids=new Set(),k=this.k;
     for(const v of this.vehicles){
@@ -403,13 +522,24 @@ export class Traffic {
       if(this.grid.cell[v.slot]!==this.grid.col(p.x)+this.grid.row(p.z)*this.grid.width||this.bodyBlocked(v.slot,v.body))return false;
       if(v.grant){
         const t=v.grant.turn;
-        if(!t.junction.grants.has(v.slot)||t.crossings.some(c=>!c.locks.has(v.slot)||this.crossOccupied(c)))return false;
+        if(!t.junction.grants.has(v.slot)||t.crossings.some(c=>!c.locks.has(v.slot)||!this.safeLockedOccupants(c)))return false;
         for(const i of t.junction.grants)if(i!==v.slot&&t.path.conflicts.includes(this.vehicles[i].grant.turn.index))return false;
       }
     }
     for(const l of this.lanes)for(const i of l.occupants){const v=this.vehicles[i];if(!v||v.phase!=='lane'||v.lane!==l)return false;}
     for(const j of this.junctions)for(const i of j.grants)if(this.vehicles[i]?.grant?.turn.junction!==j)return false;
     for(const c of this.crossings)for(const i of c.locks)if(!this.vehicles[i]?.grant?.turn.crossings.includes(c))return false;
+    for(const [id,records] of this.egress){
+      const i=k.slots.get(id);if(i===undefined||!records.size)return false;
+      for(const [ci,owner] of records){
+        const c=this.crossings[ci],v=this.byId(owner);
+        if(!c||!v||!c.locks.has(v.slot)||!inRect(c.rect,k.x[i],k.z[i])||!this.egressHolders.get(owner)?.has(id))return false;
+      }
+    }
+    for(const [owner,ids] of this.egressHolders){
+      if(!ids.size)return false;
+      for(const id of ids)if(![...this.egress.get(id)?.values()??[]].includes(owner))return false;
+    }
     return true;
   }
 }

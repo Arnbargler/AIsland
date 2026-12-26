@@ -69,6 +69,15 @@ export class WalkingSpace{
   clear(x,z,nx,nz){
     return !this.solids.any(x,z,nx,nz,WALK_RADIUS,r=>hitsRect(x,z,nx,nz,r,WALK_RADIUS));
   }
+  blockingSolid(x,z,nx,nz){
+    let best=null,distance=Infinity;
+    this.solids.any(x,z,nx,nz,WALK_RADIUS,r=>{
+      if(!hitsRect(x,z,nx,nz,r,WALK_RADIUS))return false;
+      const d=Math.hypot(Math.max(r.minX-x,0,x-r.maxX),Math.max(r.minZ-z,0,z-r.maxZ));
+      if(d<distance||(d===distance&&r.id<best?.id)){distance=d;best=r;}return false;
+    });
+    return best;
+  }
   crossingHit(x,z,nx,nz,predicate){
     return this.crossings.any(x,z,nx,nz,0,r=>hitsRect(x,z,nx,nz,r,0)&&predicate(r.i));
   }

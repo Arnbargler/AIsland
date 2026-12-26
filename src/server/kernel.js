@@ -193,7 +193,7 @@ export class Kernel {
       if(this.street){
         const p=this.street.waypoint(i);if(!p){this.recovery?.cancelDecision(this.id[i]);continue;}waypoint=p;
         dx=p.x-this.x[i];dz=p.z-this.z[i];distance=Math.hypot(dx,dz);
-        if(distance<=1e-8){this.recovery?.cancelDecision(this.id[i]);continue;}
+        if(distance<=1e-8&&!this.traffic?.egress.has(this.id[i])){this.recovery?.cancelDecision(this.id[i]);continue;}
       }else{
         let c=this.corner[i], p=c<0?null:this.world.corners[c];
         dx=(p?p.x:this.tx[i])-this.x[i],dz=(p?p.z:this.tz[i])-this.z[i], distance=Math.hypot(dx,dz);
@@ -322,7 +322,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||(this.free&&!this.free.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.residents||this.residents.verify());
+    return (!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.residents||this.residents.verify())&&(!this.free||this.free.advanced.verify());
   }
   digest(){
     const hash=createHash('sha256');
@@ -332,6 +332,7 @@ export class Kernel {
     if(this.traffic)hash.update(JSON.stringify(this.traffic.digest()));
     if(this.activities)hash.update(JSON.stringify(this.activities.digest()));
     if(this.recovery)hash.update(JSON.stringify(this.recovery.digest()));
+    if(this.free)hash.update(JSON.stringify(this.free.advanced.digest()));
     if(this.curtains)hash.update(JSON.stringify(this.curtains.digest()));
     if(this.residents)hash.update(JSON.stringify(this.residents.digest()));
     return hash.digest('hex');

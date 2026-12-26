@@ -46,11 +46,31 @@ export function circleOverlaps(poly,x,z,r=WALK_RADIUS){
 }
 // Conservative segment-vs-AABB; also used in local vehicle coordinates,
 // expanding by pedestrian radius (square corners are deliberately safe).
+export function segmentRectRange(x,z,nx,nz,r){
+  let lo=0,hi=1;
+  for(const [p,d,min,max] of [[x,nx-x,r.minX,r.maxX],[z,nz-z,r.minZ,r.maxZ]]){
+    if(Math.abs(d)<1e-12){if(p<min||p>max)return null;}
+    else{const a=(min-p)/d,b=(max-p)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));if(lo>hi)return null;}
+  }
+  return [lo,hi];
+}
 export function segmentRect(x,z,nx,nz,r){
   let lo=0,hi=1;
   for(const [p,d,min,max] of [[x,nx-x,r.minX,r.maxX],[z,nz-z,r.minZ,r.maxZ]]){
     if(Math.abs(d)<1e-12){if(p<min||p>max)return false;}
     else{const a=(min-p)/d,b=(max-p)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));if(lo>hi)return false;}
+  }
+  return true;
+}
+// Clip a pedestrian centre segment against radius-expanded halfplanes of
+// a CCW swept convex hull. Square expanded corners are conservative.
+export function segmentHitsHull(x,z,nx,nz,poly,r=WALK_RADIUS){
+  let lo=0,hi=1;
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1];
+    const u=dx*(z-a[1])-dz*(x-a[0])+r*Math.hypot(dx,dz),v=dx*(nz-z)-dz*(nx-x);
+    if(Math.abs(v)<1e-12){if(u<0)return false;continue;}
+    const t=-u/v;if(v>0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return false;
   }
   return true;
 }

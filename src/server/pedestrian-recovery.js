@@ -27,11 +27,11 @@ export class PedestrianRecovery {
   }
   get budget(){return this.scheduler.budget;}
   ticks(seconds){return Math.max(1,Math.ceil(seconds*this.k.config.hz));}
-  beginTick(){this.scheduler.beginTick(this.k.tick);this.memory.beginTick();}
+  beginTick(){this.scheduler.beginTick(this.k.tick);this.memory.beginTick();this.k.free?.advanced.beginTick();}
   cancelDecision(id){this.scheduler.cancel(id);}
   clear(id){this.cancelDecision(id);this.states.delete(id);}
   // Only called when a normal route is replaced or actually arrives.
-  routeChanged(i){this.clear(this.k.id[i]);}
+  routeChanged(i){const s=this.states.get(this.k.id[i]);if(s)this.k.free?.advanced.finish(i,s,'cancelled');this.clear(this.k.id[i]);}
   state(i,p,d){
     const k=this.k,id=k.id[i];
     let s=this.states.get(id);
@@ -156,6 +156,8 @@ export class PedestrianRecovery {
       // held detour (including backwards), then use existing bounded memory
       // and optional-goal policy when meaningful progress repeatedly fails.
       const prefs=k.free.preferences.get(id);
+      if(k.free.advanced.attempt(i,s,angle,distance,stale)){this.counters.steers++;return true;}
+      if(k.traffic?.egress.has(id))return false; // keep finding physical egress, not a new trip
       if(!s.retreat&&stale>=prefs.reconsiderSeconds&&k.tick>=s.nextRetreat){
         s.nextRetreat=k.tick+this.ticks(p.retreatRetry)+id%this.lookTicks;
         const obstruction=this.memory.observe(i,angle,distance);
@@ -210,7 +212,7 @@ export class PedestrianRecovery {
     const k=this.k,p=this.policy,id=k.id[i];let s=this.states.get(id);const free=k.free?.outdoor(i)&&!s?.retreat;
     // Crossing arbitration is unchanged; the caller uses legacy movement.
     if(s){
-      if(s.waypoint!==waypoint){s.waypoint=waypoint;s.best=distance;s.lastProgress=k.tick;s.goodSince=0;if(k.free)s.freeTarget=null;}
+      if(s.waypoint!==waypoint){s.waypoint=waypoint;s.best=distance;s.lastProgress=k.tick;s.goodSince=0;if(k.free&&!(free&&s.freePlan?.kind==='yield')){k.free.advanced.finish(i,s,'cancelled');s.freeTarget=null;}}
       if(distance<s.best-p.progressDistance){s.best=distance;s.lastProgress=k.tick;}
       if(!s.retreat){
         const forward=distance+s.tail[k.walkCursor[i]];
@@ -240,6 +242,16 @@ export class PedestrianRecovery {
           s.nextDecision=s.headingUntil;this.counters.steers++;return true;
         }
       }
+    }
+    if(free&&k.traffic?.egress.has(id)){
+      // If a detour was interrupted inside a reserved crossing, continue
+      // looking for a refuge instead of stopping at the original waypoint.
+      s??=this.state(i,waypoint,distance);
+      if(k.tick>=s.nextDecision&&this.scheduler.ready(id)){
+        const timing=k.timing,t=timing?.mark(),moved=this.decide(i,s,angle,distance,length,(k.tick-s.lastForward)/k.config.hz);
+        if(timing)timing.add('localDecisions',t);return moved;
+      }
+      return false;
     }
     if(k.tryMove(i,angle,length)){
       if(s)this.cancelDecision(id);

@@ -185,7 +185,10 @@ export class StreetWalking {
       cursor++;k.walkCursor[i]=cursor;k.walkLink[i]=next.link;k.detourUntil[i]=0;k.free?.transfer(i,currentLink);
     }
     const p=route[cursor];
-    if(cursor===route.length-1&&Math.hypot(p.x-k.x[i],p.z-k.z[i])<=ARRIVAL){
+    // An admitted escape must physically leave the locked crossing before
+    // declaring arrival (including an optional roaming target on the stripes).
+    // The original target is retained and can be reached after the vehicle.
+    if(cursor===route.length-1&&Math.hypot(p.x-k.x[i],p.z-k.z[i])<=ARRIVAL&&!k.traffic?.egress.has(k.id[i])){
       if(k.recovery?.finishTemporary(i))return null;
       k.recovery?.routeChanged(i);k.arrivals++;k.curtains?.arrived(i);if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
     }
