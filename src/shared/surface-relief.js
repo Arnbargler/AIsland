@@ -1,3 +1,4 @@
+import {vertices,rotate} from './planar.js';
 // Derived, at-grade presentation geometry. X/Z navigation stays on the
 // existing flat street compiler; no height data is sent in snapshots.
 // The same planar pieces drive the surface mesh and the client height query.
@@ -8,7 +9,7 @@ export const ROAD_CORNER_CHAMFER=2;
 export const BUILDING_BASE_Y=SURFACE_HEIGHT.floor-FLOOR_THICKNESS;
 const H=SURFACE_HEIGHT,CELL=32,EPS=1e-8;
 const point=(x,z)=>({x,z});
-const rect=r=>[point(r.minX,r.minZ),point(r.maxX,r.minZ),point(r.maxX,r.maxZ),point(r.minX,r.maxZ)];
+const rect=vertices;
 const area=p=>p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+(a.x-p[0].x)*(b.z-p[0].z)-(a.z-p[0].z)*(b.x-p[0].x);},0)/2;
 const cross=(a,b,p)=>(b.x-a.x)*(p.z-a.z)-(b.z-a.z)*(p.x-a.x);
 const boundsOf=p=>({minX:Math.min(...p.map(a=>a.x)),maxX:Math.max(...p.map(a=>a.x)),minZ:Math.min(...p.map(a=>a.z)),maxZ:Math.max(...p.map(a=>a.z))});
@@ -124,12 +125,28 @@ export function compileSurfaceRelief(c,bounds){
     ramps.push({id,center,out,width,flare,depth:c.profile.curb+c.profile.verge,material:backMaterial});
   }
   for(const d of c.driveways){
+    if(d.ports){
+      const h=(s,target)=>target+(H.sidewalk-target)*Math.max(0,1-Math.min(s-d.s0,d.s1-s)/.22);
+      for(let i=1;i<d.ports.length;i++){
+        const a=d.ports[i-1],b=d.ports[i];
+        for(const [from,to,h0,h1,material] of [['road','curb',H.road,H.loweredCurb,'curb-concrete'],['curb','verge',H.loweredCurb,H.sidewalk,'sidewalk-brick']]){
+          slope(material,[{...a[from],y:h(a.s,h0)},{...b[from],y:h(b.s,h0)},{...b[to],y:h(b.s,h1)},{...a[to],y:h(a.s,h1)}]);
+        }
+      }
+      ramps.push({id:d.id,center:d.roadPort,out:d.out,width:d.width,flare:.22,depth:c.profile.curb+c.profile.verge,material:'sidewalk-brick',curved:true});
+      continue;
+    }
     const p=d.roadPort,b=d.bounds;
     const out=Math.abs(p.x-b.minX)<EPS?point(1,0):Math.abs(p.x-b.maxX)<EPS?point(-1,0):
       Math.abs(p.z-b.minZ)<EPS?point(0,1):point(0,-1);
     mouth(d.id,p,out,out.x?b.maxZ-b.minZ:b.maxX-b.minX,'sidewalk-brick');
   }
   for(const r of c.crossings){
+    if(r.heading){
+      const n=point(-r.heading.z,r.heading.x),B=c.profile.lane+c.profile.apron;
+      for(const side of [-1,1])mouth(r.id+(side<0?':left':':right'),point(r.center.x+n.x*side*B,r.center.z+n.z*side*B),point(n.x*side,n.z*side),c.profile.crossing,'sidewalk-concrete');
+      continue;
+    }
     const x=(r.minX+r.maxX)/2,z=(r.minZ+r.maxZ)/2,wx=r.maxX-r.minX,wz=r.maxZ-r.minZ;
     if(wx>wz){
       mouth(r.id+':left',point(r.minX,z),point(-1,0),wz,'sidewalk-concrete');
@@ -158,7 +175,8 @@ export function compileSurfaceRelief(c,bounds){
   if(leg>0)for(const j of c.vehicle.junctions)for(const sx of [-1,1])for(const sz of [-1,1]){
     const xArm=sx>0?0:2,zArm=sz>0?1:3;
     if(!(j.mask&(1<<xArm))||!(j.mask&(1<<zArm)))continue;
-    const origin=point(j.x+sx*B,j.z+sz*B),at=(u,v)=>point(origin.x+sx*u,origin.z+sz*v);
+    const du=j.angle?rotate(point(sx,0),j.angle):point(sx,0),dv=j.angle?rotate(point(0,sz),j.angle):point(0,sz);
+    const origin=point(j.x+(du.x+dv.x)*B,j.z+(du.z+dv.z)*B),at=(u,v)=>point(origin.x+du.x*u+dv.x*v,origin.z+du.z*u+dv.z*v);
     const ccw=p=>area(p)<0?p.reverse():p;
     const region=ccw([at(0,0),at(available,0),at(available,available),at(0,available)]);
     const cut=ccw([at(0,0),at(leg,0),at(0,leg)]);
@@ -167,13 +185,13 @@ export function compileSurfaceRelief(c,bounds){
     // ramp surface with a continuous piecewise-planar profile, never raise
     // an existing accessible crossing. The caps slope back up at the
     // outer junction boundary so the straight curb/taper stays untouched.
-    const fromEdge=q=>(sx*(q.x-origin.x)+sz*(q.z-origin.z)-leg)/Math.SQRT2;
+    const fromEdge=q=>((du.x+dv.x)*(q.x-origin.x)+(du.z+dv.z)*(q.z-origin.z)-leg)/Math.SQRT2;
     const m1=H.loweredCurb/c.profile.curb,m2=(H.sidewalk-H.loweredCurb)/c.profile.verge;
-    const diagonal=(m,offset)=>({x:origin.x,z:origin.z,y:offset-leg*m/Math.SQRT2,dx:sx*m/Math.SQRT2,dz:sz*m/Math.SQRT2});
+    const diagonal=(m,offset)=>({x:origin.x,z:origin.z,y:offset-leg*m/Math.SQRT2,dx:(du.x+dv.x)*m/Math.SQRT2,dz:(du.z+dv.z)*m/Math.SQRT2});
     const side=H.sidewalk/(available-leg);
     const caps=[diagonal(m1,0),diagonal(m2,H.loweredCurb-m2*c.profile.curb),
-      {x:origin.x,z:origin.z,y:-leg*side,dx:sx*side,dz:0},
-      {x:origin.x,z:origin.z,y:-leg*side,dx:0,dz:sz*side}];
+      {x:origin.x,z:origin.z,y:-leg*side,dx:du.x*side,dz:du.z*side},
+      {x:origin.x,z:origin.z,y:-leg*side,dx:dv.x*side,dz:dv.z*side}];
     const value=(p,q)=>elevation({plane:p},q.x,q.z);
     // max of these planes gives the diagonal ramp with side flares;
     // min with the old surface preserves the existing lowered portions.
@@ -193,7 +211,11 @@ export function compileSurfaceRelief(c,bounds){
   const occupied=new Set(c.buildings.map(b=>b.lot));
   // Approach runs from the outer sidewalk edge to the real door plane.
   c.approaches.forEach((r,i)=>{
-    const l=c.lots[i],dx=Math.sign(l.entrance.x-l.sidewalkPort.x),dz=Math.sign(l.entrance.z-l.sidewalkPort.z),
+    const l=c.lots[i];
+    if(r.pieces){const target=occupied.has(l.id)?H.floor:H.grass;
+      for(const piece of r.pieces)slope('curb-concrete',piece.ends.map((p,i)=>({...p,y:i<2?H.sidewalk:target})));return;
+    }
+    const dx=Math.sign(l.entrance.x-l.sidewalkPort.x),dz=Math.sign(l.entrance.z-l.sidewalkPort.z),
       length=dx?r.maxX-r.minX:r.maxZ-r.minZ;
     const x=dx<0?r.maxX:r.minX,z=dz<0?r.maxZ:r.minZ,
       gradient=((occupied.has(l.id)?H.floor:H.grass)-H.sidewalk)/length;

@@ -1,3 +1,4 @@
+import {span} from './planar.js';
 import {generateStreets,compileStreets} from './streets.js';
 import {WALK_RADIUS} from './mobility.js';
 // Renderer-independent authored format. All lengths are metres; X/Z horizontal.
@@ -15,10 +16,10 @@ export function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function generateWorld({seed = 42, size = 1000, revision = 1, layout = 'primitive', shops = 0, homes = 0} = {}) {
+export function generateWorld({seed = 42, size = 1000, revision = 1, layout = 'primitive', shops = 0, homes = 0, curvedRoads=false} = {}) {
   const random = rng(seed ^ 0x45abcd13);
   const h = size / 2;
-  if(layout==='streets')return {schemaVersion:2,id:'street-island',revision,seed,bounds:{minX:-h,maxX:h,minZ:-h,maxZ:h},terrain:{type:'flat',y:0},obstacles:[],streets:generateStreets(size,random,shops,homes)};
+  if(layout==='streets')return {schemaVersion:2,id:'street-island',revision,seed,bounds:{minX:-h,maxX:h,minZ:-h,maxZ:h},terrain:{type:'flat',y:0},obstacles:[],streets:generateStreets(size,random,shops,homes,curvedRoads)};
   const obstacles = [
     [-.17, -.13, .10, .045], [.12, .16, .045, .13],
     [.19, -.20, .10, .05], [-.20, .20, .08, .05],
@@ -70,6 +71,7 @@ function validateBase(w) {
 export function validateWorld(w){validateBase(w);if(w.schemaVersion===2)compileStreets(w.streets,w.bounds,w.seed);return w;}
 // Segment vs closed expanded rectangle (conservative square corners).
 export function hitsRect(x,z,nx,nz,a,r) {
+  if(a.points)return !!span(a,x,z,nx,nz,r);
   let lo=0, hi=1;
   const dx=nx-x, dz=nz-z;
   if (dx===0) { if (x<a.minX-r || x>a.maxX+r) return false; }
@@ -104,7 +106,12 @@ export function compileWorld(definition) {
   for (const a of w.obstacles) Object.freeze(a);
   Object.freeze(w.obstacles);
   const streetGeometry=w.schemaVersion===2?compileStreets(w.streets,w.bounds,w.seed):null;
-  if(streetGeometry){for(const k of ['nodes','edges','lots',...(w.streets.buildings?['buildings']:[])]){w.streets[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);w.streets[k].forEach(Object.freeze);Object.freeze(w.streets[k]);}Object.freeze(w.streets);}
+  if(streetGeometry){
+    for(const k of ['nodes','edges','lots',...(w.streets.buildings?['buildings']:[])])w.streets[k].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+    // Curve controls and port arrays are authored state, not mutable caches.
+    const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o).forEach(freeze);Object.freeze(o);}};
+    freeze(w.streets);
+  }
   Object.freeze(w);
   // Small static visibility graph for this rectangular fixture only, not the future road navigator.
   const corners=[];

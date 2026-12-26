@@ -1,3 +1,4 @@
+import {contains as shapeContains,span,worldPoint,corridor} from './planar.js';
 // Renderer-independent street mobility geometry. X/Z metres, right-hand traffic.
 export const WALK_RADIUS=.35;
 export const VEHICLE_PROFILES=Object.freeze({
@@ -6,7 +7,7 @@ export const VEHICLE_PROFILES=Object.freeze({
 });
 export const DIRECTIONS=Object.freeze([[1,0],[0,1],[-1,0],[0,-1]].map(Object.freeze));
 const EPS=1e-7;
-export const inRect=(r,x,z)=>x>=r.minX-EPS&&x<=r.maxX+EPS&&z>=r.minZ-EPS&&z<=r.maxZ+EPS;
+export const inRect=shapeContains;
 const sorted=items=>[...items].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
 const point=(n,x,z)=>({x:n.x+x,z:n.z+z});
 // A shared corner pocket extends only the endpoint of a walk strip.
@@ -15,16 +16,7 @@ const point=(n,x,z)=>({x:n.x+x,z:n.z+z});
 export function walkPoint(l,x,z){
   return inRect(l.safe,x,z)||!!l.pockets?.some(r=>inRect(r,x,z));
 }
-function rectSpan(r,x,z,nx,nz){
-  let lo=0,hi=1;
-  for(const [a,d,min,max] of [[x,nx-x,r.minX,r.maxX],[z,nz-z,r.minZ,r.maxZ]]){
-    if(Math.abs(d)<EPS){if(a<min-EPS||a>max+EPS)return null;continue;}
-    const t=(min-a)/d,u=(max-a)/d;
-    lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
-    if(lo>hi+EPS)return null;
-  }
-  return [lo,hi];
-}
+const rectSpan=span;
 export function walkSegment(l,x,z,nx,nz){
   if(inRect(l.safe,x,z)&&inRect(l.safe,nx,nz))return true;
   if(!l.pockets?.length||!walkPoint(l,x,z)||!walkPoint(l,nx,nz))return false;
@@ -38,6 +30,11 @@ export function walkSegment(l,x,z,nx,nz){
 export function walkSection(l,horizontal,axis){
   let lo=Infinity,hi=-Infinity;
   const include=r=>{
+    if(r.points){
+      const a=horizontal?r.minZ:r.minX,b=horizontal?r.maxZ:r.maxX;
+      const range=span(r,horizontal?axis:a,horizontal?a:axis,horizontal?axis:b,horizontal?b:axis);
+      if(range){lo=Math.min(lo,a+(b-a)*range[0]);hi=Math.max(hi,a+(b-a)*range[1]);}return;
+    }
     const start=horizontal?r.minX:r.minZ,end=horizontal?r.maxX:r.maxZ;
     if(axis<start-EPS||axis>end+EPS)return;
     lo=Math.min(lo,horizontal?r.minZ:r.minX);hi=Math.max(hi,horizontal?r.maxZ:r.maxX);
@@ -56,10 +53,9 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
   const corner=(n,sx,sz)=>byId.get(n.id+':corner:'+sx+':'+sz);
   function link(id,a,b,kind,width=P.walk,spawn=false){
     const p=points[a],q=points[b],length=Math.hypot(q.x-p.x,q.z-p.z);
-    if(length<EPS||Math.abs(p.x-q.x)>EPS&&Math.abs(p.z-q.z)>EPS)throw Error('Invalid pedestrian link '+id);
+    if(length<EPS)throw Error('Invalid pedestrian link '+id);
     const half=width/2,clear=half-WALK_RADIUS;
-    const bounds={minX:Math.min(p.x,q.x)-half,maxX:Math.max(p.x,q.x)+half,minZ:Math.min(p.z,q.z)-half,maxZ:Math.max(p.z,q.z)+half};
-    const safe={minX:Math.min(p.x,q.x)-clear,maxX:Math.max(p.x,q.x)+clear,minZ:Math.min(p.z,q.z)-clear,maxZ:Math.max(p.z,q.z)+clear};
+    const bounds=corridor(p,q,half),safe=corridor(p,q,clear);
     const pockets=[p.pocket,q.pocket].filter(Boolean);
     const i=links.length;links.push({id,a,b,kind,width,length,bounds,safe,...(pockets.length?{pockets}:{})});adj[a].push(i);adj[b].push(i);
     if(spawn){spawnLength+=length;spawnLinks.push(i);spawnOffsets.push(spawnLength);}
@@ -69,7 +65,7 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
   // the chamfered grass. Crossing strips line up
   // exactly with the marked road portion; unused arms are entirely paving.
   for(const n of sorted(nodes.values())){
-    for(const sx of [-1,1])for(const sz of [-1,1])add(n.id+':corner:'+sx+':'+sz,n.x+sx*W,n.z+sz*W);
+    for(const sx of [-1,1])for(const sz of [-1,1]){const p=worldPoint(n,sx*W,sz*W);add(n.id+':corner:'+sx+':'+sz,p.x,p.z);}
     for(let d=0;d<4;d++){
       const [x,z]=DIRECTIONS[d],a=corner(n,x-z,z+x),b=corner(n,x+z,z-x);
       link(n.id+':side:'+d,a,b,n.arms.has(d)?'crossing':'corner');
@@ -79,12 +75,23 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
   const lotsByRoad=new Map();
   for(const l of lots){if(!lotsByRoad.has(l.road))lotsByRoad.set(l.road,[]);lotsByRoad.get(l.road).push(l);}
   for(const e of sorted(edges.values()))for(const side of [-1,1]){
-    const offsetX=-e.dz*side,offsetZ=e.dx*side;
-    let prev=corner(e.a,e.dx+offsetX,e.dz+offsetZ),seq=0;
-    const end=corner(e.b,-e.dx+offsetX,-e.dz+offsetZ);
+    const [ax,az]=DIRECTIONS[e.ports[0]],[bx,bz]=DIRECTIONS[e.ports[1]];
+    let prev=corner(e.a,ax-az*side,az+ax*side),seq=0;
+    const end=corner(e.b,bx+bz*side,bz-bx*side);
     const these=(lotsByRoad.get(e.id)||[]).filter(l=>l.side===side).sort((a,b)=>a.frontageDistance-b.frontageDistance||(a.id<b.id?-1:a.id>b.id?1:0));
+    const knots=e.curved?e.samples.filter(p=>p.s>R+EPS&&p.s<e.length-R-EPS):[];
+    let k=0;
+    function through(s){
+      while(k<knots.length&&knots[k].s<s-EPS){
+        const p=e.at(knots[k].s,W*side),at=add(e.id+':curve-walk:'+side+':'+k,p.x,p.z);k++;
+        if(Math.hypot(points[prev].x-p.x,points[prev].z-p.z)<EPS)continue;
+        link(e.id+':walk:'+side+':'+seq++,prev,at,'sidewalk',P.walk,true);prev=at;
+      }
+    }
     for(const l of these){
       const building=buildingsByLot.get(l.id),entry=building?.navigation.outside??l.entrance;
+      through(l.frontageDistance);
+      if(k<knots.length&&Math.abs(knots[k].s-l.frontageDistance)<=EPS)k++;
       const at=add(l.id+':walk',l.sidewalkPort.x,l.sidewalkPort.z),door=add(l.id+':entrance',entry.x,entry.z);
       link(e.id+':walk:'+side+':'+seq++,prev,at,'sidewalk',P.walk,true);
       const approach=link(l.id+':approach',at,door,'entrance',P.lotApproach);prev=at;
@@ -106,7 +113,7 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
         }
       }
     }
-    link(e.id+':walk:'+side+':'+seq,prev,end,'sidewalk',P.walk,true);
+    through(Infinity);link(e.id+':walk:'+side+':'+seq,prev,end,'sidewalk',P.walk,true);
   }
   // A single connected walk graph, including every lot entrance.
   const seen=new Set([0]),queue=[0];
@@ -223,7 +230,7 @@ export function compileVehicleNetwork(nodes,P){
       return {id:n.id+':turn:'+p.from+':'+p.to,index,
         fromLane:a.id+'-lane-'+(a.b===n?1:-1),toLane:b.id+'-lane-'+(b.a===n?1:-1)};
     });
-    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns});
+    junctions.push({id:n.id,x:n.x,z:n.z,mask,turns,...(n.angle?{angle:n.angle}:{})});
   }
   return {templates,junctions};
 }

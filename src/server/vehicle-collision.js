@@ -1,3 +1,4 @@
+import {expanded,span} from '../shared/planar.js';
 import {vehicleBody,WALK_RADIUS} from '../shared/mobility.js';
 
 export function boundsOf(poly,pad=0){
@@ -5,7 +6,7 @@ export function boundsOf(poly,pad=0){
   for(const [x,z] of poly){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
   return {minX:minX-pad,maxX:maxX+pad,minZ:minZ-pad,maxZ:maxZ+pad};
 }
-export function expand(r,pad){return {minX:r.minX-pad,minZ:r.minZ-pad,maxX:r.maxX+pad,maxZ:r.maxZ+pad};}
+export const expand=expanded;
 // Visit broad-phase candidates without building temporary arrays.
 export function anyNearby(grid,r,fn){
   const x0=grid.col(r.minX),x1=grid.col(r.maxX),z0=grid.row(r.minZ),z1=grid.row(r.maxZ);
@@ -47,6 +48,7 @@ export function circleOverlaps(poly,x,z,r=WALK_RADIUS){
 // Conservative segment-vs-AABB; also used in local vehicle coordinates,
 // expanding by pedestrian radius (square corners are deliberately safe).
 export function segmentRectRange(x,z,nx,nz,r){
+  if(r.points)return span(r,x,z,nx,nz);
   let lo=0,hi=1;
   for(const [p,d,min,max] of [[x,nx-x,r.minX,r.maxX],[z,nz-z,r.minZ,r.maxZ]]){
     if(Math.abs(d)<1e-12){if(p<min||p>max)return null;}
@@ -55,6 +57,7 @@ export function segmentRectRange(x,z,nx,nz,r){
   return [lo,hi];
 }
 export function segmentRect(x,z,nx,nz,r){
+  if(r.points)return !!span(r,x,z,nx,nz);
   let lo=0,hi=1;
   for(const [p,d,min,max] of [[x,nx-x,r.minX,r.maxX],[z,nz-z,r.minZ,r.maxZ]]){
     if(Math.abs(d)<1e-12){if(p<min||p>max)return false;}

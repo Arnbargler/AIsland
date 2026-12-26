@@ -1,3 +1,4 @@
+import {oriented,overlap,fits} from './planar.js';
 // Independent reusable furniture catalogue. Local X across face, +Z toward user.
 // Instance IDs and poses belong to world data, not mesh identities. Geometry,
 // footprints and interaction anchors are compiled from the same rigid transform.
@@ -100,12 +101,9 @@ export const FURNITURE_CATALOG=freeze({
 export const FURNITURE_TEXTURES=freeze([...STOCK_MATERIALS,'cold-stock']);
 export const quarterAxes=rotation=>[[{x:1,z:0},{x:0,z:1}],[{x:0,z:-1},{x:1,z:0}],[{x:-1,z:0},{x:0,z:-1}],[{x:0,z:1},{x:-1,z:0}]][rotation];
 export const transform=(pose,x,z)=>({x:pose.origin.x+pose.right.x*x+pose.front.x*z,z:pose.origin.z+pose.right.z*x+pose.front.z*z});
-export function rectFor(pose,r){
-  const a=transform(pose,r.minX,r.minZ),b=transform(pose,r.maxX,r.maxZ);
-  return {minX:Math.min(a.x,b.x),maxX:Math.max(a.x,b.x),minZ:Math.min(a.z,b.z),maxZ:Math.max(a.z,b.z)};
-}
-export const rectanglesOverlap=(a,b)=>a.minX<b.maxX-1e-7&&a.maxX>b.minX+1e-7&&a.minZ<b.maxZ-1e-7&&a.maxZ>b.minZ+1e-7;
-export const rectangleFits=(a,b)=>a.minX>=b.minX-1e-7&&a.maxX<=b.maxX+1e-7&&a.minZ>=b.minZ-1e-7&&a.maxZ<=b.maxZ+1e-7;
+export function rectFor(pose,r){return oriented(pose.origin,pose.right,pose.front,r);}
+export const rectanglesOverlap=overlap;
+export const rectangleFits=fits;
 const vector=(pose,x,z)=>({x:pose.right.x*x+pose.front.x*z,z:pose.right.z*x+pose.front.z*z});
 export function compileFurniture(placements,building,seed=42){
   if(!Array.isArray(placements)||placements.length>64)fail('placement count');

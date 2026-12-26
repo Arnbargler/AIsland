@@ -1,7 +1,9 @@
+import {span,expanded} from '../shared/planar.js';
 export const WALK_EYE_HEIGHT=1.65,WALK_RADIUS=.24;
 const CELL=8,EPS=.00001,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const key=(x,z)=>x+':'+z;
 function intersects(x,z,nx,nz,r){
+  if(r.points)return !!span(r,x,z,nx,nz);
   let lo=0,hi=1;
   for(const [a,b,min,max] of [[x,nx,r.minX,r.maxX],[z,nz,r.minZ,r.maxZ]]){
     const d=b-a;
@@ -24,7 +26,7 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS){
     return false;
   }
   for(const r of rectangles){
-    const p={minX:r.minX-radius,maxX:r.maxX+radius,minZ:r.minZ-radius,maxZ:r.maxZ+radius};
+    const p=expanded(r,radius);
     visit(p.minX,p.minZ,p.maxX,p.maxZ,(x,z)=>{const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);});
   }
   function clear(x,z,nx=x,nz=z){

@@ -1,3 +1,5 @@
+import {motionPose} from '../shared/road-path.js';
+import {rotate} from '../shared/planar.js';
 import {VEHICLE_PROFILES,WALK_RADIUS,vehicleBody,inRect,walkSegment} from '../shared/mobility.js';
 import {MAX_SNAPSHOT_VEHICLES,MAX_VEHICLES_PER_TYPE} from '../shared/protocol.js';
 import {SpatialGrid} from './grid.js';
@@ -12,7 +14,7 @@ const SAFE_GAP=1.4,RELEASE_GAP=.25,MAX_SUBSTEP=.08,AXLE_REACH=4.5,EPS=1e-7;
 const WAIT_REASONS=['pedestrian','conflict','exit','leader','vehicle-clearance','pedestrian-clearance'];
 const SPEED={car:8,bus:6},TURN_SPEED={car:3.5,bus:3},ACCEL={car:2,bus:1.2},BRAKE=3.5;
 
-function lanePose(l,s){return {x:l.from.x+l.dx*s,z:l.from.z+l.dz*s,dx:l.dx,dz:l.dz};}
+function lanePose(l,s){if(l.motion)return motionPose(l.motion,s);return {x:l.from.x+l.dx*s,z:l.from.z+l.dz*s,dx:l.dx,dz:l.dz};}
 function buildMotion(path){
   const cumulative=[0];for(let i=1;i<path.poses.length;i++){const a=path.poses[i-1],b=path.poses[i];cumulative.push(cumulative.at(-1)+Math.hypot(b.x-a.x,b.z-a.z));}
   return {poses:path.poses,cumulative,length:cumulative.at(-1)};
@@ -22,9 +24,11 @@ function turnPose(turn,s){
   while(hi-lo>1){const mid=(lo+hi)>>1;if(cs[mid]<=s)lo=mid;else hi=mid;}
   const a=m.poses[lo],b=m.poses[hi],t=Math.max(0,Math.min(1,(s-cs[lo])/(cs[hi]-cs[lo])));
   const dx=a.dx+(b.dx-a.dx)*t,dz=a.dz+(b.dz-a.dz)*t,d=Math.hypot(dx,dz);
-  return {x:turn.junction.x+a.x+(b.x-a.x)*t,z:turn.junction.z+a.z+(b.z-a.z)*t,dx:dx/d,dz:dz/d};
+  if(!turn.junction.angle)return {x:turn.junction.x+a.x+(b.x-a.x)*t,z:turn.junction.z+a.z+(b.z-a.z)*t,dx:dx/d,dz:dz/d};
+  const p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},dir={x:dx/d,z:dz/d};
+  const r=turn.junction.angle?rotate(p,turn.junction.angle):p,v=turn.junction.angle?rotate(dir,turn.junction.angle):dir;return {x:turn.junction.x+r.x,z:turn.junction.z+r.z,dx:v.x,dz:v.z};
 }
-function axleStop(l,profile){const p=l.stopAxle[profile];return (p.x-l.from.x)*l.dx+(p.z-l.from.z)*l.dz;}
+function axleStop(l,profile){const p=l.stopAxle[profile];if(l.motion)return l.length-Math.hypot(p.x-l.to.x,p.z-l.to.z);return (p.x-l.from.x)*l.dx+(p.z-l.from.z)*l.dz;}
 const axisDist=(l,p)=>Math.hypot(p.x-l.to.x,p.z-l.to.z);
 
 // Small single-writer test fleet. All poses come from the road compiler's
@@ -34,8 +38,8 @@ export class Traffic {
     this.k=kernel;const c=kernel.world.streetGeometry;
     this.randomState=(kernel.config.seed^0xb7d5a829)>>>0;this.vehicles=[];this.junctions=[];this.turns=[];
     this.lanes=c.lanes.map((l,i)=>{
-      const length=Math.hypot(l.to.x-l.from.x,l.to.z-l.from.z),dx=(l.to.x-l.from.x)/length,dz=(l.to.z-l.from.z)/length;
-      return {...l,i,length,dx,dz,turns:[],occupants:new Set(),stops:{car:axleStop({...l,dx,dz},'car'),bus:axleStop({...l,dx,dz},'bus')}};
+      const chord=Math.hypot(l.to.x-l.from.x,l.to.z-l.from.z),length=l.motion?.length??chord,dx=(l.to.x-l.from.x)/chord,dz=(l.to.z-l.from.z)/chord;
+      return {...l,i,length,dx,dz,turns:[],occupants:new Set(),stops:{car:axleStop({...l,dx,dz,length},'car'),bus:axleStop({...l,dx,dz,length},'bus')}};
     });
     const lanesById=new Map(this.lanes.map(l=>[l.id,l]));
     this.crossings=c.crossings.map((r,i)=>({id:r.id,i,rect:expand(r,WALK_RADIUS+.02),locks:new Set(),requested:0}));
@@ -47,7 +51,7 @@ export class Traffic {
     }
     const motions=new Map();
     for(const j of c.vehicle.junctions){
-      const junction={id:j.id,x:j.x,z:j.z,grants:new Set(),turns:[]};this.junctions.push(junction);
+      const junction={id:j.id,x:j.x,z:j.z,angle:j.angle,grants:new Set(),turns:[]};this.junctions.push(junction);
       const template=c.vehicle.templates[j.mask];
       for(const record of j.turns){
         const p=template.paths[record.index];
@@ -185,7 +189,12 @@ export class Traffic {
   }
   remainingClear(v,x,z,nx,nz,horizon=Infinity){
     if(!v.grant){
-      const end=Math.min(v.lane.length,v.s+Math.min(3,horizon)),poly=sweptBody(v.pose,lanePose(v.lane,end),v.profile);
+      const end=Math.min(v.lane.length,v.s+Math.min(3,horizon));
+      if(v.lane.motion){
+        for(let s=v.s;s<end-EPS;){const next=Math.min(s+.25,end),poly=sweptBody(lanePose(v.lane,s),lanePose(v.lane,next),v.profile);if(segmentHitsHull(x,z,nx,nz,poly,WALK_RADIUS+.05))return false;s=next;}
+        return !walkerHitsVehicle(x,z,nx,nz,v.pose,v.profile);
+      }
+      const poly=sweptBody(v.pose,lanePose(v.lane,end),v.profile);
       return !segmentHitsHull(x,z,nx,nz,poly,WALK_RADIUS+.05);
     }
     const s=this.grantProgress(v),end=s+horizon;

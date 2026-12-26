@@ -11,7 +11,7 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 
 | Setting | Default |
 | --- | --- |
-| Layout / map | Streets, 1,000 x 1,000 m, seed 42 |
+| Layout / map | Streets, 1,000 x 1,000 m, seed 42; curved-road district on |
 | Residents | 1,000; names, personalities, home and job assignments enabled |
 | Homes | 500 (250 brick bungalows, 250 Cape Cod cottages) |
 | Grocery shops | 100 |
@@ -25,6 +25,8 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 This is a **trusted-LAN-only** launch preset, by user request. The previous explicit HOST binding is now implicit for this preset so remote LAN browsers still work. Do not port forward this service or expose it to public/untrusted networks. To bind only on the machine, use `HOST=127.0.0.1 npm start` or `npm start -- --host=127.0.0.1`. The optional `AISLAND_HOST_TOKEN` still gates host controls; it does not make this an Internet service.
 
 ## Overrides and reproducible experiments
+
+G → Curved street focuses the demonstration bend. G → Curved-road district or `--curved-roads=0` restores the original straight full-city layout on reset/startup. See [curved streets and rotated lots](CURVED_STREETS.md).
 
 G server settings can change building counts, population, traffic and features and reset the city. Home limit is now 500, shop limit 100, each subject to actual compatible lot supply; invalid/unspawnable maps fail with the validation error and do not replace the live world. They are test counts, not a guarantee that every map size/seed can fit all 600 buildings or run at target frame/tick rates. No changes to movement, traffic rules, identity/household assignment or asset recipes.
 

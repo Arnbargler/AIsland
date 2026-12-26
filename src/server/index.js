@@ -18,11 +18,11 @@ const hostDefault='127.0.0.1';
 const MAX_QUEUED_BYTES=256*1024,MAX_WORLD_BYTES=4*1024*1024;
 // Launch preset only: explicit layouts and low-level benchmark/service APIs
 // keep their previous opt-in defaults. Colossus is a trusted LAN host.
-export const CITY_START=Object.freeze({layout:'streets',homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true});
+export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true});
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
-  ['/shared/streets.js','src/shared/streets.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
+  ['/shared/planar.js','src/shared/planar.js'],['/shared/road-path.js','src/shared/road-path.js'],['/shared/streets.js','src/shared/streets.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
   ['/theme-loader.js','src/client/theme-loader.js'],['/shared/visual-themes.js','src/shared/visual-themes.js'],
   ['/shared/furniture-finishes.js','src/shared/furniture-finishes.js'],['/walk-camera.js','src/client/walk-camera.js'],
@@ -272,7 +272,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','traffic-distribution','pedestrian-recovery','free-walking','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
@@ -287,7 +287,8 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
   const freeOption=String(value('free-walking',defaults.freeWalking?'1':'0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
   const residentOption=String(value('residents',defaults.residents?'1':'0'));if(!['0','1'].includes(residentOption))throw Error('Use --residents=0 or 1');
-  const config=validateConfig({freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
+  const curveOption=String(value('curved-roads',defaults.curvedRoads?'1':'0'));if(!['0','1'].includes(curveOption))throw Error('Use --curved-roads=0 or 1');
+  const config=validateConfig({curvedRoads:curveOption==='1',freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
     publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,homes,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');

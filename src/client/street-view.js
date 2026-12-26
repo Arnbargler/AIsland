@@ -1,3 +1,4 @@
+import {vertices,polygon,rotate} from '../shared/planar.js';
 import * as THREE from 'three';
 import {compileStreets,LAMP_BASE_RADIUS} from '../shared/streets.js';
 import {compileSurfaceRelief,elevation,SURFACE_HEIGHT} from '../shared/surface-relief.js';
@@ -89,6 +90,9 @@ function meshOf(g,mat){
   return new THREE.Mesh(geom,mat);
 }
 function patches(r,w){
+  if(r.points){
+    const p=vertices(r);return p.map((a,i)=>{const b=p[(i+1)%p.length],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),x=-dz*w/d,z=dx*w/d;return polygon([a,b,{x:b.x+x,z:b.z+z},{x:a.x+x,z:a.z+z}]);});
+  }
   return [{...r,maxX:r.minX+w},{...r,minX:r.maxX-w},{...r,maxZ:r.minZ+w,minX:r.minX+w,maxX:r.maxX-w},{...r,minZ:r.maxZ-w,minX:r.minX+w,maxX:r.maxX-w}];
 }
 function instances(geometry,material,lamps,y){
@@ -149,12 +153,12 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   for(const l of c.pedestrian.links)segment(walkLines,c.pedestrian.points[l.a],c.pedestrian.points[l.b],.06);
   // Show the true centre-safe pocket in the existing optional route debug.
   for(const {safe:r} of c.cornerPockets){
-    const pts=[{x:r.minX,z:r.minZ},{x:r.minX,z:r.maxZ},{x:r.maxX,z:r.maxZ},{x:r.maxX,z:r.minZ}];
+    const pts=vertices(r);
     for(let i=0;i<4;i++)segment(walkLines,pts[i],pts[(i+1)%4],.06);
   }
-  for(const l of c.lanes)segment(vehicleLines,l.from,l.to,.07);
+  for(const l of c.lanes){const p=l.motion?.poses??[l.from,l.to];for(let i=1;i<p.length;i++)segment(vehicleLines,p[i-1],p[i],.07);}
   for(const j of c.vehicle.junctions)for(const t of c.vehicle.templates[j.mask].paths)
-    for(let i=0;i<t.poses.length-1;i+=8)segment(vehicleLines,t.poses[i],t.poses[Math.min(i+8,t.poses.length-1)],.07,j.x,j.z);
+    for(let i=0;i<t.poses.length-1;i+=8)segment(vehicleLines,j.angle?rotate(t.poses[i],j.angle):t.poses[i],j.angle?rotate(t.poses[Math.min(i+8,t.poses.length-1)],j.angle):t.poses[Math.min(i+8,t.poses.length-1)],.07,j.x,j.z);
   const walkDebug=lines(walkLines,0x66e9b1),vehicleDebug=lines(vehicleLines,0xffb456);
   function debug(walk,vehicle){walkDebug.visible=walk;vehicleDebug.visible=vehicle;}
 

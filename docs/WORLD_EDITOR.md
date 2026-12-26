@@ -60,3 +60,7 @@ Optional home placement `appearance` records a stable palette ID, building-role 
 Optional per-furniture placement `appearance` maps existing model material roles to stable finish IDs from [furniture finishes](FURNITURE_FINISHES.md). It stays with that independent object, is validated by role, and never changes the collision footprint or use slots.
 
 The [at-grade surface relief](SURFACE_RELIEF.md) is derived by the shared pure `compileSurfaceRelief(compiledStreets, bounds)` from the same authored layout and its validated road/driveway/lot/door shapes. Editor preview should reuse this compiler and its height sampler, not author a second terrain mesh or change planar navigation.
+
+## Curved road and rotated lot foundation
+
+[Curved streets and rotated lots](CURVED_STREETS.md) supersedes the original orthogonal-only geometry restriction. Schema v2 now accepts independent junction orientation, explicit local road ports, cubic centerline controls, road-relative lot frontage stations, arbitrary absolute lot front angles and setbacks. Exact convex footprints and shared path sampling drive the existing renderer, terrain relief, navigation and safety systems. Both hand-authored and generated examples use the same compiler. Default city has two demonstration bends; no additional logical junctions are created by tessellation. Skewed junction templates, dead ends, freeform plot outlines, indirect driveway connections and editor UI remain separate milestones; see the linked documentation for limits and transfer/migration of references.

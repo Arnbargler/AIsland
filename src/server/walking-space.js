@@ -1,3 +1,4 @@
+import {polygon,expanded} from '../shared/planar.js';
 // Static outdoor geometry, compiled from the same shapes as the street view.
 // Buckets only select candidates; exact shapes determine surface/clearance.
 import {inRect,WALK_RADIUS} from '../shared/mobility.js';
@@ -9,17 +10,12 @@ export const SURFACE_NAMES=Object.keys(SURFACE);
 export const SURFACE_SPEED=Object.freeze([.8,1,1,1,1,1]);
 export const isRoad=s=>s===SURFACE.road||s===SURFACE.crosswalk;
 const CELL=12;
-const EPS=1e-8;
 const aabb=(x,z,r)=>({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
-const triangleBounds=p=>({minX:Math.min(...p.map(a=>a.x)),maxX:Math.max(...p.map(a=>a.x)),minZ:Math.min(...p.map(a=>a.z)),maxZ:Math.max(...p.map(a=>a.z))});
 function contains(r,x,z){
-  if(!inRect(r,x,z))return false;
-  if(!r.points)return true;
+  if(!r.points||r.points.length!==3)return inRect(r,x,z);
+  if(x<r.minX-1e-7||x>r.maxX+1e-7||z<r.minZ-1e-7||z>r.maxZ+1e-7)return false;
   let plus=false,minus=false;
-  for(let i=0;i<3;i++){
-    const a=r.points[i],b=r.points[(i+1)%3],d=(b.x-a.x)*(z-a.z)-(b.z-a.z)*(x-a.x);
-    plus||=d>EPS;minus||=d< -EPS;
-  }
+  for(let i=0;i<3;i++){const a=r.points[i],b=r.points[(i+1)%3],d=(b.x-a.x)*(z-a.z)-(b.z-a.z)*(x-a.x);plus||=d>1e-8;minus||=d< -1e-8;}
   return !(plus&&minus);
 }
 class Buckets{
@@ -47,18 +43,17 @@ export class WalkingSpace{
     this.bounds=b;
     const material=m=>m==='asphalt'?SURFACE.road:SURFACE.paving;
     const surfaces=g.surfaces.map(r=>({...r,surface:material(r.material)}));
-    for(const t of g.cornerTriangles)surfaces.push({...triangleBounds(t.points),points:t.points,surface:material(t.material)});
-    for(const d of g.driveways)surfaces.push({...d.bounds,surface:SURFACE.parking});
+    for(const t of g.cornerTriangles)surfaces.push({...polygon(t.points),surface:material(t.material)});
+    for(const d of g.driveways)for(const r of d.parts??[d.bounds])surfaces.push({...r,surface:SURFACE.parking});
     for(const p of g.parking)surfaces.push({...p.bounds,surface:SURFACE.parking});
-    for(const r of g.approaches)surfaces.push({...r,surface:SURFACE.paving});
+    for(const r of g.approaches)for(const p of r.pieces??[r])surfaces.push({...p,surface:SURFACE.paving});
     for(const r of g.crossings)surfaces.push({...r,surface:SURFACE.crosswalk});
     for(const b of g.buildings)surfaces.push({...b.bounds,surface:SURFACE.floor});
     // Outdoor travel cannot silently enter a building: all building shells
     // have explicit doorway transitions. Inside uses the compiled clear aisles.
     const solids=[...g.buildings.map(b=>({...b.bounds,id:b.id})),...g.lamps.map(l=>({...aabb(l.x,l.z,LAMP_BASE_RADIUS),id:l.id}))];
     this.surfaces=new Buckets(b,surfaces);this.solids=new Buckets(b,solids);
-    this.crossings=new Buckets(b,g.crossings.map((r,i)=>({i,minX:r.minX-WALK_RADIUS-.02,maxX:r.maxX+WALK_RADIUS+.02,
-      minZ:r.minZ-WALK_RADIUS-.02,maxZ:r.maxZ+WALK_RADIUS+.02})));
+    this.crossings=new Buckets(b,g.crossings.map((r,i)=>({i,...expanded(r,WALK_RADIUS+.02)})));
   }
   surface(x,z){
     let s=SURFACE.grass;

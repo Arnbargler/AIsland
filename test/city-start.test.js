@@ -11,7 +11,7 @@ import {decodeSnapshot} from '../src/shared/protocol.js';
 
 test('bare launch selects full LAN city; explicit layouts retain test presets and overrides',()=>{
   const {config,host,port,mode}=parseOptions([],{});
-  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true,pedestrianRecovery:true});
+  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',curvedRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,freeWalking:true,pedestrianRecovery:true});
   assert.equal(host,'0.0.0.0');assert.equal(port,8091);assert.equal(mode,'worker');
   const html=readFileSync(new URL('../src/client/index.html',import.meta.url),'utf8');
   for(const [name,max] of [['homes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]])assert.match(html,new RegExp('id="'+name+'"[^>]*max="'+max+'"'));
