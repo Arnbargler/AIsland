@@ -1,5 +1,7 @@
 # Handoff — 2026-12-26
 
+**Current accepted baseline:** [Colossus mixed-city results](COLOSSUS_MIXED_CITY_2026-12-26.md) on commit 1497baf document 1,000 Sims, 600 vehicles, 50 shops and 64 homes with recovery/activities enabled. The user accepts imperfect natural conflicts and wants to proceed with discussing residents. [Resident architecture proposal](RESIDENT_ARCHITECTURE.md) is for review, not authorization to implement. No further soak requested.
+
 **Latest building kit change:** [Windows and curtains](WINDOWS_AND_CURTAINS.md) replaces opaque panes with shared transparent quads, eight matching unit-level fabrics and revisioned player/Sim interactions. Visual review on Colossus is pending. No long soak needed for this visual change; run the unit/network suite.
 
 ## Project state
@@ -20,7 +22,7 @@ The user has also selected the 1950s North American metropolis visual direction:
 4. [Performance](PERFORMANCE.md), [Testing](TESTING.md) and [Roadmap](ROADMAP.md).
 5. Domain design docs as required: [visual direction](VISUAL_DIRECTION.md), [assets](ASSET_PIPELINE.md), [navigation](NAVIGATION.md), [NPC behaviour](NPC_BEHAVIOUR.md).
 
-## Next authorized step
+## Prior milestone history
 
 The user deployed Phase 1 on Colossus and supplied short real LAN exports, 30-minute loopback soak, repeated 1k A/B comparison and the final raw/paced suite. See [Phase 1 results](PHASE1.md) for all verified data. Final suite: 11/11 regression tests, 36/36 valid final states, 27 paced runs/97,199 frames with zero reported late ticks, gaps or owner skips. Keep worker default, inline fallback and 60 Hz physics / 30 Hz publication. Median worker mean step at 1k/5k/10k: 0.712/2.601/4.650 ms. Both threading modes sustained the measured rates; inline has modestly lower heavy-workload compute and RSS, worker isolates owner from transport. Raw/loopback do not measure real LAN rendering or inference load.
 

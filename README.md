@@ -32,6 +32,8 @@ For the first residential recipes, add `--homes=12` (or Test homes in G). Brick 
 
 All shop and home windows now use transparent glazing and matching unit-level curtain fabrics. Left-click glass to open/close curtains; Sims can also operate physically reachable panes. B reports curtain state and changes. See [Windows and curtains](docs/WINDOWS_AND_CURTAINS.md).
 
+The [Colossus mixed-city acceptance results](docs/COLOSSUS_MIXED_CITY_2026-12-26.md) record 1,000 Sims, 600 vehicles, 50 shops and 64 homes with live activities and improved recovery; the user accepts natural congestion and wants to discuss [resident architecture](docs/RESIDENT_ARCHITECTURE.md) next.
+
 For reproducible benchmarks, threading modes, protocol details and known limits, see [Phase 1 testbed](docs/PHASE1.md).
 
 The future island editor is a first-class architectural constraint, not a first-milestone feature. Generated and manually authored maps will use the same versioned world definition, asset catalogue, geometry compiler and validators. Build assets from reusable wall, window, door, roof, stair and furniture modules; design lots and vehicle envelopes together with the streets.
