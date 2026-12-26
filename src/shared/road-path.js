@@ -48,9 +48,10 @@ export function roadPath(raw,a,b,P){
         const dx=3*(s*s*(c.c1.x-start.x)+2*s*t*(c.c2.x-c.c1.x)+t*t*(end.x-c.c2.x)),dz=3*(s*s*(c.c1.z-start.z)+2*s*t*(c.c2.z-c.c1.z)+t*t*(end.z-c.c2.z));
         const ddx=6*(s*(c.c2.x-2*c.c1.x+start.x)+t*(end.x-2*c.c2.x+c.c1.x)),ddz=6*(s*(c.c2.z-2*c.c1.z+start.z)+t*(end.z-2*c.c2.z+c.c1.z));
         const speed=Math.hypot(dx,dz),curvature=Math.abs(dx*ddz-dz*ddx)/speed**3;
-        // Keep both pavement offsets regular and give a long bus room for
-        // front overhang on the inside/outside lane. No hairpin this slice.
-        if(!(speed>EPS&&curvature<=1/24))throw Error('Invalid streets: curve radius below 24m '+raw.id);
+        // Offset strips must not fold through their centre of curvature.
+        // Actual padded vehicle clearance is checked by the shared lane compiler.
+        const half=P.lane+P.curb+P.verge+P.walk;
+        if(!(speed>EPS&&curvature<1/half))throw Error('Invalid streets: curve offsets fold '+raw.id);
         return {x,z,dir:unit(dx,dz)};
       };
       function subdiv(t0,p,t1,q,depth){
@@ -64,9 +65,15 @@ export function roadPath(raw,a,b,P){
     }
     append(b,endDir);
   }
+  return {...sampledRoad(samples,!!raw.curve),startReach,endReach,ports};
+}
+// One station/offset/strip implementation for authored cubic curves,
+// straight roads, and the fillets generated at two occupied ports.
+export function sampledRoad(samples,curved=true){
+  const a=samples[0],u={x:a.dx,z:a.dz},length=samples.at(-1).s;
   function at(s,t=0){
     s=Math.max(0,Math.min(length,s));
-    if(!raw.curve)return {x:a.x+u.x*s-u.z*t,z:a.z+u.z*s+u.x*t,dx:u.x,dz:u.z};
+    if(!curved)return {x:a.x+u.x*s-u.z*t,z:a.z+u.z*s+u.x*t,dx:u.x,dz:u.z};
     let lo=0,hi=samples.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(samples[m].s<=s)lo=m;else hi=m;}
     const p=samples[lo],q=samples[hi],f=(s-p.s)/(q.s-p.s),d=unit(p.dx+(q.dx-p.dx)*f,p.dz+(q.dz-p.dz)*f);
     // Interpolate the *offset endpoints* so sub-strips share exactly the
@@ -78,12 +85,12 @@ export function roadPath(raw,a,b,P){
   function strips(s,t,e,w){
     if(e<=s+EPS)return [];
     const st=stations(s,e);
-    if(!raw.curve&&(Math.abs(u.x)<EPS||Math.abs(u.z)<EPS)){
+    if(!curved&&(Math.abs(u.x)<EPS||Math.abs(u.z)<EPS)){
       const p=at(s,t),q=at(e,w);return [rect(p.x,p.z,q.x,q.z)];
     }
     return st.slice(1).map((b,i)=>polygon([at(st[i],t),at(b,t),at(b,w),at(st[i],w)]));
   }
-  return {length,startReach,endReach,ports,samples,at,stations,strips,curved:!!raw.curve,dx:u.x,dz:u.z};
+  return {length,samples,at,stations,strips,curved,dx:u.x,dz:u.z};
 }
 export function laneSamples(e,s,t,end){
   const st=e.stations(Math.min(s,end),Math.max(s,end));if(s>end)st.reverse();
@@ -96,4 +103,22 @@ export function motionPose(m,s){
   while(hi-lo>1){const mid=(lo+hi)>>1;if(cs[mid]<=s)lo=mid;else hi=mid;}
   const a=m.poses[lo],b=m.poses[hi],t=Math.max(0,Math.min(1,(s-cs[lo])/(cs[hi]-cs[lo]))),d=unit(a.dx+(b.dx-a.dx)*t,a.dz+(b.dz-a.dz)*t);
   return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,dx:d.x,dz:d.z};
+}
+
+// Build a tangent circular fillet at a two-port design knot. The original
+// node is the tangent intersection, not an extra asphalt square.
+export function bendRoad(u,v,radius,reach,lead=0){
+  const f={x:-u.x,z:-u.z},theta=Math.atan2(f.x*v.z-f.z*v.x,f.x*v.x+f.z*v.z),tangent=radius===null?0:radius*Math.tan(Math.abs(theta)/2);
+  const samples=[];let length=0;
+  function append(p,d){if(samples.length){const step=distance(samples.at(-1),p);if(step<EPS)return;length+=step;}samples.push({...p,dx:d.x,dz:d.z,s:length});}
+  append(add({x:0,z:0},u,reach+lead),f);
+  if(radius!==null){
+    const start=add({x:0,z:0},u,tangent),sign=Math.sign(theta),center=add(start,{x:-f.z,z:f.x},radius*sign);
+    append(start,f);
+    const count=Math.max(1,Math.ceil(Math.abs(theta)/(2*ANGLE)),Math.ceil(radius*Math.abs(theta)/STEP));
+    for(let i=1;i<count;i++){const d=rotate(f,theta*i/count);append(add(center,{x:-d.z,z:d.x},-radius*sign),d);}
+    append(add({x:0,z:0},v,tangent),v);
+  }
+  append(add({x:0,z:0},v,reach+lead),v);
+  return sampledRoad(samples,radius!==null);
 }

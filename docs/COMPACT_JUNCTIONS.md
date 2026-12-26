@@ -1,5 +1,7 @@
 # Compact angled junctions and crosswalk-free dead ends (2026-12-26)
 
+**Subsequent geometry refactor:** [continuous road ribbons](CONTINUOUS_ROADS.md) now replaces the two-arm core/throat geometry with tangent fillets; compact sizing remains the compiler for true angled and terminal junctions.
+
 **Subsequent correction:** [road continuations](ROAD_CONTINUATIONS.md) also remove crossings/stop paint from two-arm connections and stop paint from terminals; clear low-degree connectors permit rolling entry. The geometry comparisons below describe the compact sizing milestone before that policy change.
 
 ## Why

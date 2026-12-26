@@ -4,6 +4,8 @@ The user asked for a less chessboard-like city and proof that angled intersectio
 
 ## Review and comparison
 
+**Current two-arm design:** [Continuous road ribbons](CONTINUOUS_ROADS.md) uses a tangent fillet with the ordinary constant-width profile and validated individual lanes. True intersections and terminals retain compact sizing.
+
 **Current sizing:** [Compact junctions](COMPACT_JUNCTIONS.md) replaces the oversized proof-of-concept with angle/body/guide-validated adaptive reach and removes dead-end crosswalks. The original release measurements below are historical; see the new matched geometry measurements.
 
 **Startup hotfix:** the original release omitted the public HTTP allowlist entry for the new transitive `/shared/junctions.js` ES module. The [crossing preferences patch](CROSSING_PREFERENCES.md#browser-startup-regression) adds it and checks the full client import graph. This fixes the reported HTML-only, no-connection startup; the world generator itself passed the worker tests.

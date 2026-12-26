@@ -1,5 +1,7 @@
 # No crosswalks or mandatory stops on road continuations (2026-12-26)
 
+**Subsequent geometry refactor:** [continuous road ribbons](CONTINUOUS_ROADS.md) replaces the intersection-shaped two-arm paving with constant-width tangent ribbons and continuous verges/paint/sidewalks. The admission policy below still applies; the measurements describe the earlier paint/stop correction.
+
 User observed a sharp bend with crosswalk and stop paint at both ends of its connector. Only a three- or four-arm junction should have marked crossings. A one-arm road end or a two-arm bend/straight continuation is not an intersection with competing destinations. The classification is by **occupied ports**, not the angle between roads or the number of sampled curve segments.
 
 | Connected arms | Surface/graph treatment | Driver treatment |

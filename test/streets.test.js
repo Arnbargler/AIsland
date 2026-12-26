@@ -4,9 +4,10 @@ import {generateWorld,compileWorld,validateWorld} from '../src/shared/world.js';
 import {compileStreets,STREET_PROFILE} from '../src/shared/streets.js';
 import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
 import {createService,parseOptions} from '../src/server/index.js';
+import {overlap,contains as pointInside} from '../src/shared/planar.js';
 
-const overlap=(a,b)=>a.minX<b.maxX-1e-7&&a.maxX>b.minX+1e-7&&a.minZ<b.maxZ-1e-7&&a.maxZ>b.minZ+1e-7;
-const contains=(r,p)=>p.x>=r.minX-1e-7&&p.x<=r.maxX+1e-7&&p.z>=r.minZ-1e-7&&p.z<=r.maxZ+1e-7;
+
+const contains=(r,p)=>pointInside(r,p.x,p.z);
 const world=()=>generateWorld({layout:'streets',seed:42});
 test('street seed, schema, canonical shared compilation, road/lot envelopes and immutable result',()=>{
   const w=world(),copy=JSON.parse(JSON.stringify(w)),c=compileWorld(w);
@@ -34,7 +35,7 @@ test('manual orthogonal T and corner network uses same compiler; invalid edits r
   const w={schemaVersion:2,id:'manual',revision:1,seed:0,bounds:{minX:-100,maxX:100,minZ:-100,maxZ:100},terrain:{type:'flat',y:0},obstacles:[],
     streets:{profile:'main-street-v2',nodes:[{id:'a',x:-40,z:-40},{id:'b',x:0,z:-40},{id:'c',x:40,z:-40},{id:'d',x:-40,z:40},{id:'e',x:0,z:40},{id:'f',x:40,z:40}],
       edges:[['a','b'],['b','c'],['c','f'],['f','e'],['e','d'],['d','a'],['b','e']].map(([a,b],i)=>({id:'edge-'+i,a,b})),
-      lots:[{id:'plot',road:'edge-0',side:-1,start:10,width:15,depth:10}]}};
+      lots:[{id:'plot',road:'edge-0',side:-1,start:21,width:10,depth:10}]}};
   const c=compileWorld(w).streetGeometry;assert.equal(c.crossings.length,6);assert.equal(c.lots.length,1);
   const reverse=structuredClone(w);reverse.streets.nodes.reverse();reverse.streets.edges.reverse();assert.deepEqual(compileWorld(reverse).streetGeometry,c);
   const change=fn=>{const x=structuredClone(w);fn(x.streets);return x;};

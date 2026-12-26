@@ -1,8 +1,8 @@
 import {compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
 import {translated,hasMarkedCrossings} from './junctions.js';
-import {roadPath,roadPorts,junctionReach,laneSamples,motionPose,arm} from './road-path.js';
-import {rect,polygon,oriented,overlap,fits as inside,contains,unit,worldPoint,convex,coveredSegment} from './planar.js';
-import {compileWalkNetwork,compileVehicleNetwork,sizeJunction,VEHICLE_PROFILES,WALK_RADIUS,vehicleBody} from './mobility.js';
+import {roadPath,roadPorts,junctionReach,laneSamples,arm,sampledRoad} from './road-path.js';
+import {rect,polygon,oriented,overlap,fits as inside,contains,unit,worldPoint,convex} from './planar.js';
+import {compileWalkNetwork,compileVehicleNetwork,sizeJunction,sizeContinuation,validateLaneMotion,VEHICLE_PROFILES,WALK_RADIUS} from './mobility.js';
 // One flat road profile; straight and curved logical edges share the compiler.
 // Authored edges are logical connections, not rendering subdivisions.
 export const STREET_PROFILE=Object.freeze({lane:3.5,curb:.22,verge:.8,walk:2.2,crossing:2.2,lampSpacing:24,apron:.8,rightTurnRadius:3.6,leftTurnRadius:5.08,approachTaper:1.5,lotApproach:2.0});
@@ -47,11 +47,46 @@ function prepareJunctions(nodes,edges){
     const arms=ports.get(n.id);
     if(!arms.size)error('isolated node '+n.id);
     if(n.headings&&n.headings.length!==arms.size)error('unused authored heading '+n.id);
-    if(n.headings||arms.size===1){
+    if(arms.size===2){
+      n.continuation={...sizeContinuation({...n,arms},P)};
+      n.reach=n.continuation.reach;
+      const path=n.continuation.path;
+      n.continuation.world={...sampledRoad(path.samples.map(p=>({...p,x:p.x+n.x,z:p.z+n.z})),path.curved),id:'bend:'+n.id};
+    }else if(n.headings||arms.size===1){
       n.junction=sizeJunction({...n,arms},P);
       n.reach=n.junction.reach;
     }
   }
+}
+function nodeEnvelopes(n){
+  if(n.continuation){const e=n.continuation.world;return e.strips(0,-R,e.length,R);}
+  return n.junction?n.junction.envelopes.map(r=>translated(r,n)):[nodeRect(n,-R,-R,R,R)];
+}
+// Maximal non-branching chains, stable sorted authored IDs. A loop gets
+// a deterministic seam and a full number of dash periods.
+function roadChains(nodes,edges){
+  const seen=new Set(),chains=[];
+  function visit(e,from){
+    const spans=[];let closed=false;
+    while(!seen.has(e.id)){
+      seen.add(e.id);
+      const dir=e.a===from?1:-1,to=dir===1?e.b:e.a;
+      spans.push({e,start:e.startReach,end:e.length-e.endReach,dir});
+      if(!to.continuation)break;
+      const j=to.continuation,d=e.a===to?e.ports[0]:e.ports[1],other=j.ports.find(p=>p!==d),next=to.arms.get(other);
+      spans.push({e:j.world,start:0,end:j.world.length,dir:d===j.ports[0]?1:-1,road:next.id});
+      if(seen.has(next.id)){closed=true;break;}
+      from=to;e=next;
+    }
+    chains.push({spans,closed});
+  }
+  const ordered=sorted(edges.values());
+  for(const e of ordered)if(!seen.has(e.id)&&(!e.a.continuation||!e.b.continuation)){
+    // Preserve the old station direction on independent edges.
+    visit(e,!e.a.continuation?e.a:e.b);
+  }
+  for(const e of ordered)if(!seen.has(e.id))visit(e,e.a);
+  return chains;
 }
 function plotGeometry(raw,e){
   const end=raw.start+raw.width,mid=(raw.start+end)/2,side=raw.side,pose=e.at(mid,R*side);
@@ -97,26 +132,26 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
   }
   let roadFrames;
   if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads);
-  else if(curvedRoads&&n>=4)generateCurvedBlocks(nodes,edges,lots,n,size);
+  else if(curvedRoads&&n>=4)roadFrames=generateCurvedBlocks(nodes,edges,lots,n,size);
   const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops,P,roadFrames);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames)];return result;
 }
 
 // A small, deterministic demonstration district. Only the generator decides
 // which roads bend; authored maps use exactly the same road/lot validation.
 function generateCurvedBlocks(nodes,edges,lots,n,size){
-  const m=Math.floor(n/2),byNode=new Map(nodes.map(n=>[n.id,n]));
+  const m=Math.floor(n/2),byNode=new Map(nodes.map(n=>[n.id,{...n,arms:new Map()}]));
+  prepareJunctions(byNode,edges);
   const selected=new Set(['r-'+(m-1)+'-'+m+'-x','r-'+Math.min(n-1,m+1)+'-'+(m-1)+'-z']);
-  const lead=R+8;
   for(const e of edges)if(selected.has(e.id)){
-    const a=byNode.get(e.a),b=byNode.get(e.b),d=unit(b.x-a.x,b.z-a.z),span=Math.hypot(b.x-a.x,b.z-a.z)-2*lead;
+    const a=byNode.get(e.a),b=byNode.get(e.b),leadA=junctionReach(a,P)+8,leadB=junctionReach(b,P)+8,d=unit(b.x-a.x,b.z-a.z),span=Math.hypot(b.x-a.x,b.z-a.z)-leadA-leadB;
     if(span<55)continue;
-    const start={x:a.x+d.x*lead,z:a.z+d.z*lead},end={x:b.x-d.x*lead,z:b.z-d.z*lead},offset=Math.min(12,span*span/650),
+    const start={x:a.x+d.x*leadA,z:a.z+d.z*leadA},end={x:b.x-d.x*leadB,z:b.z-d.z*leadB},offset=Math.min(12,span*span/650),
       mid={x:(a.x+b.x)/2-d.z*offset,z:(a.z+b.z)/2+d.x*offset};
     const shift=(p,s)=>({x:p.x+d.x*s,z:p.z+d.z*s}),h=span/6;
     e.curve=[{c1:shift(start,h),c2:shift(mid,-h),end:mid},{c1:shift(mid,h),c2:shift(end,-h)}];
   }
   const byRoad=new Map(edges.map(e=>[e.id,edgeFrame(e,byNode)])),bounds={minX:-size/2,maxX:size/2,minZ:-size/2,maxZ:size/2};
-  const roadShapes=[...nodes.map(n=>nodeRect(n,-R,-R,R,R)),...Array.from(byRoad.values()).flatMap(e=>e.strips(R,-R,e.length-R,R))];
+  const roadShapes=[...byNode.values()].flatMap(nodeEnvelopes).concat([...byRoad.values()].flatMap(e=>e.strips(e.startReach,-R,e.length-e.endReach,R)));
   const accepted=[],shapes=[];
   function add(l){
     const g=plotGeometry(l,byRoad.get(l.road));
@@ -126,11 +161,11 @@ function generateCurvedBlocks(nodes,edges,lots,n,size){
   // Preserve straight blocks, excluding only genuinely conflicting plots.
   for(const l of lots)if(!byRoad.get(l.road).curved)add(l);
   for(const e of byRoad.values())if(e.curved)for(const side of [-1,1]){
-    const first=R+18+1,end=e.length-first,w=12,gap=3,count=Math.max(0,Math.floor((end-first+gap)/(w+gap)));
+    const first=e.startReach+18+1,end=e.length-e.endReach-18-1,w=12,gap=3,count=Math.max(0,Math.floor((end-first+gap)/(w+gap)));
     const start=first+(end-first-count*w-(count-1)*gap)/2;
     for(let i=0;i<count;i++)add({id:e.id+'-'+(side===1?'l':'r')+'-'+i,road:e.id,side,start:start+i*(w+gap),width:w,depth:18,setback:2.5});
   }
-  lots.splice(0,lots.length,...accepted);
+  lots.splice(0,lots.length,...accepted);return byRoad;
 }
 
 // Seeded variation, still plain authored nodes/edges/lots. Keep the outer
@@ -202,7 +237,7 @@ function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved){
     }
   }
   const roads=edges.map(e=>{const f=edgeFrame(e,frames);f.a.arms.set(f.ports[0],f);f.b.arms.set(f.ports[1],f);return f;});
-  const roadShapes=[...frames.values()].flatMap(p=>p.junction?p.junction.envelopes.map(r=>translated(r,p)):[nodeRect(p,-R,-R,R,R)]);
+  const roadShapes=[...frames.values()].flatMap(nodeEnvelopes);
   for(const e of roads)roadShapes.push(...e.strips(e.startReach,-R,e.length-e.endReach,R));
   const bounds={minX:-size/2,maxX:size/2,minZ:-size/2,maxZ:size/2},accepted=[],shapes=[];
   // Centred frontage slots; accept only real polygon fits. Preserve a useful
@@ -248,7 +283,7 @@ export function compileStreets(streets,bounds,seed=42){
       if(!Array.isArray(raw.headings)||raw.headings.length<1||raw.headings.length>4||!raw.headings.every(finite))error('node headings '+raw.id);
       for(let i=0;i<raw.headings.length;i++)for(let j=0;j<i;j++){
         const gap=Math.acos(Math.max(-1,Math.min(1,Math.cos(raw.headings[i]-raw.headings[j]))));
-        if(gap<55*Math.PI/180)error('junction headings closer than 55 degrees '+raw.id);
+        if(raw.headings.length===2?gap<1e-6:gap<55*Math.PI/180)error(raw.headings.length===2?'duplicate bend headings '+raw.id:'junction headings closer than 55 degrees '+raw.id);
       }
     }
     unique(raw);nodes.set(raw.id,{...raw,arms:new Map()});
@@ -267,8 +302,7 @@ export function compileStreets(streets,bounds,seed=42){
   for(const n of sorted(nodes.values())){
     if(!n.arms.size)error('isolated node '+n.id);
     if(n.headings&&n.headings.length!==n.arms.size)error('unused authored heading '+n.id);
-    if(n.junction){for(const r of n.junction.envelopes)reserve({id:n.id,...translated(r,n)});}
-    else reserve({id:n.id,...nodeRect(n,-R,-R,R,R)});
+    for(const [i,r] of nodeEnvelopes(n).entries())reserve({id:n.continuation?n.id+':bend:'+i:n.id,...r});
   }
   for(const e of sorted(edges.values()))for(const [i,r] of e.strips(e.startReach,-R,e.length-e.endReach,R).entries())reserve({id:e.curved?e.id+':strip:'+i:e.id,...r});
   const reached=new Set(),stack=[nodes.values().next().value];
@@ -355,7 +389,7 @@ export function compileStreets(streets,bounds,seed=42){
   // or nearby unrelated roads reduce/omit the optional pocket. Same
   // derived triangle drives the pavement and radius-safe navigation box.
   for(const n of sorted(nodes.values()))for(const sx of [-1,1])for(const sz of [-1,1]){
-    if(n.junction||!n.arms.has(slot(sx,0))||!n.arms.has(slot(0,sz)))continue;
+    if(n.junction||n.continuation||!n.arms.has(slot(sx,0))||!n.arms.has(slot(0,sz)))continue;
     for(let d=CORNER_CHAMFER;d>=1.5;d-=.5){
       const r=nodeRect(n,R*sx,R*sz,(R+d)*sx,(R+d)*sz);
       if(!inside(r,bounds)||envelopes.some(e=>overlap(e,r))||lots.some(l=>overlap(l.bounds,r))||cornerPockets.some(p=>overlap(p.bounds,r)))continue;
@@ -368,6 +402,7 @@ export function compileStreets(streets,bounds,seed=42){
   // Junction is a non-overlapping 3×3 partition: road centre and live arms,
   // otherwise paving. Junction corners join the edge sidewalks exactly.
   for(const n of sorted(nodes.values())){
+    if(n.continuation){ribbon(n.continuation.world,0,n.continuation.world.length,false,false);continue;}
     if(n.junction){
       for(const r of n.junction.surfaces)surface(r.material,translated(r,n));
       for(const c of n.junction.crossings)crossings.push({id:n.id+'-cross-'+c.d,road:n.arms.get(c.d).id,...translated(c.shape,n),heading:c.heading,center:{x:n.x+c.center.x,z:n.z+c.center.z}});
@@ -396,16 +431,19 @@ export function compileStreets(streets,bounds,seed=42){
       }else surface('curb-concrete',local(B,-B,B+P.curb,B));
     }
   }
-  for(const e of sorted(edges.values())){
-    const start=e.startReach,end=e.length-e.endReach;
+  // One cross-section emitter for every ordinary road span, whether a
+  // straight edge, authored cubic or derived tangent fillet. Only true
+  // junction/terminal approach ends receive the old widened taper.
+  function ribbon(e,start,end,taperA,taperB){
     strip('asphalt',e,start,-A,end,A);
     for(const side of [-1,1]){
       const drives=driveByRoad.get(e.id+':'+side)??[];
-      let curbAt=start+P.approachTaper;
+      let curbAt=start+(taperA?P.approachTaper:0);
       for(const d of drives){strip('curb-concrete',e,curbAt,A*side,d.s0,(A+P.curb)*side);curbAt=d.s1;}
-      strip('curb-concrete',e,curbAt,A*side,end-P.approachTaper,(A+P.curb)*side);
+      strip('curb-concrete',e,curbAt,A*side,end-(taperB?P.approachTaper:0),(A+P.curb)*side);
       // Short diagonal curb transitions widen only the junction approach.
-      for(const [s,dir] of [[start,1],[end,-1]]){
+      for(const [s,dir,active] of [[start,1,taperA],[end,-1,taperB]]){
+        if(!active)continue;
         const t=s+dir*P.approachTaper,p=(u,v)=>{const {x,z}=e.at(u,v*side);return {x,z};};
         const a=p(s,A),b=p(s,B),c=p(t,A),d=p(s,B+P.curb),f=p(t,A+P.curb);
         cornerTriangles.push({material:'asphalt',points:[a,b,c]},
@@ -424,44 +462,55 @@ export function compileStreets(streets,bounds,seed=42){
       strip('sidewalk-brick',e,walkAt,(A+P.curb)*side,end,(R-P.walk)*side);
       strip('sidewalk-concrete',e,walkAt,(R-P.walk)*side,end,R*side);
       for(const [i,r] of e.strips(start,(R-P.walk)*side,end,R*side).entries())walks.push({id:e.id+'-walk-'+side+(e.curved?':'+i:''),road:e.id,...r});
+    }
+  }
+  for(const e of sorted(edges.values())){
+    const start=e.startReach,end=e.length-e.endReach;
+    ribbon(e,start,end,!e.a.continuation,!e.b.continuation);
+    for(const side of [-1,1]){
       // Right-hand vehicle envelopes: one lane per direction.
       const stop=side===1?end-1:start+1;
       const from=e.at(side===1?start:end,side*A/2),to=e.at(side===1?end:start,side*A/2),stopPoint=e.at(stop,side*A/2);
       const motion=e.curved?laneSamples(e,side===1?start:end,side*A/2,side===1?end:start):null;
-      if(motion)validateLane(e,motion);
+      if(motion){const failure=validateLaneMotion(e.strips(0,0,e.length,A*side),motion);if(failure)error('Vehicle '+failure+' cannot clear curve '+e.id);}
       lanes.push({id:e.id+'-lane-'+side,road:e.id,from:{x:from.x,z:from.z},to:{x:to.x,z:to.z},width:P.lane,
         stopLine:{x:stopPoint.x,z:stopPoint.z},stopAxle:Object.fromEntries(Object.entries(VEHICLE_PROFILES).map(([id,v])=>{const {x,z}=e.at(stop-side*(v.front+.2),side*A/2);return [id,{x,z}];})),...(motion?{motion}:{})});
-      const usable=end-start-8,n=Math.max(1,Math.floor(usable/P.lampSpacing)+1);
-      for(let i=0;i<n;i++){
-        const s=start+4+(i+.5)*usable/n;
-        if(drives.some(d=>s>d.s0-.22&&s<d.s1+.22))continue;
-        lamps.push({id:e.id+'-lamp-'+side+'-'+i,road:e.id,...(({x,z})=>({x,z}))(e.at(s,side*(A+P.curb+P.verge/2)))});
-      }
     }
-    for(let s=start+4;s+3<end-3;s+=9)paint('centre',e,s,-.065,s+3,.065);
     if(hasMarkedCrossings(e.a.arms.size))paint('stop',e,start+1-.12,-A,start+1+.12,0);
     if(hasMarkedCrossings(e.b.arms.size))paint('stop',e,end-1-.12,0,end-1+.12,A);
   }
-  const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings,cornerPockets),vehicle=compileVehicleNetwork(nodes,P);
-  validateBuildingCorridors(buildings,pedestrian);
-  // Freeze derived immutable output; no per-tick work and no Three.js types.
-  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,cornerPockets,approaches,buildings,driveways,parking,pedestrian,vehicle};
-  function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o);}return o;}
-  return freeze(output);
-}
-
-// The lead-ins meet the already validated junction paths in a straight
-// line. Check the padded body outline along the complete curved span, not
-// only the rear axle or the rendered road centerline.
-function validateLane(e,motion){
-  const road=e.strips(0,-A,e.length,A),steps=Math.ceil(motion.length/.25);
-  for(let i=0;i<=steps;i++){
-    const p=motionPose(motion,motion.length*i/steps);
-    for(const [name,v] of Object.entries(VEHICLE_PROFILES)){
-      const body=vehicleBody(p,v,.12).map(([x,z])=>({x,z}));
-      for(let j=0;j<body.length;j++)if(!coveredSegment(road,body[j],body[(j+1)%body.length]))error('Vehicle '+name+' cannot clear curve '+e.id);
+  // Centre paint and lamp stations use one arc-length coordinate across
+  // all degree-two joins, including when an authored edge runs backwards.
+  for(const chain of roadChains(nodes,edges)){
+    const total=chain.spans.reduce((sum,p)=>sum+p.end-p.start,0),period=chain.closed?total/Math.max(1,Math.round(total/9)):9;
+    let distance=0;const startMargin=chain.closed?0:4,endMargin=chain.closed?0:4;
+    const usable=total-startMargin-endMargin,count=Math.max(1,Math.floor(usable/P.lampSpacing)+(chain.closed?0:1));
+    const lampStations=Array.from({length:count},(_,i)=>startMargin+(i+.5)*usable/count);
+    for(const span of chain.spans){
+      const {e,start,end,dir}=span,len=end-start,at=d=>dir>0?start+d-distance:end-d+distance;
+      for(let d=4+Math.floor((distance-7)/period)*period;d<distance+len;d+=period){
+        if(!chain.closed&&(d<4||d+3>=total-3))continue;
+        const lo=Math.max(d,distance),hi=Math.min(d+Math.min(3,period/3),distance+len);
+        if(hi-lo>1e-7)paint('centre',e,Math.min(at(lo),at(hi)),-.065,Math.max(at(lo),at(hi)),.065);
+      }
+      for(const [i,d] of lampStations.entries())if(d>=distance&&d<distance+len)for(const side of [-1,1]){
+        const s=at(d),localSide=side*dir,drives=driveByRoad.get(e.id+':'+localSide)??[];
+        if(drives.some(d=>s>d.s0-.22&&s<d.s1+.22))continue;
+        lamps.push({id:e.id+'-lamp-'+localSide+'-'+i,road:e.id,...(({x,z})=>({x,z}))(e.at(s,localSide*(A+P.curb+P.verge/2)))});
+      }
+      distance+=len;
     }
   }
+  const pedestrian=compileWalkNetwork(nodes,edges,lots,P,buildings,cornerPockets),vehicle=compileVehicleNetwork(nodes,P);
+  const descriptor=(e,start,end,fields)=>({id:e.id,...fields,start,end,curved:e.curved,
+    samples:e.stations(start,end).map(s=>({...e.at(s),s:s-start}))});
+  const ribbons=[...sorted(edges.values()).map(e=>descriptor(e,e.startReach,e.length-e.endReach,{kind:'road',a:e.a.id,b:e.b.id,ports:e.ports})),
+    ...sorted(nodes.values()).filter(n=>n.continuation).map(n=>{const j=n.continuation;return descriptor(j.world,0,j.world.length,{kind:'continuation',node:n.id,ports:j.ports,radius:j.radius});})];
+  validateBuildingCorridors(buildings,pedestrian);
+  // Freeze derived immutable output; no per-tick work and no Three.js types.
+  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,cornerPockets,approaches,buildings,driveways,parking,ribbons,pedestrian,vehicle};
+  function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o);}return o;}
+  return freeze(output);
 }
 
 // Compile-time broad phase only. Previously every wall tested every city

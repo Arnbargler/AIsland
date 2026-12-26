@@ -146,6 +146,13 @@ function junctionClose(terminal){
   const j=candidates[0];if(!j)return;
   controls.target.set(j.x,0,j.z);camera.position.set(j.x+45,44,j.z+48);controls.update();
 }
+function bendClose(){
+  leaveWalk();follower.stop();const c=streetView?.compiled;if(!c)return;
+  const candidates=c.ribbons.filter(r=>r.kind==='continuation'&&r.curved);
+  const r=candidates.sort((a,b)=>Math.hypot(a.samples[0].x,a.samples[0].z)-Math.hypot(b.samples[0].x,b.samples[0].z))[0];if(!r)return;
+  const p=r.samples[Math.floor(r.samples.length/2)];
+  controls.target.set(p.x,0,p.z);camera.position.set(p.x+p.dx*22-p.dz*18,30,p.z+p.dz*22+p.dx*18);controls.update();
+}
 function curveClose(){
   leaveWalk();follower.stop();const l=streetView?.compiled.lanes.find(l=>l.motion);if(!l)return;
   const p=l.motion.poses[Math.floor(l.motion.poses.length/2)];
@@ -209,7 +216,7 @@ function setWorld(m){
   ground=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({color:0x7d9389}));
   ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
   const buildings=streetView?.compiled.buildings??[],shops=buildings.filter(b=>b.kind==='shop'),homes=buildings.filter(b=>b.kind==='home');
-  $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeRow').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
+  $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeRow').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
   $('homeStyleRow').hidden=$('homeClose').hidden=$('homeInterior').hidden=$('homeTextureStatus').hidden=$('interiorTextureStatus').hidden=$('homeShadowsRow').hidden=!homes.length;
   if(homes.length)$('homeTextureStatus').textContent='Loading home material atlases…';
   for(const option of $('homeStyle').options)option.disabled=!homes.some(b=>b.recipe===option.value);
@@ -345,7 +352,7 @@ document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').v
 $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
-$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('shopClose').onclick=()=>shopClose();$('shopInterior').onclick=()=>shopClose(true);$('homeClose').onclick=()=>buildingClose('home');$('homeInterior').onclick=()=>buildingClose('home',true);$('hideRoofs').onchange=()=>{buildingView?.hideRoofs($('hideRoofs').checked);shadowDirty=true;};$('homeShadows').onchange=()=>{shadowDirty=true;};$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
+$('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('bendClose').onclick=bendClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('shopClose').onclick=()=>shopClose();$('shopInterior').onclick=()=>shopClose(true);$('homeClose').onclick=()=>buildingClose('home');$('homeInterior').onclick=()=>buildingClose('home',true);$('hideRoofs').onchange=()=>{buildingView?.hideRoofs($('hideRoofs').checked);shadowDirty=true;};$('homeShadows').onchange=()=>{shadowDirty=true;};$('night').onchange=lighting;$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
 function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));if(panel==='settingsPanel'&&!p.hidden){inspector.close();residentInspector.close();}}
 $('statsButton').onclick=()=>toggle('statsPanel','statsButton');$('settingsButton').onclick=()=>toggle('settingsPanel','settingsButton');

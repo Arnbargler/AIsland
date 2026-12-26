@@ -70,7 +70,7 @@ test('leaving marked crossing is a preference, not a blanket exemption or physic
   assert.equal(f.stats().unmarkedEntries,0,'read-only probes do not count actual entry');
 });
 test('real committed vehicle induces normal crossing wait; walker resumes marked route after clearance',()=>{
-  const k=new Kernel({...config,cars:1}),f=k.free,t=k.traffic,v=t.vehicles[0],turn=t.turns.find(t=>t.path.kind==='straight'),c=turn.crossings[0];
+  const k=new Kernel({...config,cars:1}),f=k.free,t=k.traffic,v=t.vehicles[0],turn=t.turns.find(t=>t.path.kind==='straight'&&t.crossings.length),c=turn.crossings[0];
   const link=k.street.net.links.findIndex(l=>l.id===c.id.replace('-cross-',':side:'));
   assert.ok(link>=0,c.id);
   const {l,point}=basis(k,link),goal=point(l.length-.1);

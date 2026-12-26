@@ -49,7 +49,7 @@ test('all 11 orthogonal junction arm combinations admit both swept vehicle profi
 test('lane connections and actual front-stop clearances derived from compiled lanes',()=>{
   const c=compileWorld(generateWorld({layout:'streets'})).streetGeometry,lanes=new Map(c.lanes.map(l=>[l.id,l]));
   for(const j of c.vehicle.junctions)for(const t of j.turns){
-    const from=lanes.get(t.fromLane),to=lanes.get(t.toLane),poses=c.vehicle.templates[j.mask].paths[t.index].poses;
+    const from=lanes.get(t.fromLane),to=lanes.get(t.toLane),poses=c.vehicle.templates[j.template??j.mask].paths[t.index].poses;
     assert.ok(from&&to);
     assert.ok(Math.hypot(from.to.x-j.x-poses[0].x,from.to.z-j.z-poses[0].z)<1e-6);
     assert.ok(Math.hypot(to.from.x-j.x-poses.at(-1).x,to.from.z-j.z-poses.at(-1).z)<1e-6);

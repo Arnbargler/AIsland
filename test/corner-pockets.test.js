@@ -4,13 +4,14 @@ import {generateWorld,compileWorld} from '../src/shared/world.js';
 import {STREET_PROFILE as P,CORNER_CHAMFER} from '../src/shared/streets.js';
 import {inRect,walkPoint,walkSegment,walkSection,WALK_RADIUS} from '../src/shared/mobility.js';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
+import {overlap,vertices} from '../src/shared/planar.js';
 
 const R=P.lane+P.curb+P.verge+P.walk;
-const overlap=(a,b)=>a.minX<b.maxX-1e-7&&a.maxX>b.minX+1e-7&&a.minZ<b.maxZ-1e-7&&a.maxZ>b.minZ+1e-7;
+
 const config={...DEFAULT_CONFIG,layout:'streets',count:1,cars:0,buses:0};
 test('chamfered corner paving and shared radius-safe space agree, outside roads and lots',()=>{
   const w=generateWorld(config),c=compileWorld(w).streetGeometry,n=c.pedestrian;
-  assert.equal(c.cornerPockets.length,256);
+  assert.equal(c.cornerPockets.length,252);
   for(const p of c.cornerPockets){
     const a=p.points[0],b=p.points[1],d=p.points[2],sx=Math.sign(b.x-a.x),sz=Math.sign(d.z-a.z);
     assert.equal(p.depth,CORNER_CHAMFER);
@@ -28,11 +29,11 @@ test('chamfered corner paving and shared radius-safe space agree, outside roads 
     }
   }
   for(const l of c.lamps)assert.ok(c.surfaces.some(s=>s.material==='sidewalk-brick'&&inRect(s,l.x,l.z))&&!c.surfaces.some(s=>s.material==='sidewalk-concrete'&&inRect(s,l.x,l.z)));
-  for(const r of c.walks)assert.ok(c.surfaces.some(s=>s.material==='sidewalk-concrete'&&inRect(s,(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2)));
+  for(const r of c.walks){const p=vertices(r),x=p.reduce((a,b)=>a+b.x,0)/p.length,z=p.reduce((a,b)=>a+b.z,0)/p.length;assert.ok(c.surfaces.some(s=>s.material==='sidewalk-concrete'&&inRect(s,x,z)));}
 });
 test('manual close-by lot shrinks or omits a grass chamfer without moving anything',()=>{
-  const w=generateWorld({...config,size:140}),c=compileWorld(w).streetGeometry;
-  const p=c.cornerPockets[0],node=w.streets.nodes.find(n=>p.id.startsWith(n.id+':'));
+  const w=generateWorld({...config,size:300}),c=compileWorld(w).streetGeometry;
+  const p=c.cornerPockets.find(p=>p.id==='n-0-1:corner:1:1'),node=w.streets.nodes.find(n=>p.id.startsWith(n.id+':'));
   const sx=Math.sign(p.points[1].x-p.points[0].x);
   const road=w.streets.edges.find(e=>e.a===node.id&&w.streets.nodes.some(n=>n.id===e.b&&Math.sign(n.x-node.x)===sx));
   assert.ok(road);
@@ -53,7 +54,7 @@ test('non-convex strip/pocket union rejects a diagonal chord crossing grass',()=
 });
 test('live walker can enter a new pocket via normal physical steps and turn onto the other sidewalk',()=>{
   for(const recovery of [false,true]){
-    const k=new Kernel({...config,pedestrianRecovery:recovery}),c=k.world.streetGeometry,n=c.pedestrian,p=c.cornerPockets[0];
+    const k=new Kernel({...config,pedestrianRecovery:recovery}),c=k.world.streetGeometry,n=c.pedestrian,p=c.cornerPockets.find(p=>p.id==='n-1-1:corner:1:1');
     const i=n.points.findIndex(v=>v.id===p.id),at=n.points[i],links=n.adj[i].filter(j=>n.links[j].kind==='sidewalk');
     assert.equal(links.length,2);
     const horizontal=links.find(j=>{const l=n.links[j];return n.points[l.a].z===n.points[l.b].z;}),vertical=links.find(j=>j!==horizontal);

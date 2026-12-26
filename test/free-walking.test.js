@@ -92,7 +92,7 @@ test('outdoor shell and lamp block sweeps; intended doorway still permits real e
 });
 test('unmarked pedestrian actually brakes and stops lane traffic; approaching vehicle corridor cannot be entered from side',()=>{
   const k=new Kernel({...config,count:1,cars:1}),t=k.traffic,v=t.vehicles[0],lane=t.lanes.find(l=>l.length>25),s=lane.length/2-6;
-  placeCar(k,v,lane,s);const p=v.pose,anchor=k.street.net.links.findIndex(l=>l.kind==='sidewalk'),a=basis(k,anchor).point(2);
+  placeCar(k,v,lane,s);const p=v.pose,anchor=k.street.net.links.findIndex(l=>l.kind==='sidewalk'&&l.length>5),a=basis(k,anchor).point(2);
   const front=v.profile.front,along=front+5;
   const road={x:p.x+p.dx*along,z:p.z+p.dz*along};
   place(k,0,anchor,road,a);assert.equal(k.walkSurface[0],SURFACE.road);assert.ok(k.verify());
@@ -108,8 +108,8 @@ test('unmarked pedestrian actually brakes and stops lane traffic; approaching ve
   assert.ok(v.speed>0);assert.ok(k.verify());
 });
 test('live marked-crossing reservation checked from an unrelated outdoor anchor; unmarked space is not a blanket closure',()=>{
-  const k=new Kernel({...config,count:1,cars:1}),t=k.traffic,v=t.vehicles[0],turn=t.turns.find(t=>t.path.kind==='straight'),c=turn.crossings[0];
-  const anchor=k.street.net.links.findIndex(l=>l.kind==='sidewalk'),a=basis(k,anchor).point(2);
+  const k=new Kernel({...config,count:1,cars:1}),t=k.traffic,v=t.vehicles[0],turn=t.turns.find(t=>t.path.kind==='straight'&&t.crossings.length),c=turn.crossings[0];
+  const anchor=k.street.net.links.findIndex(l=>l.kind==='sidewalk'&&l.length>5),a=basis(k,anchor).point(2);
   place(k,0,anchor,a,a);placeCar(k,v,turn.from,turn.from.stops.car);v.next=turn;
   assert.equal(t.grant(v),'');assert.ok(c.locks.has(v.slot));
   const r=c.rect,horizontal=r.maxX-r.minX>r.maxZ-r.minZ;

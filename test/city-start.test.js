@@ -24,7 +24,7 @@ test('bare launch selects full LAN city; explicit layouts retain test presets an
   assert.equal(parseOptions(['--layout=streets','--irregular-roads=1'],{}).config.irregularRoads,true);
   assert.throws(()=>parseOptions(['--irregular-roads=2'],{}),/irregular-roads/);
   assert.throws(()=>parseOptions(['--layout=primitive','--irregular-roads=1'],{}),/Irregular roads require streets/);
-  for(const id of ['angledClose','deadEndClose','irregularRoads'])assert.ok(html.includes(`id="${id}"`));
+  for(const id of ['bendClose','angledClose','deadEndClose','irregularRoads'])assert.ok(html.includes(`id="${id}"`));
   assert.equal(parseOptions(['--homes=12','--cars=2','--host=127.0.0.1'],{HOMES:'24'}).config.homes,12);
   assert.equal(parseOptions(['--host=127.0.0.1'],{}).host,'127.0.0.1');
   assert.equal(parseOptions([],{HOST:'127.0.0.1',HOMES:'24'}).config.homes,24);

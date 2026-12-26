@@ -1,5 +1,5 @@
 import {junctionGeometry,portPoint,plus,scale,cross,translated,hasMarkedCrossings} from './junctions.js';
-import {arm} from './road-path.js';
+import {arm,bendRoad,laneSamples,motionPose} from './road-path.js';
 import {contains as shapeContains,span,worldPoint,corridor,polygon,coveredSegment,overlap} from './planar.js';
 // Renderer-independent street mobility geometry. X/Z metres, right-hand traffic.
 export const WALK_RADIUS=.35;
@@ -77,6 +77,20 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
   // exactly with the marked road portion; unused arms are entirely paving.
   const mouth=(n,d,side)=>n.id+':mouth:'+d+':'+side;
   for(const n of sorted(nodes.values())){
+    if(n.continuation){
+      const j=n.continuation,e=j.path,[a,b]=j.ports,road=j.road.map(r=>translated(r,n));
+      for(const side of [-1,1]){
+        const pts=e.samples.map(q=>e.at(q.s,W*side));
+        let prev=add(mouth(n,a,-side),n.x+pts[0].x,n.z+pts[0].z);
+        for(let i=1;i<pts.length;i++){
+          const q=pts[i],at=add(i===pts.length-1?mouth(n,b,side):n.id+':bend:'+side+':'+i,n.x+q.x,n.z+q.z);
+          const w=safeGuideWidth(road,points[prev],points[at],P);
+          if(!w)throw Error('Invalid streets: no sidewalk bend clearance '+n.id);
+          link(n.id+':bend-walk:'+side+':'+i,prev,at,'sidewalk',w,true);prev=at;
+        }
+      }
+      continue;
+    }
     if(n.junction){
       const j=n.junction,addLocal=(id,p)=>add(id,n.x+p.x,n.z+p.z),road=j.road.map(r=>translated(r,n));
       // The angular offset at a join is not a square corner. Derive the
@@ -123,8 +137,8 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
   for(const l of lots){if(!lotsByRoad.has(l.road))lotsByRoad.set(l.road,[]);lotsByRoad.get(l.road).push(l);}
   for(const e of sorted(edges.values()))for(const side of [-1,1]){
     const [ax,az]=DIRECTIONS[e.ports[0]],[bx,bz]=DIRECTIONS[e.ports[1]];
-    let prev=e.a.junction?byId.get(mouth(e.a,e.ports[0],side)):corner(e.a,ax-az*side,az+ax*side),seq=0;
-    const end=e.b.junction?byId.get(mouth(e.b,e.ports[1],-side)):corner(e.b,bx+bz*side,bz-bx*side);
+    let prev=(e.a.junction||e.a.continuation)?byId.get(mouth(e.a,e.ports[0],side)):corner(e.a,ax-az*side,az+ax*side),seq=0;
+    const end=(e.b.junction||e.b.continuation)?byId.get(mouth(e.b,e.ports[1],-side)):corner(e.b,bx+bz*side,bz-bx*side);
     const these=(lotsByRoad.get(e.id)||[]).filter(l=>l.side===side).sort((a,b)=>a.frontageDistance-b.frontageDistance||(a.id<b.id?-1:a.id>b.id?1:0));
     const knots=e.curved?e.samples.filter(p=>p.s>e.startReach+EPS&&p.s<e.length-e.endReach-EPS):[];
     let k=0;
@@ -307,6 +321,59 @@ function bodyFits(road,points){
   return road.some(r=>points.every(p=>shapeContains(r,p.x,p.z)))||
     points.every((p,i)=>coveredSegment(road,p,points[(i+1)%points.length]));
 }
+// Validate the real sampled motion and the padded car/bus body within
+// its own lane. Two opposite directions can then share a bend safely.
+export function validateLaneMotion(road,motion,start=0,end=motion.length){
+  const steps=Math.max(1,Math.ceil((end-start)/MAX_STEP));
+  for(let i=0;i<=steps;i++){
+    const p=motionPose(motion,start+(end-start)*i/steps);
+    for(const [name,v] of Object.entries(VEHICLE_PROFILES)){
+      if(!bodyFits(road,vehicleBody(p,v,PAD).map(([x,z])=>({x,z}))))return name;
+    }
+  }
+  return null;
+}
+// The minimum radius is derived from the inside lane's padded front
+// corner: hypot(r-slack, front) <= r. Actual sampled geometry (including
+// entering/exiting straight leads) must also pass the same lane checks.
+const continuationCache=new Map();
+export function sizeContinuation(n,P){
+  const [a,b]=[...n.arms.keys()].sort((a,b)=>a-b),u=arm(n,a),v=arm(n,b),f=scale(u,-1);
+  const theta=Math.abs(Math.atan2(cross(f,v),f.x*v.x+f.z*v.z)),straight=theta<EPS;
+  const A=P.lane,R=A+P.curb+P.verge+P.walk,key=JSON.stringify([a,b,u,v,P]);
+  if(continuationCache.has(key))return continuationCache.get(key);
+  const minRadius=Math.max(R+.01,...Object.values(VEHICLE_PROFILES).map(p=>{
+    const slack=A/2-p.width/2-PAD;
+    if(slack<=0)throw Error('Invalid streets: vehicle wider than lane');
+    return Math.max(p.minRadius+A/2,((p.front+PAD)**2+slack**2)/(2*slack));
+  }));
+  // A bounded search with actual body/offset validation, not an arbitrary
+  // fixed bend radius. The road envelope validator checks adjacent length.
+  for(let r=Math.ceil(minRadius*4)/4;r<=minRadius+20;r+=.25){
+    const radius=straight?null:r,reach=straight?R:Math.max(R,r*Math.tan(theta/2));
+    const path=bendRoad(u,v,radius,reach),extended=bendRoad(u,v,radius,reach,8);
+    const envelopes=path.strips(0,-R,path.length,R),road=extended.strips(0,-A,extended.length,A),paths=[];
+    let fits=true;
+    for(const side of [1,-1]){
+      const start=side===1?0:path.length,end=side===1?path.length:0,
+        lane=laneSamples(path,start,A/2*side,end),motion=laneSamples(extended,side===1?0:extended.length,A/2*side,side===1?extended.length:0),
+        half=extended.strips(0,0,extended.length,A*side);
+      // 5 m of adjoining lane poses include all body straddling transitions;
+      // the additional 3 m + 8 m straight lead cover the complete footprint.
+      if(validateLaneMotion(half,motion,4.25,motion.length-4.25)){fits=false;break;}
+      const poses=[],steps=Math.ceil(lane.length/MAX_STEP);
+      for(let i=0;i<=steps;i++)poses.push(motionPose(lane,lane.length*i/steps));
+      const from=side===1?a:b,to=side===1?b:a,dir=side===1?1:-1;
+      paths.push({from,to,kind:straight?'straight':'bend',radius:straight?null:r-Math.sign(cross(f,v))*dir*A/2,poses,crossArms:[],conflicts:[]});
+    }
+    if(fits){
+      const result={reach,radius,path,envelopes,road,ports:[a,b],paths};
+      if(continuationCache.size>=128)continuationCache.clear();continuationCache.set(key,result);return result;
+    }
+    if(straight)break;
+  }
+  throw Error('Invalid streets: no continuous lane clearance '+n.id);
+}
 function guidesFit(j,P){
   const W=P.lane+P.curb+P.verge+P.walk/2;
   for(const {u} of j.ports)for(const side of [-1,1]){
@@ -392,13 +459,14 @@ export function compileVehicleNetwork(nodes,P){
   const junctions=[],templates={};
   for(const n of sorted(nodes.values())){
     let mask=0;for(const d of n.arms.keys())mask|=1<<d;
-    const key=n.junction?'junction-'+n.id:mask,template=n.junction?genericTemplate(n,P,mask):vehicleTemplate(mask,P);templates[key]=template;
+    const key=n.continuation?'bend-'+n.id:n.junction?'junction-'+n.id:mask;
+    const template=n.continuation?{mask,paths:n.continuation.paths.map((p,i)=>({...p,conflicts:[i]}))}:n.junction?genericTemplate(n,P,mask):vehicleTemplate(mask,P);templates[key]=template;
     const turns=template.paths.map((p,index)=>{
       const a=n.arms.get(p.from),b=n.arms.get(p.to);
       return {id:n.id+':turn:'+p.from+':'+p.to,index,
         fromLane:a.id+'-lane-'+(a.b===n?1:-1),toLane:b.id+'-lane-'+(b.a===n?1:-1)};
     });
-    junctions.push({id:n.id,x:n.x,z:n.z,mask,markedCrossings:hasMarkedCrossings(n.arms.size),turns,...(n.junction?{generic:true,terminal:n.junction.terminal,template:key,reach:n.junction.reach,core:n.junction.core}:n.angle?{angle:n.angle}:{})});
+    junctions.push({id:n.id,x:n.x,z:n.z,mask,markedCrossings:hasMarkedCrossings(n.arms.size),turns,...(n.continuation?{generic:true,terminal:false,continuation:true,template:key,reach:n.continuation.reach,radius:n.continuation.radius}:n.junction?{generic:true,terminal:n.junction.terminal,template:key,reach:n.junction.reach,core:n.junction.core}:n.angle?{angle:n.angle}:{})});
   }
   return {templates,junctions};
 }
