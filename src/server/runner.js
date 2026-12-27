@@ -93,10 +93,11 @@ export class Runner {
       catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='set-clock-rate'){
       try{
-        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; apply speed again');
-        this.kernel.clock.setRate(msg.rate);
-        this.emit({type:'clock-state',revision:msg.revision,clock:this.kernel.clock.snapshot()});
-        this.emit({type:'result',requestId:msg.requestId,ok:true,message:'World clock speed set to '+msg.rate+'×'});
+        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed, apply clock settings again');
+        this.kernel.clock.setRate(msg.rate,msg);
+        const clock=this.kernel.clock.snapshot();
+        this.emit({type:'clock-state',revision:msg.revision,clock});
+        this.emit({type:'result',requestId:msg.requestId,ok:true,message:'Clock '+clock.rate+'× · '+clock.daylightHours+' h daylight · '+clock.twilightHours+' h each sunrise and sunset'});
       }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='set-curtain'){
       try{

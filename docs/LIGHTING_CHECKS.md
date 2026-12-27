@@ -4,7 +4,7 @@ Keep **High · 16 shadowed lights** and the same theme, anti-aliasing,
 drawing buffer and display sync setting across runs. The default city
 still uses seed 42, 1,000 residents, 500 homes, 100 shops, 500 cars and
 50 buses. Restart the server after pulling, then hard-refresh the
-browser. No new packages are needed.
+browser. No new packages are needed. Start with [the sun, twilight and star checks](DAYLIGHT.md#checks-on-thinker).
 
 ## Porch and interior switches
 
@@ -33,7 +33,7 @@ affects the next nearby circuit change and never resets the world.
 
 ## What to try
 
-1. In **G**, enable night preview. Check the effective slot count under
+1. In **G → Sky and sunlight**, choose **Night**. Check the effective slot count under
    **B → Browser**. Walk a residential street in first person, run back
    and turn around at a porch. Watch the *ground* under lamps and windows
    separately from the shadows of passing cars, people and fences.
@@ -44,7 +44,7 @@ affects the next nearby circuit change and never resets the world.
 3. Stop and compare a quiet street with a busy junction. A stationary
    camera can still have moving shadow casters. The number of refreshed
    maps should follow changes within the lights' reach.
-4. Return to daytime with **Nearby sun shadows** enabled. Pan across
+4. Select **Noon** with **Nearby sun shadows** enabled. Pan across
    rooftops, then zoom out and back in. Sun shadows soften at the edge
    of their footprint and fade as altitude passes 75–100 m or distance
    to the orbit target passes 90–120 m. Either can finish the fade.

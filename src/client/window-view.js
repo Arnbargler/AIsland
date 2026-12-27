@@ -15,12 +15,13 @@ function loadCurtainAtlas(){
 export function makeWindowView(buildings,{onStatus=()=>{},loader=loadCurtainAtlas,regionSize=256,themeManaged=false}={}){
   const meshes=[],windows=new Map(),batches=new Map(),raycaster=new THREE.Raycaster(),color=new THREE.Color();
   const fallback=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);fallback.needsUpdate=true;
-  const atlas={value:fallback},ready={value:0};
+  const atlas={value:fallback},ready={value:0},darkness={value:0};
   const material=new THREE.MeshPhongMaterial({name:'transparent-window-curtain',color:0x91bbc9,transparent:true,opacity:GLASS_OPACITY,
     depthWrite:false,side:THREE.DoubleSide,shadowSide:THREE.DoubleSide,forceSinglePass:true,shininess:80,specular:0x353f47,emissive:0x000000,emissiveIntensity:0});
   material.onBeforeCompile=shader=>{
-    shader.uniforms.curtainAtlas=atlas;shader.uniforms.curtainAtlasReady=ready;
+    shader.uniforms.curtainAtlas=atlas;shader.uniforms.curtainAtlasReady=ready;shader.uniforms.paneDarkness=darkness;
     shader.vertexShader=`attribute float curtainClosed;
+uniform float paneDarkness;
 attribute vec4 curtainRegion;
 attribute vec3 curtainTint;
 attribute vec3 paneInside;
@@ -37,7 +38,12 @@ vCurtainUv = curtainRegion.xy + uv * curtainRegion.zw;
 vCurtainClosed = curtainClosed;
 vCurtainTint = curtainTint;
 vPaneInside = paneInside;
-vPaneOutside = paneOutside;`);
+// Per-pane incident light, matching illuminatePane's room bounce. Keep
+// porch, street and photocell terms static across an entire twilight.
+float paneDay = (0.7 + paneOutside.x) * (1.0 - paneDarkness);
+float paneStreet = paneOutside.y * smoothstep(paneOutside.z, paneOutside.z + 0.24, paneDarkness);
+float paneWarm = paneStreet + paneOutside.x * paneDarkness;
+vPaneOutside = vec3(0.83,0.91,1.0)*(paneDay*0.40) + vec3(1.0,0.78,0.49)*(paneWarm*0.32);`);
     shader.fragmentShader=`uniform sampler2D curtainAtlas;
 uniform float curtainAtlasReady;
 varying vec3 vPaneInside;
@@ -72,7 +78,7 @@ if (closedCurtain > 0.5) {
   outgoingLight += transmitted * mix(0.04+0.28*paneDistanceFade,0.48,step(0.5,vCurtainClosed)) * mix(vec3(1.0),diffuseColor.rgb,step(0.5,vCurtainClosed));
 #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey=()=> 'aisland-window-curtain-v3';
+  material.customProgramCacheKey=()=> 'aisland-window-curtain-v4';
   let disposed=false;
   for(const b of buildings){
     const key=Math.floor(b.origin.x/regionSize)+':'+Math.floor(b.origin.z/regionSize),parts=new Map(b.parts.map(p=>[p.id,p]));
@@ -145,7 +151,7 @@ if (closedCurtain > 0.5) {
       a.addUpdateRange(s.base*3,12);a.needsUpdate=true;
     }
   }
-  function night(){}
+  function night(level){darkness.value=level;}
   function dispose(){disposed=true;material.dispose();fallback.dispose();for(const mesh of meshes)mesh.geometry.dispose();}
   return {meshes,windows,material,set,setLight,snapshot,pick,night,dispose,applyVisualTheme};
 }

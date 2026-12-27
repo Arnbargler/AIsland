@@ -30,6 +30,23 @@ test('shadow dirtiness includes both ends of movement, size changes, rotation an
   actors.capture();assert.equal(actors.hasChanges(100,0,7),false);actors.dispose();
 });
 
+test('a low sun includes long shadows from overview markers plus their old poses after resizing',()=>{
+  const m=sims(),actors=makeActorShadows(m),sun=new THREE.DirectionalLight();
+  m.count=1;
+  m.setMatrixAt(0,pose(145).scale(new THREE.Vector3(5,5,5)).setPosition(145,4.5,0));
+  const low=new THREE.Vector3(1,.05,0).normalize();
+  sun.position.copy(low);sun.updateMatrixWorld();sun.target.updateMatrixWorld();
+  actors.capture();
+  assert.ok(actors.sunChanged(0,0,low));
+  assert.equal(actors.sunChanged(0,0,null),false);
+  actors.begin(sun,0);assert.equal(actors.group.children[0].count,1);actors.end();
+  m.setMatrixAt(0,pose(145));
+  actors.capture();assert.ok(actors.sunChanged(0,0,low));
+  actors.begin(sun,0);assert.equal(actors.group.children.length,0);actors.end();
+  actors.capture();assert.equal(actors.sunChanged(0,0,low),false);
+  actors.dispose();
+});
+
 test('local shadow passes copy exact nearby actors, vehicle bodies and wheels without altering camera batches',()=>{
   const m=sims(),vehicles=makeVehicleView(2,1),[car,bus]=vehicles.shadowBatches;
   const actors=makeActorShadows(m,vehicles);

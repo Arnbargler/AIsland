@@ -20,6 +20,7 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 | Live shop activities | On |
 | Needs and domestic activities | On |
 | World clock | 1955-01-01 07:00, 24× (one game day per hour) |
+| [Daylight](DAYLIGHT.md) | 04:00–22:00 including one game hour each of sunrise and sunset |
 | Free outdoor walking / improved pedestrian recovery | On / implied on |
 | Simulation / publication | 60 Hz / 30 Hz |
 | Server | Worker, 0.0.0.0:8091 |
@@ -47,7 +48,7 @@ HOST=0.0.0.0 npm start -- --layout=streets
 HOST=0.0.0.0 npm start -- --layout=streets --homes=64 --shops=50 --residents=1 --activities=1 --free-walking=1 --cars=500 --buses=50 --traffic-distribution=distributed
 ```
 
-Use `--life=0` to compare the previous full-city movement workload, or `--clock-rate=12` for a slower civil day. G can change clock speed live; domestic activities are a reset-time experiment. See [resident life](RESIDENT_LIFE.md).
+Use `--life=0` to compare the previous full-city movement workload, or `--clock-rate=12` for a slower civil day. G can change clock speed and daylight live. Domestic activities are a reset-time experiment. See [resident life](RESIDENT_LIFE.md).
 
 Low-level `Kernel`, `createService()`, `generateWorld()` and `npm run bench` defaults remain the original testbed. Historical automated fixtures and benchmark settings are unchanged; no surprise workload change to raw/paced comparisons. The new preset affects normal CLI startup only.
 

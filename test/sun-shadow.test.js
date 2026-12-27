@@ -24,6 +24,7 @@ function compile(m){
   m.onBeforeCompile(shader);return shader;
 }
 const origin=v(0,0,0);
+const solar=a=>v(Math.cos(a),Math.sin(a)*Math.cos(Math.PI/6),Math.sin(a)*.5);
 
 test('altitude and camera distance fade independently without changing sun brightness',()=>{
   const {sun,step,view}=setup();
@@ -55,6 +56,79 @@ test('sun maps sleep while clean and service pending actor changes after the coo
   assert.ok(step(1251,origin,origin,true));
   assert.ok(step(1252,origin,origin,true,true));
   assert.equal(step(1502,origin,origin,true),false);
+});
+
+test('sun follows the sky above the shadow envelope and through dawn, sunset and fixed mode',()=>{
+  const {sun,view,step}=setup(),p=v(-402,0,373);
+  const check=(t,d,expected,enabled=true,eye=p)=>{
+    assert.equal(step(t,eye,p,enabled,false,false,d),expected);
+    const heading=sun.position.clone().sub(sun.target.position).normalize();
+    assert.ok(heading.distanceTo(d??v(1,2,1).normalize())<1e-10);
+  };
+  check(0,solar(-.1),false);
+  check(1,solar(0),false);
+  check(2,solar(.08),true);
+  assert.ok(sun.shadow.intensity>0&&sun.shadow.intensity<1);
+  check(3,solar(.15),true);
+  assert.equal(sun.shadow.intensity,1);
+  check(4,solar(1),false,false);
+  check(5,solar(Math.PI/2),false,true,v(-402,120,373));
+  check(6,solar(2),true);
+  check(7,solar(2.9),true);
+  check(8,solar(Math.PI),false);
+  assert.equal(sun.shadow.intensity,0);
+  check(9,null,true);assert.equal(sun.shadow.camera.top,42);
+  check(10,solar(1),true);assert.ok(sun.shadow.camera.top<42);
+  check(11,null,true);assert.equal(sun.shadow.camera.far,170);
+  assert.equal(view.stats().sunUpdates,7);
+});
+
+test('moving sun shares four depth updates a second with actors and sleeps during a frozen preview',()=>{
+  const {sun,view,step}=setup(),p=v(108,0,-35);
+  for(let i=0;i<100;i++){
+    const d=solar(1+i*.0001);
+    assert.equal(step(i*10,p,p,true,false,i===2,d),i%25===0);
+    assert.ok(sun.position.clone().sub(sun.target.position).normalize().distanceTo(d)<1e-11);
+  }
+  assert.equal(view.stats().sunUpdates,4);
+  const frozen=solar(1.0099);
+  assert.ok(step(1000,p,p,true,false,false,frozen));
+  assert.equal(step(3000,p,p,true,false,false,frozen),false);
+  assert.ok(step(3001,p,p,true,false,false,solar(2)),'scrub immediately');
+  assert.ok(step(3002,p,p,true,true,false,solar(2)),'invalidation');
+  const far=v(50,0,-35);
+  assert.ok(step(3003,far,far,true,false,false,solar(2)),'recenter');
+});
+
+test('rotating sun projects long east/west shadows onto a stable ground grid and keeps distant casters in depth',()=>{
+  const {sun,view,step}=setup(),m=new THREE.MeshLambertMaterial(),mesh=new THREE.Mesh(undefined,m);
+  view.decorate(mesh);
+  const center=compile(m).uniforms.islandSunFocus.value;
+  let t=0;
+  for(const angle of [.053,.2,Math.PI/2,Math.PI-.2,Math.PI-.053]){
+    const d=solar(angle),ground=v(367,0,-421),shade=ground.clone().addScaledVector(d,-3/d.y);
+    shade.y=0;
+    const pole=ground.clone().setY(3);
+    assert.ok(step(t+=500,shade,shade,true,false,false,d));
+    const uv=p=>p.clone().applyMatrix4(sun.shadow.matrix);
+    const top=uv(pole),foot=uv(shade);
+    assert.ok(top.z>0&&top.z<foot.z&&foot.z<1,'caster and receiver inside depth range');
+    assert.ok(Math.abs(top.x-foot.x)<1e-9&&Math.abs(top.y-foot.y)<1e-9);
+    if(angle<1)assert.ok(shade.x<ground.x);else if(angle>2)assert.ok(shade.x>ground.x);
+    const east=uv(shade.clone().add(v(1,0,0)));
+    assert.ok(Math.abs(Math.hypot(east.x-foot.x,east.y-foot.y)*84-1)<1e-10);
+    for(let i=0;i<50;i++){
+      const eye=shade.clone().add(v(.25*i,0,.33*i));
+      step(++t,eye,eye,true,false,false,d);
+      const focus=uv(eye),fixed=uv(shade);
+      for(const axis of ['x','y']){
+        assert.ok(Math.abs(center[axis]-focus[axis])<1e-9);
+        const delta=(foot[axis]-fixed[axis])*1024;
+        assert.ok(Math.abs(delta-Math.round(delta))<1e-8);
+      }
+    }
+  }
+  mesh.geometry.dispose();m.dispose();
 });
 
 test('sun edge follows continuous focus inside snapped map and static world texels stay aligned',()=>{

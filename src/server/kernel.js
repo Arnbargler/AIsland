@@ -11,6 +11,7 @@ import {residentPersonality} from './personality.js';
 import {MAX_TEST_SHOPS,MAX_TEST_HOMES} from '../shared/buildings.js';
 import {Traffic,MAX_VEHICLES_PER_TYPE,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
 import {WorldClock,DEFAULT_CLOCK_RATE,validateClockRate} from './world-clock.js';
+import {DEFAULT_DAYLIGHT_HOURS,DEFAULT_TWILIGHT_HOURS,validateDaylight} from '../shared/daylight.js';
 import {Life} from './life.js';
 import {FreeWalking} from './free-walking.js';
 const DIAMETER=2*RADIUS, ARRIVAL=.08;
@@ -37,18 +38,21 @@ export function validateConfig(c) {
   if(typeof residents!=='boolean'||(residents&&!streets))throw Error('Resident identities require streets (boolean option)');
   const life=c.life??false;if(typeof life!=='boolean'||life&&(!streets||!residents))throw Error('Domestic life requires resident identities');
   const clockRate=validateClockRate(c.clockRate??DEFAULT_CLOCK_RATE);
+  const {daylightHours,twilightHours}=validateDaylight(c);
   const activities=c.activities??false;
   if(typeof activities!=='boolean'||(activities&&(!streets||!shops)))throw Error('Live activities require test shops');
   const trafficDistribution=c.trafficDistribution===undefined?'centralized':c.trafficDistribution;
   if(!['centralized','distributed'].includes(trafficDistribution)||(!streets&&trafficDistribution==='distributed'))throw Error('Invalid traffic distribution (centralized or distributed; distributed requires streets)');
   // Omit default/disabled settings to preserve canonical test configs.
-  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(clockRate!==DEFAULT_CLOCK_RATE?{clockRate}:{}),...(streets?{layout:c.layout,cars,buses,...(curvedRoads?{curvedRoads:true}:{}),...(irregularRoads?{irregularRoads:true}:{}),...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(pedestrianRecovery||freeWalking?{pedestrianRecovery:true}:{}),...(freeWalking?{freeWalking:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{}),...(life?{life:true}:{})}:{})};
+  return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(clockRate!==DEFAULT_CLOCK_RATE?{clockRate}:{}),
+    ...(daylightHours!==DEFAULT_DAYLIGHT_HOURS?{daylightHours}:{}),...(twilightHours!==DEFAULT_TWILIGHT_HOURS?{twilightHours}:{}),
+    ...(streets?{layout:c.layout,cars,buses,...(curvedRoads?{curvedRoads:true}:{}),...(irregularRoads?{irregularRoads:true}:{}),...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(pedestrianRecovery||freeWalking?{pedestrianRecovery:true}:{}),...(freeWalking?{freeWalking:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{}),...(life?{life:true}:{})}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {
   constructor(config=DEFAULT_CONFIG,definition=generateWorld(config)){
     this.config=validateConfig(config);this.world=compileWorld(definition);
-    this.clock=new WorldClock(this.config.clockRate);this.count=0;this.tick=0;this.nextId=1;this.slots=new Map();this.timing=null;
+    this.clock=new WorldClock(this.config.clockRate,this.config);this.count=0;this.tick=0;this.nextId=1;this.slots=new Map();this.timing=null;
     this.fields={};
     for(const key of ['x','z','prevX','prevZ','speed','heading','tx','tz','detourHeading'])this.fields[key]=new Float64Array(MAX_POPULATION);
     for(const key of ['id','random','detourUntil','blocked'])this.fields[key]=new Uint32Array(MAX_POPULATION);

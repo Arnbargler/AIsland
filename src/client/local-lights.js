@@ -125,7 +125,7 @@ export function makeLocalLights(){
   function applySource(slot,source,now){
     const light=slot.light,assigned=slot.id!==source.id;
     if(assigned){slot.id=source.id;slot.mixFrom=0;slot.mixTo=1;slot.mixAt=now;}
-    slot.source=source;light.color.setHex(source.color);light.penumbra=source.penumbra;
+    slot.source=source;light.color.setHex(source.color);slot.color=source.color;light.penumbra=source.penumbra;
     // A curtain or power change can replace all source objects in a house
     // without moving a single shadow camera or changing its depth range.
     aim.addVectors(source.position,source.direction);
@@ -197,6 +197,8 @@ export function makeLocalLights(){
     for(const slot of slots)if(slot.source){
       const distance=Math.sqrt(sourceDistance2(slot.source,position,focus));
       const weight=(1-smooth(q.fadeStart,q.range,distance))*(1-smooth(q.altitude-25,q.altitude,position.y))*blend(slot,now);
+      // Sky tint changes independently of membership and shadow geometry.
+      if(slot.color!==slot.source.color){slot.color=slot.source.color;slot.light.color.setHex(slot.color);}
       slot.light.intensity=slot.source.intensity*weight;
       if(weight>0)coverage.set(slot.id,weight);
       // Changes include the old and new footprints of moving casters.

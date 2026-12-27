@@ -11,6 +11,7 @@ import {WebSocketServer,WebSocket} from 'ws';
 import {VISUAL_THEMES,DEFAULT_VISUAL_THEME,THEME_PACK_FILES} from '../shared/visual-themes.js';
 import {DEFAULT_CONFIG,validateConfig} from './kernel.js';
 import {DEFAULT_CLOCK_RATE} from './world-clock.js';
+import {DEFAULT_DAYLIGHT_HOURS,DEFAULT_TWILIGHT_HOURS} from '../shared/daylight.js';
 import {Runner} from './runner.js';
 import {summarize} from './metrics.js';
 
@@ -23,6 +24,7 @@ export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregul
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/ground-lighting.js','src/client/ground-lighting.js'],['/sun-shadow.js','src/client/sun-shadow.js'],
+  ['/shared/daylight.js','src/shared/daylight.js'],['/sky.js','src/client/sky.js'],['/solar-cycle.js','src/client/solar-cycle.js'],
   ['/shadow-geometry.js','src/client/shadow-geometry.js'],['/shadow-passes.js','src/client/shadow-passes.js'],
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
   ['/shared/planar.js','src/shared/planar.js'],['/shared/road-path.js','src/shared/road-path.js'],['/shared/junctions.js','src/shared/junctions.js'],['/shared/streets.js','src/shared/streets.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/shared/lighting.js','src/shared/lighting.js'],['/lighting-view.js','src/client/lighting-view.js'],['/local-lights.js','src/client/local-lights.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
@@ -262,15 +264,17 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         }catch(e){reply({ok:false,error:e.message});}
         finally{c.inspecting=false;}
       }else if(m.type==='reset'||m.type==='verify'||m.type==='profile'||m.type==='set-clock-rate'){
-        if(token!==null&&!sameToken(m.token,token)){json(ws,{type:'control',ok:false,error:'Host token required'},true);return;}
+        const reply=result=>json(ws,{...result,type:'control',action:m.type},true);
+        if(token!==null&&!sameToken(m.token,token)){reply({ok:false,error:'Host token required'});return;}
         try{
           if(m.type==='profile'){
             meta.profile=!!m.enabled;owner.command({type:'profile',enabled:meta.profile});
-            json(ws,{type:'control',ok:true,profile:meta.profile,message:'Timing diagnostics '+(meta.profile?'enabled':'disabled')},true);return;
+            reply({ok:true,profile:meta.profile,message:'Timing diagnostics '+(meta.profile?'enabled':'disabled')});return;
           }
-          const result=await command(m.type,m.type==='reset'?{config:validateConfig(m.config)}:m.type==='set-clock-rate'?{rate:m.rate,revision:m.revision}:{});
-          json(ws,{...result,type:'control'},true);
-        }catch(e){json(ws,{type:'control',ok:false,error:e.message},true);}
+          const result=await command(m.type,m.type==='reset'?{config:validateConfig(m.config)}:m.type==='set-clock-rate'?
+            {rate:m.rate,revision:m.revision,daylightHours:m.daylightHours,twilightHours:m.twilightHours}:{});
+          reply(result);
+        }catch(e){reply({ok:false,error:e.message});}
       }
     });
   });
@@ -294,7 +298,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','life','clock-rate','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','life','clock-rate','daylight-hours','twilight-hours','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
@@ -313,6 +317,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const irregularOption=String(value('irregular-roads',defaults.irregularRoads?'1':'0'));if(!['0','1'].includes(irregularOption))throw Error('Use --irregular-roads=0 or 1');
   const curveOption=String(value('curved-roads',defaults.curvedRoads?'1':'0'));if(!['0','1'].includes(curveOption))throw Error('Use --curved-roads=0 or 1');
   const config=validateConfig({life:lifeOption==='1',clockRate:Number(value('clock-rate',DEFAULT_CLOCK_RATE)),irregularRoads:irregularOption==='1',curvedRoads:curveOption==='1',freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
+    daylightHours:Number(value('daylight-hours',DEFAULT_DAYLIGHT_HOURS)),twilightHours:Number(value('twilight-hours',DEFAULT_TWILIGHT_HOURS)),
     publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,homes,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');

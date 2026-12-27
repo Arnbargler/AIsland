@@ -90,6 +90,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         'tick '+a.tick].filter(Boolean).join(' · ');
       rows('residentLighting',[
         ['Home',l.home??'—'],...(l.circuits??[]).map(c=>[c.label??c.id,c.on?'On':'Off']),
+        ['Low light threshold',Math.round(p.lightThreshold*100)+'% of peak daylight'],
         ['Exterior after dark',p.outdoorOn?'On':'Off'],['Awake after dark',p.bright?'Lights on':'Prefers dim'],
         ['Curtains by day',p.curtainsClosed?'Closed':'Open'],['Curtains at night',p.curtainsNightClosed?'Closed':'Open'],
         ['Last control',action??'—']]);
@@ -97,7 +98,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     $('residentNeedsPanel').hidden=!r.life;
     if(r.life){const l=r.life,gameTime=v=>v===null?'—':Math.ceil(v/60)+' game min';
       rows('residentNeeds',Object.entries(l.needs).map(([key,v])=>[key[0].toUpperCase()+key.slice(1),Math.round(v)+' / 100']));
-      rows('residentLife',[['Last intention',l.reason],['Waiting / retry',l.retry??'—'],['Meal preparation',l.mealStage],['Use time remaining',gameTime(l.remainingGameSeconds)],['Next decision',gameTime(l.nextDecisionGameSeconds)]]);
+      rows('residentLife',[['Preferred sleep',l.preferredBedtime+'–'+l.preferredWake],['Last intention',l.reason],['Waiting / retry',l.retry??'—'],['Meal preparation',l.mealStage],['Use time remaining',gameTime(l.remainingGameSeconds)],['Next decision',gameTime(l.nextDecisionGameSeconds)]]);
     }
     rows('residentTraits',Object.entries(r.traits).map(([k,v])=>[k[0].toUpperCase()+k.slice(1),v+' / 100']));
     const history=$('residentHistory');history.replaceChildren();

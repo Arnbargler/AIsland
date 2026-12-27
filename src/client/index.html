@@ -62,8 +62,19 @@
     <p id="instantLightRadiusHint" class="muted">Nearby switches skip the shadow fade. Set to 0 for normal fades.</p>
     <label class="check" id="homeShadowsRow" hidden><input id="homeShadows" type="checkbox" checked> Nearby sun shadows (daytime)</label>
     <p id="curtainTextureStatus" class="muted" role="status" hidden></p>
+    <div class="section-label">Sky and sunlight</div>
+    <label class="check"><input id="movingSun" type="checkbox" checked> Moving sun</label>
     <label class="check"><input id="followClock" type="checkbox" checked> Follow world day/night</label>
-    <label class="check"><input id="night" type="checkbox" disabled> Night preview</label>
+    <div class="field"><label for="timePreview">Time preview</label><output id="previewValue" for="timePreview"></output></div>
+    <input type="range" id="timePreview" min="0" max="1439" step="1" value="420" aria-describedby="previewHint">
+    <div class="sky-presets">
+      <button type="button" data-phase="sunrise">Sunrise</button>
+      <button type="button" data-phase="day">Noon</button>
+      <button type="button" data-phase="sunset">Sunset</button>
+      <button type="button" data-phase="night" id="night" title="Night preview">Night</button>
+    </div>
+    <p id="previewHint" class="muted">Preview lighting here while the world clock keeps running. Recheck Follow to return to live time.</p>
+    <div class="section-label">Display and routes</div>
     <label class="check"><input id="walkDebug" type="checkbox" disabled> Show pedestrian routes</label>
     <label class="check"><input id="vehicleDebug" type="checkbox" disabled> Show vehicle turn paths</label>
     <p id="textureStatus" class="muted" role="status"></p>
@@ -74,9 +85,16 @@
     <label class="check"><input id="uncapped" type="checkbox"> Uncap rendering (benchmark)</label>
     <p class="muted">Uncapped rendering counts render submissions, not displayed frames. It may increase CPU/GPU use; browser/display sync still applies.</p>
     <p class="muted">Marker scale is visual only. The collision radius remains 0.35 m. Changing antialiasing recreates the renderer.</p>
-    <div class="section-label">Server experiment</div>
+    <div class="section-label">World clock · all players</div>
     <label class="field">World clock speed <select id="clockRate"><option value="1">1× (real time)</option><option value="6">6× (4 h/day)</option><option value="12">12× (2 h/day)</option><option value="24" selected>24× (1 h/day)</option><option value="60">60× (24 min/day)</option><option value="120">120× (12 min/day)</option></select></label>
-    <button id="applyClockRate" type="button">Apply clock speed (live)</button>
+    <div class="field"><label for="daylightHours">Daylight duration</label><output id="daylightValue" for="daylightHours"></output></div>
+    <input id="daylightHours" type="range" min="6" max="22" step="0.5" value="18">
+    <div class="field"><label for="twilightHours">Sunrise and sunset</label><output id="twilightValue" for="twilightHours"></output></div>
+    <input id="twilightHours" type="range" min="0.25" max="2" step="0.25" value="1">
+    <p class="muted" id="clockSummary"></p>
+    <button id="applyClockRate" type="button">Apply clock and daylight (live)</button>
+    <p id="clockStatus" class="muted" role="status"></p>
+    <div class="section-label">Server experiment</div>
     <form id="resetForm">
       <label class="field">Layout <select id="layout"><option value="primitive">Phase 1 benchmark</option><option value="streets">Phase 2 streets</option></select></label>
       <label class="field">Population <input id="count" type="number" min="1" max="10000" required value="1000"></label>
@@ -158,7 +176,7 @@
     <header class="all-sims-head"><div><h2>All Sims</h2><p id="allSimsStatus" class="muted" role="status">Loading living Sims…</p></div><label class="all-sims-search"><input id="allSimsSearch" type="search" placeholder="Filter by name, ID or activity" aria-label="Filter Sims" autocomplete="off"></label><button id="allSimsBack" type="button">Back to inspector</button></header>
     <div id="allSimsScroll" class="all-sims-scroll" tabindex="0" aria-label="Living Sim roster"><div id="allSimsSpacer"><div id="allSimsList" class="all-sims-list"></div></div></div>
   </section>
-  <footer><span id="worldInfo">Waiting for map</span><span id="cameraHelp">Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click a window, switch or lamp</span><span id="curtainMessage" role="status" hidden></span><span id="stale" role="status"></span></footer>
+  <footer><span id="worldInfo">Waiting for map</span><span id="cameraHelp">Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click a window, switch or lamp</span><span id="skyPreviewBadge" hidden></span><span id="curtainMessage" role="status" hidden></span><span id="stale" role="status"></span></footer>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

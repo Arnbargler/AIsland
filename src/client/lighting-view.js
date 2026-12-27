@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import {lightTransmission,roomAt} from '../shared/lighting.js';
-import {makeGroundLightWashes} from './street-view.js';
+import {makeGroundLightWashes,darknessStep,lampThreshold,streetPower} from './street-view.js';
 const MAX_WIDTH=256,FIXTURES_PER_ROOM=2,clamp=x=>Math.max(0,Math.min(1,x));
 const warm=(power)=>[power,power*.78,power*.49];
-const sky=power=>[power*.83,power*.91,power];
 const add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,f)=>a.map(x=>x*f);
 // All room sources use the same downward axis. The cutoff sign in the
 // room texture selects the cone, without another sampler or texture row.
@@ -73,7 +72,9 @@ export function shopInteriorBounds(b){
 }
 export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights=null}={}){
   const group=new THREE.Group(),activeSources=new Map(),circuits=new Map(),byBuilding=new Map(),switches=new Map(),zones=new Map(),windowState=new Map();
-  let night=false,windows=null,index=1,version=0,switchChanges=null;
+  let darkness=0,windows=null,index=1,version=0,switchChanges=null;
+  const skyTint=new THREE.Color(0xd8e9ff),warmTint=new THREE.Color(0xffd9a1),windowTint=skyTint.clone();
+  let incomingColor=skyTint.getHex();
   const interiorCells=new Map(),cell=32;
   const cellKey=(x,z)=>x+':'+z;
   for(const b of buildings){
@@ -88,14 +89,17 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     for(const w of b.windows){
       // Existing street lamps are the only street sources. Evaluate nearest
       // static influence once, not every frame or every window update.
-      let light=0;
+      let light=0,start=0;
       const nx=w.axis==='x'?b.right.x*w.outward:b.front.x*w.outward,nz=w.axis==='x'?b.right.z*w.outward:b.front.z*w.outward;
       for(const p of lamps){
         const dx=p.x-w.center.x,dz=p.z-w.center.z,d=Math.hypot(dx,dz);
-        if(d<9&&dx*nx+dz*nz>0)light=Math.max(light,.26*(1-d/9)**2);
+        if(d<9&&dx*nx+dz*nz>0){
+          const amount=.26*(1-d/9)**2;
+          if(amount>light){light=amount;start=lampThreshold(p.id??'');}
+        }
       }
       const pane=b.parts.find(p=>p.id===w.part);
-      windowState.set(w.id,{closed:w.closed,street:light,b,nx,nz,y:(pane.minY+pane.maxY)/2+baseY});
+      windowState.set(w.id,{closed:w.closed,street:light,start,b,nx,nz,y:(pane.minY+pane.maxY)/2+baseY});
     }
   }
   // Local camera context, independent of simulation and look direction.
@@ -108,6 +112,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     });
   }
   const height=Math.max(1,Math.ceil(index/MAX_WIDTH)),pixels=new Uint8Array(MAX_WIDTH*height*4),texture=new THREE.DataTexture(pixels,MAX_WIDTH,height);
+  const fixtureBounce=new Float32Array(pixels.length),roomBounce=new Float32Array(pixels.length);
   texture.magFilter=texture.minFilter=THREE.NearestFilter;texture.needsUpdate=true;
   // RGBA32F, two texels for each of two downward spots per room:
   // world XYZ + residual candela, then linear RGB + cutoff distance.
@@ -299,11 +304,24 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     if(kind==='porch'||kind==='window-out')groundLights?.set(source);
     if(intensity>0)activeSources.set(id,source);
     else activeSources.delete(id);
+    return source;
   };
+  // Cache the control-dependent terms at switch/curtain time. A changing
+  // sky only touches numeric values, never the fixture graph or shadow maps.
+  function illuminatePane(s){
+    const day=(.7+s.porch)*(1-darkness),warm=s.porch*darkness+s.street*streetPower(darkness,s.start);
+    const r=day*.40*.83+warm*.32,g=day*.40*.91+warm*.32*.78,b=day*.40+warm*.32*.49;
+    const i=s.offset,t=s.transmission*.52;
+    roomBounce[i]+=r*t;roomBounce[i+1]+=g*t;roomBounce[i+2]+=b*t;
+    return (day*20+warm*9)*s.transmission;
+  }
+  function publishRoom(i){
+    for(let c=i;c<i+3;c++)pixels[c]=Math.round(clamp(roomBounce[c])*255);
+    pixels[i+3]=255;
+  }
   function refresh(b,changes){
     version++;
-    const l=b.lighting,roomValue=new Map(),fixtureValue=new Map();
-    for(const r of l.rooms)roomValue.set(r.id,[0,0,0]);
+    const l=b.lighting,fixtureValue=new Map();
     const porch=l.fixtures.find(f=>f.model==='porch');
     for(const f of l.fixtures){
       const on=circuits.get(f.circuit).on,rec=records.get(f.id),power=on?f.brightness:0;
@@ -341,11 +359,16 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
       rec.mesh.setColorAt(rec.i,color.setHex(on?0xe7e9b8:sw.role==='inside'?0xdedbd2:0x96958c));
       rec.mesh.instanceColor.addUpdateRange(rec.i*3,3);rec.mesh.instanceColor.needsUpdate=true;
     }
+    for(const r of l.rooms){
+      const value=fixtureValue.get(r.id)??[0,0,0],i=zones.get(r.id)*4;
+      fixtureBounce.set(value,i);roomBounce.set(value,i);
+    }
     for(const w of l.windows){
       const s=windowState.get(w.id),actual=b.windows.find(p=>p.id===w.id),porchOn=circuits.get(porch.circuit).on;
       const d=Math.hypot(actual.center.x-porch.position.x,actual.center.z-porch.position.z),front=s.nx*b.front.x+s.nz*b.front.z>.9;
-      const incoming=(night?s.street:0.7)+(porchOn&&front?.22*Math.max(0,1-d/porch.range):0);
-      const outdoor=night?warm(incoming*.32):sky(incoming*.40);
+      s.porch=porchOn&&front?.22*Math.max(0,1-d/porch.range):0;
+      s.offset=zones.get(w.room)*4;s.transmission=lightTransmission(s.closed);
+      const incoming=illuminatePane(s);
       let incident=0;
       // Estimate incident irradiance at this pane, from its own room's
       // powered ceiling light and shaded lamp in that room.
@@ -353,23 +376,20 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
         const distance=Math.hypot(f.position.x-actual.center.x,f.position.z-actual.center.z,f.local.y+baseY-s.y);
         incident+=f.brightness/(1+distance*distance*.65);
       }
-      const indoor=warm(Math.min(.30,incident)),t=lightTransmission(s.closed);
-      roomValue.set(w.room,add(roomValue.get(w.room)??[0,0,0],mul(outdoor,t*.52)));
-      windows?.setLight(w.id,indoor,outdoor);pool(w.id+':out',mul(indoor,t*3.5));
+      const indoor=warm(Math.min(.30,incident)),t=s.transmission;
+      windows?.setLight(w.id,indoor,[s.porch,s.street,s.start]);pool(w.id+':out',mul(indoor,t*3.5));
       // Opaque shadow casting panes stop the raw direct light at the wall.
       // Transmitted light is represented by a modest source on the other
       // side, scaled by exactly the same open/closed transmission.
       const point=vec(actual.center.x,s.y,actual.center.z),normal=vec(s.nx,0,s.nz);
-      setSource(changes,w.id+':out','window-out',point.clone().addScaledVector(normal,.26),vec(s.nx,-.52,s.nz),night?incident*t*14:0,8,0xffe3b9,.9,.72);
-      setSource(changes,w.id+':in','window-in',point.clone().addScaledVector(normal,-.26),vec(-s.nx,-.48,-s.nz),incoming*t*(night?9:20),6,night?0xffd9a1:0xd8e9ff,1.03,.65);
+      s.outPower=incident*t*14;
+      s.out=setSource(changes,w.id+':out','window-out',point.clone().addScaledVector(normal,.26),vec(s.nx,-.52,s.nz),darkness*s.outPower,8,0xffe3b9,.9,.72);
+      s.into=setSource(changes,w.id+':in','window-in',point.clone().addScaledVector(normal,-.26),vec(-s.nx,-.48,-s.nz),incoming,6,incomingColor,1.03,.65);
     }
-    for(const r of l.rooms){
-      const value=add(roomValue.get(r.id),fixtureValue.get(r.id)??[0,0,0]),i=zones.get(r.id)*4;
-      for(let c=0;c<3;c++)pixels[i+c]=Math.round(clamp(value[c])*255);pixels[i+3]=255;
-    }
+    for(const r of l.rooms)publishRoom(zones.get(r.id)*4);
     texture.needsUpdate=true;sourceTexture.needsUpdate=true;
   }
-  function attach(view){windows=view;for(const b of byBuilding.values())refresh(b);}
+  function attach(view){windows=view;windows.night(darkness);for(const b of byBuilding.values())refresh(b);}
   function set(id,on,eye,radius=0){
     const c=circuits.get(id);
     if(!c||typeof on!=='boolean'||c.on===on)return false;
@@ -386,7 +406,30 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   function snapshot(on){switchChanges=null;const active=new Set(on);for(const c of circuits.values())c.on=active.has(c.id);for(const b of byBuilding.values())refresh(b);}
   function curtainSnapshot(ids){const active=new Set(ids);for(const [id,w] of windowState)w.closed=active.has(id);for(const b of byBuilding.values())refresh(b);}
   function curtain(id,closed){const w=windowState.get(id);if(w&&w.closed!==closed){w.closed=closed;refresh(w.b);}}
-  function dayNight(enabled){night=enabled;if(pools)pools.visible=enabled;for(const b of byBuilding.values())refresh(b);}
+  function updatePower(source,intensity){
+    if((source.intensity>0)!==(intensity>0)){
+      if(intensity>0)activeSources.set(source.id,source);else activeSources.delete(source.id);
+      version++;
+    }
+    source.intensity=intensity;
+  }
+  function dayNight(value){
+    const next=darknessStep(value);if(next===darkness)return;
+    darkness=next;windows?.night(darkness);
+    if(pools){pools.visible=darkness>0;pools.material.uniforms.strength.value=.30*darkness;}
+    incomingColor=windowTint.lerpColors(skyTint,warmTint,darkness).getHex();
+    roomBounce.set(fixtureBounce);
+    for(const s of windowState.values()){
+      if(!s.into)continue;
+      updatePower(s.into,illuminatePane(s));s.into.color=incomingColor;
+      if(s.outPower){
+        updatePower(s.out,s.outPower*darkness);
+        groundLights?.set(s.out);
+      }
+    }
+    for(let i=1;i<index;i++)publishRoom(i*4);
+    texture.needsUpdate=true;
+  }
   const raycaster=new THREE.Raycaster();
   function pick(ray,opaque){
     if(!controls.length)return null;raycaster.ray.copy(ray);raycaster.far=Infinity;

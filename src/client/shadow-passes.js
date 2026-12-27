@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {sunCasterRadius} from './sun-shadow.js';
 
 // Visible geometry stays in island-wide batches. For a shadow camera copy
 // only the displayed instances within reach, keeping their exact transforms.
@@ -9,7 +10,7 @@ export function makeActorShadows(sim,vehicles){
   group.name='actor-shadow-batches';group.visible=false;
   const capacity=batches.reduce((n,b)=>n+b.root.instanceMatrix.count,0);
   const changes=new Float32Array(capacity*6);
-  let length=0;
+  let length=0,tallestChange=0;
   for(const b of batches){
     b.previous=new Float32Array(b.root.instanceMatrix.count*16);
     b.previousCount=0;b.indices=new Uint32Array(b.root.instanceMatrix.count);
@@ -17,11 +18,12 @@ export function makeActorShadows(sim,vehicles){
   function changed(m,i,radius){
     changes[length++]=m[i+12];changes[length++]=m[i+14];
     changes[length++]=radius||.35*Math.abs(m[i]);
+    if(!radius)tallestChange=Math.max(tallestChange,m[i+13]+.85*Math.abs(m[i+5]));
   }
   // Compare rendered poses, including rotation, height and marker size.
   // Mark departures as well as arrivals so an empty street loses its shadow.
   function capture(){
-    length=0;
+    length=0;tallestChange=0;
     for(const b of batches){
       const a=b.root.instanceMatrix.array,p=b.previous,count=b.root.count;
       for(let i=0,n=Math.max(count,b.previousCount);i<n;i++){
@@ -41,6 +43,9 @@ export function makeActorShadows(sim,vehicles){
     }
     return false;
   }
+  function sunChanged(x,z,direction){
+    return length>0&&hasChanges(x,z,sunCasterRadius(direction?.y??1,Math.max(3,tallestChange)));
+  }
   // WebGLObjects uploads an instance matrix at most once per render frame.
   // Simultaneous refreshes therefore use distinct reusable buffers.
   function proxy(pool,part,count){
@@ -54,13 +59,14 @@ export function makeActorShadows(sim,vehicles){
     mesh.count=count;
     return mesh;
   }
-  const origin=new THREE.Vector3();
+  const origin=new THREE.Vector3(),sunDirection=new THREE.Vector3();
   function begin(light,pass){
     const pool=copies[pass]??=new Map();
     origin.setFromMatrixPosition((light.isDirectionalLight?light.target:light).matrixWorld);
-    // The sun map is 84 m square and tilted. A conservative ground radius
-    // covers its corners, caster height and snapped center.
-    const radius=light.isDirectionalLight?90:light.distance||Infinity;
+    // Three metres covers bus roofs on the highest road. Overview Sim
+    // markers can be taller and need a longer reach while the sun is low.
+    const sine=light.isDirectionalLight?sunDirection.subVectors(light.position,light.target.position).normalize().y:1;
+    const radius=light.isDirectionalLight?sunCasterRadius(sine,3):light.distance||Infinity;
     group.visible=true;
     for(const b of batches){
       if(!b.root.castShadow)continue;
@@ -68,7 +74,8 @@ export function makeActorShadows(sim,vehicles){
       let n=0;
       for(let i=0;i<b.root.count;i++){
         const j=i*16,dx=a[j+12]-origin.x,dz=a[j+14]-origin.z;
-        const r=radius+(b.radius||.35*Math.abs(a[j]));
+        const reach=sine<.25&&!b.radius?Math.max(radius,sunCasterRadius(sine,a[j+13]+.85*Math.abs(a[j+5]))):radius;
+        const r=reach+(b.radius||.35*Math.abs(a[j]));
         if(dx*dx+dz*dz<=r*r)b.indices[n++]=i;
       }
       for(const part of b.parts){
@@ -96,7 +103,7 @@ export function makeActorShadows(sim,vehicles){
     for(const pool of copies)for(const m of pool.values())m.dispose();
     copies.length=0;
   }
-  return {capture,hasChanges,begin,end,dispose,group};
+  return {capture,hasChanges,sunChanged,begin,end,dispose,group};
 }
 
 // Three r180 resets renderer.info after rendering shadow maps. Measure the

@@ -11,7 +11,7 @@ npm test
 HOST=0.0.0.0 PORT=8091 npm start -- --layout=streets
 ```
 
-Open the established LAN URL (or server IP) and refresh. Starts near a central intersection at physical mover scale with grid hidden. **G → Night preview** changes only local appearance; **Street close-up** and **Fit map** return to the two useful inspection scales. Orbit, pan, scroll, WASD and Q/E still work. The street atlas status in G distinguishes successful loading from a coloured fallback. B shows the usual server/network/client stats plus GPU texture count. The G host-authorized reset can select either layout. No new npm dependencies.
+Open the established LAN URL (or server IP) and refresh. Starts near a central intersection at physical mover scale with grid hidden. **G → Sky and sunlight → Night** changes only local appearance; **Street close-up** and **Fit map** return to the two useful inspection scales. Orbit, pan, scroll, WASD and Q/E still work. The street atlas status in G distinguishes successful loading from a coloured fallback. B shows the usual server/network/client stats plus GPU texture count. The G host-authorized reset can select either layout. No new npm dependencies.
 
 Normal `npm start` remains the exact Phase 1 primitive fixture; `--layout=streets` selects the new world (or use `LAYOUT=streets`). Existing benchmark defaults/config and simulation movement rules have not changed. Street maps allow 120–2000 m; default 1000 m. Other simulation settings remain available.
 

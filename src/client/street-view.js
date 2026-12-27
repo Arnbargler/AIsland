@@ -3,6 +3,15 @@ import * as THREE from 'three';
 import {makeGroundLighting} from './ground-lighting.js';
 import {compileStreets,LAMP_BASE_RADIUS} from '../shared/streets.js';
 import {compileSurfaceRelief,elevation,SURFACE_HEIGHT} from '../shared/surface-relief.js';
+import {windowHash} from '../shared/windows.js';
+
+// A real-time minute contains thousands of frames. Only publish a new
+// daylight level when its contribution has changed by about half a byte.
+export const darknessStep=value=>Math.round(Math.min(1,Math.max(0,Number(value)))*512)/512;
+// Stable photocell thresholds let neighbouring lamps come on at different
+// times. The same ramp controls bulbs, both lighting paths and nearby panes.
+export const lampThreshold=id=>.22+(windowHash(0,id)%16)*.03;
+export const streetPower=(darkness,start)=>THREE.MathUtils.smoothstep(darkness,start,start+.24);
 
 const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7,parking:0xd6d1c4};
 const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'sidewalk-concrete':0xb5b5b2,'curb-concrete':0xa6a299,grass:0x596f3f};
@@ -156,9 +165,18 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const groundLights=makeGroundLighting(world.bounds);
   for(const mesh of group.children)groundLights.decorate(mesh.material);
   const iron=new THREE.MeshLambertMaterial({color:0x20292a});
-  const light=new THREE.MeshLambertMaterial({color:0xffe5b8,emissive:0xffbb61,emissiveIntensity:0});
+  const light=new THREE.MeshLambertMaterial({color:0xffe5b8,emissive:0xffbb61,emissiveIntensity:1.7});
   const pole=new THREE.LatheGeometry([[LAMP_BASE_RADIUS,0],[LAMP_BASE_RADIUS,.20],[.12,.24],[.095,.64],[.075,3.65],[.14,3.74],[.14,3.83]].map(v=>new THREE.Vector2(...v)),8);
   const globe=new THREE.LatheGeometry([[0,0],[.13,.02],[.20,.16],[.22,.32],[.15,.49],[.05,.57],[0,.58]].map(v=>new THREE.Vector2(...v)),8);
+  const power=new THREE.InstancedBufferAttribute(new Float32Array(c.lamps.length),1).setUsage(THREE.DynamicDrawUsage);
+  globe.setAttribute('lampPower',power);
+  light.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float lampPower; varying float vLampPower;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLampPower=lampPower;');
+    shader.fragmentShader='varying float vLampPower;\n'+
+      shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vLampPower;');
+  };
+  light.customProgramCacheKey=()=>'street-bulbs-v1';
   const lampY=SURFACE_HEIGHT.sidewalk;
   group.add(instances(pole,iron,c.lamps,lampY),instances(globe,light,c.lamps,lampY+3.83),
     instances(new THREE.ConeGeometry(.17,.15,8),iron,c.lamps,lampY+4.45));
@@ -166,10 +184,31 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const lampWashes=makeGroundLightWashes(c.lamps.map(p=>({id:p.id,x:p.x,z:p.z,width:12,depth:12,color:[1,.69,.30]})),relief,{name:'lamp-pools',strength:.42});
   const pools=lampWashes.mesh;group.add(pools);
   const dotsG=new THREE.BufferGeometry();dotsG.setAttribute('position',new THREE.Float32BufferAttribute(c.lamps.flatMap(p=>[p.x,lampY+4.13,p.z]),3));
-  const dots=new THREE.Points(dotsG,new THREE.PointsMaterial({color:0xffd18b,size:1.6,sizeAttenuation:false}));group.add(dots);
-  const lightSources=c.lamps.map(p=>({id:p.id,kind:'street',position:new THREE.Vector3(p.x,lampY+4.07,p.z),direction:new THREE.Vector3(0,-1,0),intensity:84,range:15,color:0xffd18b,angle:1.22,penumbra:.64}));
+  const dotColors=new THREE.BufferAttribute(new Float32Array(c.lamps.length*4),4).setUsage(THREE.DynamicDrawUsage);
+  dotsG.setAttribute('color',dotColors);
+  const dots=new THREE.Points(dotsG,new THREE.PointsMaterial({color:0xffd18b,size:1.6,sizeAttenuation:false,vertexColors:true,transparent:true,depthWrite:false}));group.add(dots);
+  const lightSources=c.lamps.map(p=>({id:p.id,kind:'street',position:new THREE.Vector3(p.x,lampY+4.07,p.z),direction:new THREE.Vector3(0,-1,0),intensity:0,range:15,color:0xffd18b,angle:1.22,penumbra:.64,start:lampThreshold(p.id)}));
+  const bounce=pools.geometry.getAttribute('washColor');
+  let darkness=-1,lightVersion=0;
   function realShadows(enabled){for(const m of group.children)if(m.isMesh&&m.material.isMeshLambertMaterial)m.receiveShadow=enabled;}
-  function night(enabled){for(const lamp of lightSources)groundLights.set(lamp,enabled?lamp.intensity:0);light.emissiveIntensity=enabled?1.7:0;pools.visible=enabled;dots.visible=enabled;}
+  function night(value){
+    const next=darknessStep(value);if(next===darkness)return;
+    let changed=false,selection=false;
+    for(let i=0;i<lightSources.length;i++){
+      const lamp=lightSources[i],level=streetPower(next,lamp.start),intensity=84*level;
+      if(darkness>=0&&lamp.intensity===intensity)continue;
+      if((lamp.intensity>0)!==(intensity>0))selection=true;
+      lamp.intensity=intensity;groundLights.set(lamp);changed=true;
+      power.setX(i,level);dotColors.setXYZW(i,1,1,1,level);
+      const {start,count,color}=lampWashes.ranges.get(lamp.id);
+      for(let j=start;j<start+count;j++)bounce.setXYZ(j,color[0]*level,color[1]*level,color[2]*level);
+    }
+    if(changed){
+      bounce.clearUpdateRanges();bounce.needsUpdate=true;power.needsUpdate=true;dotColors.needsUpdate=true;
+    }
+    if(selection)lightVersion++;
+    darkness=next;pools.visible=dots.visible=next>.22;
+  }
   night(false);
   function lines(positions,color){
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -197,5 +236,5 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials){atlasMaterial(m,atlas,id);groundLights.decorate(m);}onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
   function dispose(){disposed=true;groundLights.dispose();const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme,lightSources,realShadows,groundLights,setCoverage:groundLights.setCoverage,groundWashes:lampWashes};
+  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme,lightSources,get lightVersion(){return lightVersion;},realShadows,groundLights,setCoverage:groundLights.setCoverage,groundWashes:lampWashes};
 }

@@ -48,8 +48,10 @@ brightness preference; privacy/anxiety bias curtain preferences separately
 for day and night. No global household preference or head of household.
 
 On a staggered Life decision, the Sim looks at the current room and the
-first available domestic activity. After dark (18:00–06:00) a dark
-destination can prompt a visit to its ceiling switch. Sims who prefer
+first available domestic activity. Each Sim compares the shared
+[ambient daylight estimate](DAYLIGHT.md) to a personal threshold. When
+light is low, a dark destination can prompt a trip to its ceiling switch.
+The Sim rechecks conditions on arrival, preserving bedtime switch-off. Sims who prefer
 dim light, or are sitting down to eat, favour the local lamp if available.
 Passing through a room alone never switches its lights on. The hall has
 no domestic activity target and stays under player control for switch-on.
@@ -270,8 +272,10 @@ Some differences remain visible where detailed shadows appear or disappear.
   follows the eye or target and fades from 30 to 37 m on either shadow axis.
   Shadow strength fades between 75 and 100 m of altitude or 90 and 120 m
   eye-to-focus distance. At zero weight no map refresh is requested. The
-  sun can update on recentering, invalidation or relevant motion, with
-  moving casters limited to four updates a second for a stationary view.
+  sun updates on recentering, invalidation and large preview jumps.
+  Ordinary solar motion and moving casters share a four-refreshes-per-second
+  budget. The moving projection keeps a square footprint on the ground.
+  Shadows fade out near the horizon. See [Daylight](DAYLIGHT.md).
 - Buildings, furnishings and panes contribute position-only triangles
   grouped into 32 m tiles. Whole faces and their actual bounds are retained,
   including boundary straddlers. Roof triangles occupy a removable suffix.

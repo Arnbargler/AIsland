@@ -17,6 +17,11 @@ export const ACTIONS=Object.freeze({
 });
 const KEYS=Object.keys(NEEDS),BUDGET=4;
 const isDomestic=r=>r&&Object.hasOwn(ACTIONS,r.kind)&&r.phase!=='moving';
+// Civil-time preferences are independent of daylight, preview and clock
+// speed. Only consult them at existing decisions and physical bed arrivals.
+const evening=hour=>hour>=17&&hour<20;
+const untilWake=(r,hour)=>(r.wakeMinute/60-hour+24)%24;
+const timeLabel=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 // Indexed deadline heap: at most one live event per actor; cancellation
 // actually removes it. Stable ID tie-breaks make replay deterministic.
 class Deadlines{
@@ -48,7 +53,11 @@ export class Life{
   add(id){
     const seed=this.k.config.seed,need={};
     for(const key of KEYS)need[key]=35+profileHash(seed,id,'need:'+key)%51;
-    const r={id,need,at:this.k.clock.elapsed,actionStart:null,explicit:false,meal:0,reason:'Initial needs',retry:null};
+    // The world starts at 07:00 after a night's rest. Later arrivals keep
+    // the ordinary spread so an exhausted newcomer can still need a nap.
+    if(this.k.tick===0)need.energy=90+profileHash(seed,id,'need:energy')%11;
+    const wakeMinute=6*60+profileHash(seed,id,'wake-minute')%120;
+    const r={id,need,wakeMinute,at:this.k.clock.elapsed,actionStart:null,explicit:false,meal:0,reason:'Initial needs',retry:null};
     this.people.set(id,r);this.decisions.set(id,this.k.clock.second+1+profileHash(seed,id,'first-life')%300);
   }
   action(id){return this.a.people.get(id);}
@@ -75,15 +84,16 @@ export class Life{
     return true;
   }
   options(r,person,need){
-    const t=person.traits,hour=this.k.clock.hour,night=hour>=22||hour<6;
+    const t=person.traits,hour=this.k.clock.hour,remaining=untilWake(r,hour);
+    const bedtime=remaining>=2&&remaining<=8,dinner=evening(hour);
     const home=person.home&&this.k.residents.homes.get(person.home.unitId);
     const slots=this.homes.get(home?.building)??[];
     const deficit=(key,threshold)=>Math.max(0,threshold-need[key]);
     const scores=[
-      ['sleep',deficit('energy',48+(night?23:0)+t.laziness*.09)*1.4],
-      [r.meal===2?'eat':r.meal===1?'prepare':'retrieve',deficit('hunger',65)*1.35+(r.meal?25:0)],
+      ['sleep',deficit('energy',(bedtime?80:20)+t.laziness*.08)*1.4],
+      [r.meal===2?'eat':r.meal===1?'prepare':'retrieve',deficit('hunger',dinner?75:65)*1.35+(r.meal?25:0)],
       ['bathe',deficit('hygiene',42+t.cleanliness*.24)],['wash',deficit('hygiene',40+t.cleanliness*.20)*.85],
-      ['rest',Math.max(deficit('comfort',48+t.laziness*.18),deficit('privacy',43+t.privacy*.24))]
+      ['rest',Math.max(deficit('comfort',(dinner?54:48)+t.laziness*.18),deficit('privacy',43+t.privacy*.24))]
     ];
     // Food already retrieved/prepared is per-resident temporary state, not
     // a real inventory. A meal resumes if a table/counter is busy.
@@ -97,6 +107,7 @@ export class Life{
     // Finish the current optional shop action/chat before re-evaluating.
     // Domestic travel is arrival-driven, not repeatedly re-planned.
     if(isDomestic(a)||a?.partner||a?.phase==='travel'&&a.kind==='work'||a&&a.phase!=='moving'&&a.kind!=='work'){this.retry(r);return;}
+    const hour=k.clock.hour,work=p.jobId&&k.config.activities&&hour>=8&&hour<17;
     const options=this.options(r,p,need),home=p.home&&k.residents.homes.get(p.home.unitId)?.building;
     const here=home&&k.street.net.links[k.walkLink[i]]?.building===home;
     // At most one switch on the way out and one control at the
@@ -104,7 +115,7 @@ export class Life{
     const skip=r.skipControls;r.skipControls=false;
     if(home&&(here||options.length)&&k.lighting&&(!skip||skip==='leaving'&&options.length)){
       const next=options.find(({s})=>this.a.available(i,s));
-      const leaving=!k.active[i]||p.jobId&&k.config.activities&&a?.kind!=='work';
+      const leaving=!k.active[i]||work&&a?.kind!=='work';
       const kind=next?.kind??(leaving?'departure':'awake');
       const option=(next||!options.length)&&k.lighting.option(r.id,home,kind,next?.s,skip==='leaving');
       if(option){
@@ -121,9 +132,22 @@ export class Life{
       if(searches++>=2)break;
       if(this.travel(i,r,s,kind,reason))return;
     }
+    // A clerk with no pressing domestic need prefers their usual counter
+    // over a discretionary visit. Initial 07:00 commutes are still seeded.
+    if(work&&a?.kind!=='work'&&!options.length){
+      const job=k.residents.jobs.get(p.jobId),s=this.a.venues.get(job.building)?.slots.find(s=>s.id===job.slot);
+      if(s&&this.travel(i,r,s,'work','Return to assigned counter'))return;
+    }
+    // If a satisfied clerk has no home trip to make, use the ordinary
+    // shop exit after work. Travel and conversations finish first.
+    if(a?.kind==='work'&&(hour>=17||hour<7)){
+      const venue=this.a.venues.get(a.venue);
+      this.a.release(a);this.a.join(a,venue);this.a.leave(i,a,venue);
+      r.reason='Leaving work';this.retry(r);return;
+    }
     // Existing shop visits supply real conversations, not fictitious social
     // points. If lonely, try a nearby venue when the test is enabled.
-    if(need.social<40+p.traits.sociability*.25&&this.shopSlots.length&&a?.kind!=='work'){
+    if(need.social<(evening(hour)?46:40)+p.traits.sociability*.25&&this.shopSlots.length&&a?.kind!=='work'){
       // Rank cheap venue centres first, probe live occupancy only at the
       // nearest few. No city-wide grid queries for a lonely resident.
       const nearest=[];
@@ -139,12 +163,6 @@ export class Life{
         this.a.join(this.a.record(r.id),this.a.venues.get(best.building));return;
       }
     }
-    // Assigned shop staff return to the existing test work position after
-    // satisfying domestic needs. Real shifts/attendance come later.
-    if(p.jobId&&k.config.activities&&a?.kind!=='work'&&!options.length){
-      const job=k.residents.jobs.get(p.jobId),s=this.a.venues.get(job.building)?.slots.find(s=>s.id===job.slot);
-      if(s&&this.travel(i,r,s,'work','Return to assigned test job'))return;
-    }
     r.retry=!p.home?'No assigned home':options.length?'Use position busy, remembered or unreachable':KEYS.some(key=>need[key]<25)?'Low need but no matching available action':'No urgent available need';
     if(!k.active[i]&&a?.kind!=='work')k.street.choose(i);
     this.retry(r);
@@ -157,7 +175,10 @@ export class Life{
     }
     this.settle(r);a.phase='using';this.a.stop(i,a);r.actionStart=this.k.clock.elapsed;
     const t=this.k.residents.traits(a.id);
-    const duration=a.kind==='sleep'?Math.max(2,Math.min(8,(93-r.need.energy)/12))*3600:
+    // An ordinary night can last until the preferred morning. Exhaustion
+    // still allows a daytime sleep or a later wake, within the 2–8 h bounds.
+    const wake=untilWake(r,this.k.clock.hour);
+    const duration=a.kind==='sleep'?Math.max(2,Math.min(8,(93-r.need.energy)/12),wake<=8?wake:0)*3600:
       ACTIONS[a.kind].seconds*(.9+t.laziness/500);
     this.completions.set(a.id,this.k.clock.elapsed+duration);
     this.counters.started[a.kind]=(this.counters.started[a.kind]??0)+1;
@@ -227,6 +248,7 @@ export class Life{
     const r=this.people.get(id);if(!r)return null;
     const due=this.completions.a[this.completions.index.get(id)]?.due,decision=this.decisions.a[this.decisions.index.get(id)]?.due;
     return {needs:this.values(r),reason:r.reason,retry:r.retry,mealStage:['none','ingredients retrieved','meal prepared'][r.meal],
+      preferredBedtime:timeLabel(r.wakeMinute+16*60),preferredWake:timeLabel(r.wakeMinute),
       remainingGameSeconds:due===undefined?null:Math.max(0,due-this.k.clock.elapsed),nextDecisionGameSeconds:decision===undefined?null:Math.max(0,decision-this.k.clock.elapsed)};
   }
   stats(){

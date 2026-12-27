@@ -75,19 +75,40 @@ test('two household members cannot simultaneously claim one table; no home leave
   const homeless=[...a.residents.people.values()].find(r=>!r.home);
   assert.equal(a.life.inspect(homeless.id).retry,'No assigned home');assert.ok(a.life.values(a.life.people.get(homeless.id)).hunger<25);
 });
-test('worker live clock control is revision-checked and authorized, reconnect reads current clock and reset starts new day',async()=>{
-  const s=await createService({config:{...DEFAULT_CONFIG,count:5,size:100},mode:'worker',port:0,token:'test',log:()=>{}});
+for(const mode of ['worker','inline'])test(mode+' authorized live clock and daylight controls survive reconnect and reset starts a new day',async()=>{
+  const s=await createService({config:{...DEFAULT_CONFIG,count:5,size:100},mode,port:0,token:'test',log:()=>{}});
   const messages=[],sockets=[],connect=()=>{const ws=new WebSocket('ws://127.0.0.1:'+s.address.port+'/ws');sockets.push(ws);ws.on('message',(d,b)=>{if(!b)messages.push(JSON.parse(d));});return ws;};
   async function until(p){const end=Date.now()+10000;while(!p()){if(Date.now()>end)throw Error('timeout');await new Promise(r=>setTimeout(r,20));}}
   try{
     const ws=connect();await until(()=>messages.some(m=>m.type==='world'));
-    const send=(rate,token='test',revision=1)=>ws.send(JSON.stringify({type:'set-clock-rate',rate,token,revision}));
-    send(120,'bad');await until(()=>messages.some(m=>m.type==='control'&&!m.ok));assert.ok(!messages.some(m=>m.type==='clock-state'));
-    send(120,'test',99);await until(()=>messages.filter(m=>m.type==='control'&&!m.ok).length===2);
+    const base='http://127.0.0.1:'+s.address.port;
+    const readClock=async()=>{
+      const {clock}=await (await fetch(base+'/health')).json();
+      return [clock.rate,clock.daylightHours,clock.twilightHours];
+    };
+    if(mode==='inline')for(const asset of ['/shared/daylight.js','/sky.js','/solar-cycle.js']){
+      const response=await fetch(base+asset);
+      assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/javascript/);
+      assert.ok((await response.text()).length>0);
+    }
+    const send=(rate,options={})=>ws.send(JSON.stringify({type:'set-clock-rate',rate,token:'test',revision:1,...options}));
+    const schedule={daylightHours:15,twilightHours:.5};
+    send(120,{...schedule,token:'bad'});await until(()=>messages.some(m=>m.type==='control'&&!m.ok));
+    send(120,{...schedule,revision:99});await until(()=>messages.filter(m=>m.type==='control'&&!m.ok).length===2);
+    send(120,{...schedule,twilightHours:8});await until(()=>messages.filter(m=>m.type==='control'&&!m.ok).length===3);
+    assert.ok(messages.filter(m=>m.type==='control'&&!m.ok).every(m=>m.action==='set-clock-rate'));
+    assert.ok(!messages.some(m=>m.type==='clock-state'));
+    assert.deepEqual(await readClock(),[24,18,1]);
+    send(24,schedule);await until(()=>messages.some(m=>m.type==='clock-state'&&m.clock.daylightHours===15&&m.clock.twilightHours===.5));
     send(120);await until(()=>messages.some(m=>m.type==='clock-state'&&m.clock.rate===120));
     assert.equal(messages.filter(m=>m.type==='world').length,1);
-    connect();await until(()=>messages.filter(m=>m.type==='world').length===2);assert.equal(messages.filter(m=>m.type==='world').at(-1).clock.rate,120);
+    connect();await until(()=>messages.filter(m=>m.type==='world').length===2);
+    const live=messages.filter(m=>m.type==='world').at(-1).clock;
+    assert.equal(live.rate,120);assert.equal(live.daylightHours,15);assert.equal(live.twilightHours,.5);
+    assert.deepEqual(await readClock(),[120,15,.5]);
     assert.ok((await s.command('reset',{config:{...DEFAULT_CONFIG,count:5,size:100}})).ok);
-    await until(()=>messages.some(m=>m.type==='world'&&m.definition.revision===2));assert.equal(messages.find(m=>m.type==='world'&&m.definition.revision===2).clock.time,'07:00:00');
+    await until(()=>messages.some(m=>m.type==='world'&&m.definition.revision===2));
+    const reset=messages.find(m=>m.type==='world'&&m.definition.revision===2).clock;
+    assert.equal(reset.time,'07:00:00');assert.equal(reset.daylightHours,18);assert.equal(reset.twilightHours,1);
   }finally{for(const ws of sockets)ws.terminate();await s.close();}
 });

@@ -1,9 +1,10 @@
 import {walkPoint} from '../shared/mobility.js';
 import {hitsRect,staticClear} from '../shared/world.js';
 import {roomAt} from '../shared/lighting.js';
+import {daylightAt} from '../shared/daylight.js';
 import {profileHash} from './personality.js';
 const COOLDOWN=20*60,REACH=1.65;
-const dark=clock=>clock.hour>=18||clock.hour<6;
+const dark=(clock,preferences)=>daylightAt(clock.hour,clock).ambient<preferences.lightThreshold;
 function roomFor(b,p){
   const x=p.x-b.origin.x,z=p.z-b.origin.z;
   return roomAt(b,x*b.right.x+z*b.right.z,x*b.front.x+z*b.front.z)?.id;
@@ -12,8 +13,9 @@ function roomFor(b,p){
 // no extra draws from movement, domestic or shop decision RNG.
 export function lightPreferences(seed,p){
   const t=p.traits,roll=key=>profileHash(seed,p.id,'lighting:'+key)%101;
+  const bright=roll('bright')<65-t.frugality*.30+t.anxiety*.18;
   return {outdoorOn:roll('porch')<45+t.anxiety*.48-t.frugality*.40,
-    bright:roll('bright')<65-t.frugality*.30+t.anxiety*.18,
+    bright,lightThreshold:.20+roll('ambient')*.0027+(bright?.10:0)-t.frugality*.0003,
     curtainsClosed:roll('curtain')<15+t.privacy*.65+t.anxiety*.20,
     curtainsNightClosed:roll('night-curtain')<35+t.privacy*.55+t.anxiety*.18};
 }
@@ -103,7 +105,7 @@ export class Lighting{
   option(id,home,kind,target,destinationOnly=false){
     const k=this.k,b=this.buildings.get(home),resident=k.residents?.people.get(id);
     if(!b||resident?.home?.unitId!==b.lighting.unit)return null;
-    const s=this.person(id),slots=this.slots.get(home),night=dark(k.clock),p=s.preferences,t=resident.traits;
+    const s=this.person(id),slots=this.slots.get(home),p=s.preferences,night=dark(k.clock,p),t=resident.traits;
     const i=k.slots.get(id),here=roomFor(b,{x:k.x[i],z:k.z[i]});
     const room=target?roomFor(b,target.position):here;
     const due=slot=>s.last[slot.id]===undefined||k.clock.second-s.last[slot.id]>=COOLDOWN;
@@ -151,7 +153,7 @@ export class Lighting{
     if(outside&&state(outside).on!==(night&&p.outdoorOn)&&due(outside))return stage(outside,night&&p.outdoorOn,'Exterior preference');
     const closed=night?p.curtainsNightClosed:p.curtainsClosed;
     for(const slot of slots)if(slot.device==='curtain'&&k.curtains.windows.get(slot.id).closed!==closed&&due(slot))
-      return {slot,on:closed,reason:'Curtain preference'};
+      return {slot,on:closed,reason:'Curtain preference',night};
     return null;
   }
   attempted(id,option,success){
@@ -162,11 +164,12 @@ export class Lighting{
     const id=this.k.id[i],slot=option.slot,c=this.circuits.get(slot.circuit);
     // A player or roommate may have used the same switch during travel.
     // Never override a new choice with a stale request, even after on/off.
-    const unchanged=c&&c.version===option.version&&(option.bedtime&&!option.on||option.night===dark(this.k.clock));
+    const s=this.person(id),stillRelevant=option.bedtime&&!option.on||option.night===dark(this.k.clock,s.preferences);
+    const unchanged=c&&c.version===option.version&&stillRelevant;
     const alreadyLit=c?.room&&option.on&&this.slots.get(c.building).some(s=>s.room===c.room&&this.circuits.get(s.circuit).on);
     const changed=c?unchanged&&!alreadyLit&&this.setBySim(i,slot.id,option.on):
-      this.k.curtains.setBySim(i,slot.id,option.on);
-    const s=this.person(id);s.last[slot.id]=this.k.clock.second;
+      stillRelevant&&this.k.curtains.setBySim(i,slot.id,option.on);
+    s.last[slot.id]=this.k.clock.second;
     s.lastAction={device:slot.id,kind:slot.device,label:c?.label??'Curtain',on:option.on,reason:option.reason,changed,tick:this.k.tick};
     if(changed&&option.bedtime){
       if(option.on)this.counters.bedroomLampUses++;else this.counters.bedtimeOff++;
