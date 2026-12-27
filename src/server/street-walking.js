@@ -57,7 +57,7 @@ export class StreetWalking {
   recordThreshold(i,x,z,nx,nz){
     const l=this.net.links[this.k.walkLink[i]],t=l?.threshold;if(!t)return;
     const d=(x,z)=>(x-t.x)*t.front.x+(z-t.z)*t.front.z;
-    const a=d(x,z)<0,b=d(nx,nz)<0;if(!a&&b){this.entries++;if(this.homes&&this.homeIds.has(l.building))this.homeEntries++;}if(a&&!b){this.exits++;if(this.homes&&this.homeIds.has(l.building))this.homeExits++;}
+    const a=d(x,z)<0,b=d(nx,nz)<0;if(!a&&b){this.k.lighting?.threshold(i,true,l.building);this.entries++;if(this.homes&&this.homeIds.has(l.building))this.homeEntries++;}if(a&&!b){this.k.lighting?.threshold(i,false,l.building);this.exits++;if(this.homes&&this.homeIds.has(l.building))this.homeExits++;}
   }
   buildingStats(){
     let inside=0,homeInside=0;const k=this.k;
@@ -206,7 +206,7 @@ export class StreetWalking {
     // The original target is retained and can be reached after the vehicle.
     if(cursor===route.length-1&&Math.hypot(p.x-k.x[i],p.z-k.z[i])<=ARRIVAL&&!k.traffic?.egress.has(k.id[i])){
       if(k.recovery?.finishTemporary(i))return null;
-      k.recovery?.routeChanged(i);k.arrivals++;k.curtains?.arrived(i);if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
+      k.recovery?.routeChanged(i);k.arrivals++;if(!k.life)k.curtains?.arrived(i);if(!(k.activities?k.activities.arrived(i):this.choose(i)))return null;return this.routes[i][0];
     }
     return p;
   }

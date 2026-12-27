@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
 import {Curtains} from './curtains.js';
+import {Lighting} from './lighting.js';
 import {Residents} from './residents.js';
 import {PedestrianRecovery} from './pedestrian-recovery.js';
 import {StreetWalking} from './street-walking.js';
@@ -66,6 +67,7 @@ export class Kernel {
     for(let i=0;i<config.count;i++) this.spawn();
     this.residents=this.config.residents?new Residents(this):null;
     this.activities=this.config.activities||this.config.life?new Activities(this):null;
+    this.lighting=this.curtains?new Lighting(this):null;
     this.life=this.config.life?new Life(this):null;
     // Reserve nearby existing walkers for the new residential inspection
     // before the commercial test recruits its own movers. No new actors.
@@ -115,7 +117,7 @@ export class Kernel {
   }
   remove(id){
     const i=this.slots.get(id);if(i===undefined)return false;
-    this.free?.remove(id);this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);this.residents?.remove(id);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
+    this.lighting?.remove(id);this.free?.remove(id);this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);this.residents?.remove(id);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
     if(i!==last){
       this.grid.remove(last);
       for(const a of Object.values(this.fields))a[i]=a[last];
@@ -252,6 +254,7 @@ export class Kernel {
       ...(this.recovery?{pedestrianRecovery:this.recovery.stats()}:{}),
       ...(this.free?{freeWalking:this.free.stats()}:{}),
       ...(this.curtains?{curtains:this.curtains.stats()}:{}),
+      ...(this.lighting?{lighting:this.lighting.stats()}:{}),
       ...(this.world.streetGeometry?.buildings.length?{buildings:this.street.buildingStats()}:{}),
       candidates:this.grid.candidates,hotBytes:Object.values(this.fields).reduce((a,b)=>a+b.byteLength,0)+
       this.grid.head.byteLength+this.grid.cell.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+(this.traffic?.hotBytes()??0)};
@@ -308,7 +311,7 @@ export class Kernel {
       data.participants=participants.map(r=>({...r,...this.residentActivity(this.slots.get(r.id))}));data.roster={...roster,stats:this.residents.stats()};
       if(data.selected){data.selected.identity=this.residents.inspect(id);data.selected.traits=this.residents.traits(id);}
     }
-    if(data.selected){const i=this.slots.get(id);Object.assign(data.selected,this.residentActivity(i));if(this.life)data.selected.life=this.life.inspect(id);if(this.free){data.selected.freeWalking=this.free.inspect(i);if(!this.residents)data.selected.traits=residentPersonality(this.config.seed,id);}}
+    if(data.selected){const i=this.slots.get(id);Object.assign(data.selected,this.residentActivity(i));if(this.life)data.selected.life=this.life.inspect(id);if(this.lighting)data.selected.lighting=this.lighting.inspect(id);if(this.free){data.selected.freeWalking=this.free.inspect(i);if(!this.residents)data.selected.traits=residentPersonality(this.config.seed,id);}}
     return data;
   }
   verify(){
@@ -329,7 +332,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||(this.free&&!this.free.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.life||this.life.verify())&&(!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.residents||this.residents.verify())&&(!this.free||this.free.advanced.verify());
+    return (!this.life||this.life.verify())&&(!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.lighting||this.lighting.verify())&&(!this.residents||this.residents.verify())&&(!this.free||this.free.advanced.verify());
   }
   digest(){
     const hash=createHash('sha256');
@@ -341,6 +344,7 @@ export class Kernel {
     if(this.recovery)hash.update(JSON.stringify(this.recovery.digest()));
     if(this.free)hash.update(JSON.stringify(this.free.digest()));
     if(this.curtains)hash.update(JSON.stringify(this.curtains.digest()));
+    if(this.lighting)hash.update(JSON.stringify(this.lighting.digest()));
     if(this.residents)hash.update(JSON.stringify(this.residents.digest()));
     hash.update(JSON.stringify(this.clock.digest()));
     if(this.life)hash.update(JSON.stringify(this.life.digest()));

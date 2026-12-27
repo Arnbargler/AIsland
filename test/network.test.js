@@ -291,3 +291,26 @@ for(const mode of ['inline','worker'])test(mode+' free walking reset, live stats
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();await service.close();}
 });
+
+for(const mode of ['inline','worker'])test(mode+' light switches use authoritative circuit deltas and reconnect/reset snapshots',async()=>{
+  const config={...DEFAULT_CONFIG,layout:'streets',size:300,shops:1,homes:1,count:1,cars:0,buses:0,activities:false};
+  const service=await createService({config,port:0,mode,token:'private-test',log:()=>{}});
+  const url='ws://127.0.0.1:'+service.address.port+'/ws';let a,b,c;
+  try{
+    a=eventClient(url);b=eventClient(url);await until(()=>a.frames.length&&b.frames.length);
+    const world=a.messages.find(m=>m.type==='world'),{compileWorld}=await import('../src/shared/world.js');
+    const home=compileWorld(world.definition).streetGeometry.buildings.find(b=>b.kind==='home'),sw=home.lighting.switches[0];
+    const send=(client,revision,switchId,on)=>client.ws.send(JSON.stringify({type:'set-light',revision,switchId,on}));
+    assert.ok(!world.lighting.on.includes(sw.circuit));
+    send(a,1,sw.id,true);
+    const event=client=>client.messages.find(m=>m.type==='light-state'&&m.changes.some(d=>d.id===sw.circuit&&d.on));
+    await until(()=>event(a)&&event(b)&&a.messages.some(m=>m.type==='light-result'&&m.ok));assert.deepEqual(event(a),event(b));
+    c=eventClient(url);await until(()=>c.frames.length);assert.ok(c.messages.find(m=>m.type==='world').lighting.on.includes(sw.circuit));
+    send(b,1,'invalid',true);await until(()=>b.messages.some(m=>m.type==='light-result'&&!m.ok));
+    for(const asset of ['/shared/lighting.js','/lighting-view.js'])assert.equal((await fetch('http://127.0.0.1:'+service.address.port+asset)).status,200);
+    assert.ok((await service.command('reset',{config})).ok);await until(()=>a.frames.some(f=>f.revision===2));
+    assert.ok(!a.messages.find(m=>m.type==='world'&&m.definition.revision===2).lighting.on.includes(sw.circuit));
+    send(c,1,sw.id,true);await until(()=>c.messages.some(m=>m.type==='light-result'&&!m.ok&&m.revision===1));
+    assert.ok((await service.command('verify')).ok);
+  }finally{a?.ws.terminate();b?.ws.terminate();c?.ws.terminate();await service.close();}
+});

@@ -23,7 +23,7 @@ export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregul
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
-  ['/shared/planar.js','src/shared/planar.js'],['/shared/road-path.js','src/shared/road-path.js'],['/shared/junctions.js','src/shared/junctions.js'],['/shared/streets.js','src/shared/streets.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
+  ['/shared/planar.js','src/shared/planar.js'],['/shared/road-path.js','src/shared/road-path.js'],['/shared/junctions.js','src/shared/junctions.js'],['/shared/streets.js','src/shared/streets.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/shared/lighting.js','src/shared/lighting.js'],['/lighting-view.js','src/client/lighting-view.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
   ['/theme-loader.js','src/client/theme-loader.js'],['/shared/visual-themes.js','src/shared/visual-themes.js'],
   ['/shared/furniture-finishes.js','src/shared/furniture-finishes.js'],['/walk-camera.js','src/client/walk-camera.js'],
@@ -99,6 +99,12 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       for(const change of msg.changes){if(change.closed)closed.add(change.id);else closed.delete(change.id);}
       world={...world,curtains:{sequence:msg.sequence,closed:[...closed].sort()}};
       for(const [ws] of clients)json(ws,msg,true);
+    }else if(msg.type==='light-state'){
+      if(world?.definition.revision!==msg.revision||!world.lighting||msg.sequence<=world.lighting.sequence)return;
+      const on=new Set(world.lighting.on);
+      for(const change of msg.changes){if(change.on)on.add(change.id);else on.delete(change.id);}
+      world={...world,lighting:{sequence:msg.sequence,on:[...on].sort()}};
+      for(const [ws] of clients)json(ws,msg,true);
     }else if(msg.type==='snapshot'){
       if(world?.definition.revision===msg.revision){
         last=msg;
@@ -166,7 +172,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     const path=(req.url||'').split('?')[0];
     if(path==='/health'){
       res.setHeader('Content-Type','application/json');res.writeHead(ownerError?503:200);
-      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,clock:world?.clock,meta,stats,error:ownerError}));return;
+      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,lighting:world?.lighting,clock:world?.clock,meta,stats,error:ownerError}));return;
     }
     const rel=staticFiles.get(path);
     if(!rel){res.writeHead(404);res.end('Not found');return;}
@@ -187,7 +193,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
   });
   wss.on('connection',ws=>{
-    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false};
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false,lightAt:-Infinity,lightPending:false};
     clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
     ws.on('pong',()=>{c.alive=true;});
     json(ws,{type:'hello',meta},true);sendWorld(ws,c);
@@ -216,6 +222,14 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         try{const result=await command('set-curtain',{revision:m.revision,windowId:m.windowId,closed:m.closed});
           reply({ok:result.ok,error:result.error});}
         catch(e){reply({ok:false,error:e.message});}finally{c.curtainPending=false;}
+      }else if(m.type==='set-light'){
+        const reply=obj=>json(ws,{type:'light-result',revision:m.revision,switchId:m.switchId,...obj},true);
+        if(!Number.isInteger(m.revision)||typeof m.switchId!=='string'||m.switchId.length>160||typeof m.on!=='boolean')return;
+        if(m.revision!==world.definition.revision){reply({ok:false,error:'World changed; click again'});return;}
+        if(c.lightPending||now-c.lightAt<120){reply({ok:false,error:'Light control busy; click again'});return;}
+        c.lightAt=now;c.lightPending=true;
+        try{const result=await command('set-light',{revision:m.revision,switchId:m.switchId,on:m.on});reply({ok:result.ok,error:result.error});}
+        catch(e){reply({ok:false,error:e.message});}finally{c.lightPending=false;}
       }else if(m.type==='inspect-resident-roster'){
         // At most one pending inspector operation per connection. Full lists
         // are opt-in and sampled slowly, not included in pose keyframes.

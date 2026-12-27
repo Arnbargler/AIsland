@@ -17,12 +17,16 @@ export function makeWindowView(buildings,{onStatus=()=>{},loader=loadCurtainAtla
   const fallback=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);fallback.needsUpdate=true;
   const atlas={value:fallback},ready={value:0};
   const material=new THREE.MeshPhongMaterial({name:'transparent-window-curtain',color:0x91bbc9,transparent:true,opacity:GLASS_OPACITY,
-    depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,shininess:80,specular:0x353f47,emissive:0xe6bc79,emissiveIntensity:0});
+    depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,shininess:80,specular:0x353f47,emissive:0x000000,emissiveIntensity:0});
   material.onBeforeCompile=shader=>{
     shader.uniforms.curtainAtlas=atlas;shader.uniforms.curtainAtlasReady=ready;
     shader.vertexShader=`attribute float curtainClosed;
 attribute vec4 curtainRegion;
 attribute vec3 curtainTint;
+attribute vec3 paneInside;
+attribute vec3 paneOutside;
+varying vec3 vPaneInside;
+varying vec3 vPaneOutside;
 varying float vCurtainClosed;
 varying vec2 vPaneUv;
 varying vec2 vCurtainUv;
@@ -31,9 +35,13 @@ varying vec3 vCurtainTint;
 vPaneUv = uv;
 vCurtainUv = curtainRegion.xy + uv * curtainRegion.zw;
 vCurtainClosed = curtainClosed;
-vCurtainTint = curtainTint;`);
+vCurtainTint = curtainTint;
+vPaneInside = paneInside;
+vPaneOutside = paneOutside;`);
     shader.fragmentShader=`uniform sampler2D curtainAtlas;
 uniform float curtainAtlasReady;
+varying vec3 vPaneInside;
+varying vec3 vPaneOutside;
 varying float vCurtainClosed;
 varying vec2 vPaneUv;
 varying vec2 vCurtainUv;
@@ -56,9 +64,10 @@ if (closedCurtain > 0.5) {
   float glint = exp(-glintDistance * glintDistance);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.86, 0.94), 0.18 * edgeReflection + 0.06 * glint);
   diffuseColor.a = ${GLASS_OPACITY.toFixed(2)} + 0.17 * edgeReflection + 0.04 * glint;
-}`);
+}`).replace('#include <opaque_fragment>',`outgoingLight += (gl_FrontFacing ? vPaneInside : vPaneOutside) * mix(${(1-GLASS_OPACITY).toFixed(2)}, ${(1-CURTAIN_OPACITY).toFixed(2)}, step(0.5,vCurtainClosed));
+#include <opaque_fragment>`);
   };
-  material.customProgramCacheKey=()=> 'aisland-window-curtain-v1';
+  material.customProgramCacheKey=()=> 'aisland-window-curtain-v2';
   let disposed=false;
   for(const b of buildings){
     const key=Math.floor(b.origin.x/regionSize)+':'+Math.floor(b.origin.z/regionSize),parts=new Map(b.parts.map(p=>[p.id,p]));
@@ -90,9 +99,10 @@ if (closedCurtain > 0.5) {
     g.setAttribute('position',new THREE.Float32BufferAttribute(batch.positions,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(batch.normals,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uv,2));g.setAttribute('curtainRegion',new THREE.Float32BufferAttribute(batch.regions,4));
     g.setAttribute('curtainTint',new THREE.Float32BufferAttribute(batch.tints,3));g.setAttribute('curtainClosed',new THREE.Float32BufferAttribute(batch.flags,1).setUsage(THREE.DynamicDrawUsage));
+    for(const name of ['paneInside','paneOutside'])g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(batch.flags.length*3),3).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(batch.indices);g.computeBoundingBox();g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,material);mesh.userData.windowIds=batch.ids;batch.mesh=mesh;meshes.push(mesh);
-    for(const id of batch.ids){const s=windows.get(id);s.attribute=g.getAttribute('curtainClosed');s.tintAttribute=g.getAttribute('curtainTint');delete s.batch;}
+    for(const id of batch.ids){const s=windows.get(id);s.attribute=g.getAttribute('curtainClosed');s.tintAttribute=g.getAttribute('curtainTint');s.inside=g.getAttribute('paneInside');s.outside=g.getAttribute('paneOutside');delete s.batch;}
   }
   if(!themeManaged&&windows.size)loader().then(t=>{if(!disposed){atlas.value=t;ready.value=1;onStatus('loaded');}}).catch(e=>{if(!disposed)onStatus('Curtain colour fallback: '+e.message);});
   function set(id,closed){
@@ -122,7 +132,15 @@ if (closedCurtain > 0.5) {
     }
     onStatus('loaded');
   }
-  function night(enabled){material.emissiveIntensity=enabled?.09:0;}
+  function setLight(id,inside,outside){
+    const s=windows.get(id);if(!s)return;
+    for(const [a,v] of [[s.inside,inside],[s.outside,outside]]){
+      if(v.every((x,i)=>Math.abs(a.array[s.base*3+i]-x)<1e-6))continue;
+      for(let j=0;j<4;j++)a.setXYZ(s.base+j,...v);
+      a.addUpdateRange(s.base*3,12);a.needsUpdate=true;
+    }
+  }
+  function night(){}
   function dispose(){disposed=true;material.dispose();fallback.dispose();for(const mesh of meshes)mesh.geometry.dispose();}
-  return {meshes,windows,material,set,snapshot,pick,night,dispose,applyVisualTheme};
+  return {meshes,windows,material,set,setLight,snapshot,pick,night,dispose,applyVisualTheme};
 }

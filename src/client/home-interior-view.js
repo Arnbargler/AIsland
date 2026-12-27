@@ -2,14 +2,14 @@
 // per-room meshes or coplanar floor overlays. All coordinates are home-local.
 import {INTERIOR_FINISHES,INTERIOR_SURFACES} from '../shared/home-interiors.js';
 import {HOME_FINISHES} from '../shared/home-finishes.js';
-const paint={material:'interior-plaster',tint:0xf5f2e7};
-const prop=id=>{const f=INTERIOR_FINISHES[id]??HOME_FINISHES[id];return {material:f.surface,tint:f.color,finish:id};};
+const paint={material:'interior-plaster',tint:0xf5f2e7,lightingInterior:true};
+const prop=id=>{const f=INTERIOR_FINISHES[id]??HOME_FINISHES[id];return {material:f.surface,tint:f.color,finish:id,lightingInterior:true};};
 export const isInteriorMaterial=id=>Object.hasOwn(INTERIOR_SURFACES,id);
 const sideAxis={front:['z',1],back:['z',-1],left:['x',-1],right:['x',1]};
 const min=a=>'min'+a.toUpperCase(),max=a=>'max'+a.toUpperCase();
 const normal=(axis,sign)=>['x','y','z'].map(a=>a===axis?sign:0);
 const roomAt=(b,x,z)=>b.rooms.find(r=>x>=r.minX-1e-7&&x<=r.maxX+1e-7&&z>=r.minZ-1e-7&&z<=r.maxZ+1e-7);
-function roomProps(b,room,role){return room?prop(b.appearance.rooms[room.id][role]):paint;}
+function roomProps(b,room,role){return room?{...prop(b.appearance.rooms[room.id][role]),lightingRoom:room.id}:paint;}
 // Exactly one quad per rectangle; wind toward its requested visible side.
 function face(emit,p,axis,sign,finish=p){
   const a=p.minX,d=p.maxX,c=p.minY,f=p.maxY,e=p.minZ,g=p.maxZ;
@@ -71,5 +71,5 @@ export function emitHomeInteriorFaces(b,p,emit){
 export function emitHomeCeiling(b,emit){
   if(b.kind!=='home')return;
   const roof=b.parts.find(p=>p.kind==='gable');
-  if(roof)face(emit,{minX:roof.minX+.22,maxX:roof.maxX-.22,minZ:roof.minZ+.22,maxZ:roof.maxZ-.22,minY:roof.minY-.001,maxY:roof.minY-.001,roof:true},'y',-1,paint);
+  if(roof)for(const r of b.rooms)face(emit,{...r,minY:roof.minY-.001,maxY:roof.minY-.001,roof:true},'y',-1,{...paint,lightingRoom:r.id});
 }

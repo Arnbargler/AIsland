@@ -64,14 +64,14 @@ test('home roof geometry batched, hide roofs preserves furniture, two roof axes'
   const buildings=compileWorld(generateWorld(config)).streetGeometry.buildings,texture=new THREE.Texture();
   const view=makeBuildingView(buildings,()=>{},async()=>({texture,tiles:new Map(),padding:8}));
   assert.equal(view.furnitureInstances.size,66);
-  for(const mesh of view.group.children){
+  for(const mesh of view.group.children.filter(m=>m.isMesh)){
     const {position,normal}=mesh.geometry.attributes;assert.ok(position.count>0);
     assert.ok([...normal.array].every(Number.isFinite));assert.ok([...position.array].every(Number.isFinite));
     assert.ok(mesh.geometry.index.count%3===0);
   }
-  const total=view.group.children.length;view.hideRoofs(true);
-  assert.ok(view.group.children.some(m=>!m.visible));assert.ok(view.group.children.filter(m=>m.isInstancedMesh).every(m=>m.visible));
-  view.hideRoofs(false);assert.equal(view.group.children.filter(m=>m.visible).length,total);
+  const total=view.group.children.filter(m=>m.isMesh).length;view.hideRoofs(true);
+  assert.ok(view.group.children.filter(m=>m.isMesh).some(m=>!m.visible));assert.ok(view.group.children.filter(m=>m.isMesh).filter(m=>m.isInstancedMesh).every(m=>m.visible));
+  view.hideRoofs(false);assert.equal(view.group.children.filter(m=>m.isMesh).filter(m=>m.visible).length,total);
   view.dispose();
 });
 

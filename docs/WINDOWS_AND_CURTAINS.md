@@ -56,16 +56,16 @@ same building and be within 1.65 m of a visible interior reach point; walls
 and furniture block the reach segment. No teleportation, walkable region
 changes, new pathfinding or per-tick window scanning.
 
-A small provisional live behaviour checks only genuine final indoor route
+When Life mode is enabled, the household preference/physical control-trip behaviour in [Building lighting](LIGHTING.md) replaces the provisional toggle. Each pane transmits 84% open or 10% closed of real source light in either direction, with no unconditional night glow. The original demonstration is retained only when Life is off.
+
+In that old mode, a small provisional live behaviour checks only genuine final indoor route
 arrivals, not recovery/backtracking waypoints. A stable separate hash selects
 one in eight opportunities. If a reachable pane has not changed within 120
 simulated seconds, the Sim toggles the nearest eligible curtain. This allows
 real Sim operation now without assuming home ownership, schedules, sleep,
 occupancy or personality rules. It works without live shop activities as
-well. Change/remove the arrival hook in street-walking.js when the actual
-household/workplace behaviour is implemented; keep the operation and state
-controller. The cooldown is for the autonomous demonstration, not manual
-player operations. Sims do not deliberately walk to curtains yet.
+well. The arrival hook in street-walking.js is now gated on Life being disabled. The cooldown is for the autonomous demonstration, not manual
+player operations. In Life mode Sims deliberately walk to reachable curtains; see the lighting document.
 
 ## Diagnostics and tests
 

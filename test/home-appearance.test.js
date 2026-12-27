@@ -88,7 +88,7 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
   const view=makeBuildingView(c.buildings,()=>{},async()=>({texture:old,tiles:legacy,padding:16}),{homeAtlasLoader:async()=>({texture:color,normal,tiles,padding:16}),curtainLoader:async()=>curtain,onHomeStatus:s=>status=s});
   try{
     await new Promise(r=>setImmediate(r));assert.equal(status,'loaded');
-    const meshes=view.group.children,home=meshes.filter(m=>m.userData.homeExterior),others=meshes.filter(m=>!m.userData.homeExterior);
+    const meshes=view.group.children.filter(m=>m.isMesh),home=meshes.filter(m=>m.userData.homeExterior),others=meshes.filter(m=>!m.userData.homeExterior);
     const materials=[...new Set(home.map(m=>m.material))];assert.ok(home.length>0);
     assert.equal(materials.filter(m=>m.map===color).length,6);
     for(const m of materials.filter(m=>m.map===color)){
@@ -103,11 +103,11 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
         assert.ok(!shader.fragmentShader.includes('#include <color_fragment>'));
         assert.match(shader.vertexShader,/homeBrickShade = normal.y/);
         assert.equal(shader.uniforms.brickPigmentCoverage.value,tiles.get('home-brick').brickPigment.coverage);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2|room-light-v1');
       }else if(['home-siding-photo','home-shingles'].includes(m.name)){
         assert.match(shader.fragmentShader,/diffuseColor.rgb \*= mix\(homeTone, 1.0,/);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2');
-      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2|room-light-v1');
+      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1|room-light-v1');
     }
     for(const mesh of home){
       const a=mesh.geometry.attributes;assert.equal(a.color.count,a.position.count);
@@ -201,7 +201,7 @@ test('all five exterior palettes share wood/stone regional batches alongside bou
   try{
     const counts=new Set(buildings.filter(b=>b.kind==='home').map(b=>b.appearance.palette));
     assert.equal(counts.size,5);
-    const meshes=view.group.children,wood=meshes.filter(m=>m.material.name==='home-wood');
+    const meshes=view.group.children.filter(m=>m.isMesh),wood=meshes.filter(m=>m.material.name==='home-wood');
     const stone=meshes.filter(m=>m.material.name==='home-stone');
     assert.equal(new Set(wood.map(m=>m.material)).size,1);
     assert.equal(new Set(stone.map(m=>m.material)).size,1);
@@ -226,6 +226,6 @@ test('all five exterior palettes share wood/stone regional batches alongside bou
       assert.equal(found.size,choices.length,role+' colours are present in unchanged regional mesh layout');
     }
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
-    assert.equal(triangles,216044);assert.equal(meshes.length,252);
+    assert.equal(triangles,216044+64*10);assert.equal(meshes.length,252);
   }finally{view.dispose();}
 });

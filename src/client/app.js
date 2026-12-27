@@ -20,7 +20,7 @@ let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
 const currentHeight=new Float32Array(10000),previousHeight=new Float32Array(10000);
-let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,curtainMessageTimer;
+let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
 const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
 let desiredTheme=DEFAULT_VISUAL_THEME;
 try{const saved=localStorage.getItem('aisland.visualTheme');if(Object.hasOwn(VISUAL_THEMES,saved))desiredTheme=saved;}catch{}
@@ -77,7 +77,7 @@ const follower=createSimFollower(id=>{
   residentInspector.syncFollow();dirty=true;
 });
 $('stopFollowing').onclick=()=>follower.stop();
-const orbitHelp='Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window: curtains';
+const orbitHelp='Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window/switch: curtains/lights';
 const mouseLook=createWalkMouseLook(document,$('viewport'),{
   onChange:()=>{keys.clear();walkDrag=null;clickStart=null;syncWalkUI();},
   onLook:(dx,dy)=>{if(walk){walk.look(dx,dy);applyWalkPose();}}
@@ -209,14 +209,14 @@ function streetDebug(){streetView?.debug($('walkDebug').checked,$('vehicleDebug'
 function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.material.dispose();});o.removeFromParent();}
 function setWorld(m){
   leaveWalk();walkSpace=null;follower.stop();const first=!world||world.schemaVersion!==m.definition.schemaVersion||Boolean(world.streets?.buildings?.length)!==Boolean(m.definition.streets?.buildings?.length)||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
-  world=m.definition;currentClock=null;$('firstPerson').disabled=false;config=m.config;curtainSequence=m.curtains?.sequence??0;clearTimeout(curtainMessageTimer);$('curtainMessage').hidden=true;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
+  world=m.definition;currentClock=null;$('firstPerson').disabled=false;config=m.config;curtainSequence=m.curtains?.sequence??0;lightSequence=m.lighting?.sequence??0;clearTimeout(curtainMessageTimer);$('curtainMessage').hidden=true;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
   resetWindow();history.length=0;shadowDirty=true;shadowActive=false;renderer.shadowMap.enabled=false;sun.castShadow=false;
   if(buildingView){buildingView.dispose();buildingView=null;}if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
   if(world.schemaVersion===2){
     streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;},undefined,{themeManaged:true});scene.add(streetView.group);
     if(streetView.compiled.buildings.length){
-      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
+      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,lamps:streetView.compiled.lamps,relief:streetView.relief,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);if(m.lighting)buildingView.applyLightSnapshot(m.lighting.on);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
     }
     if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);}
     if(first){$('grid').checked=false;$('markerScale').value='1';markerScale=1;}
@@ -310,6 +310,12 @@ function connect(){
           break;
         case 'curtain-result':
           if(m.revision===world?.revision){const state=buildingView?.windows.windows.get(m.windowId);curtainMessage(m.ok?(state?.closed?'Curtain closed':'Curtain opened'):(m.error||'Curtain change failed'));}
+          break;
+        case 'light-state':
+          if(m.revision===world?.revision&&m.sequence>lightSequence){lightSequence=m.sequence;for(const c of m.changes)buildingView?.setLight(c.id,c.on);}
+          break;
+        case 'light-result':
+          if(m.revision===world?.revision){const sw=buildingView?.lighting.switches.get(m.switchId),on=sw&&buildingView.lighting.circuits.get(sw.circuit)?.on;curtainMessage(m.ok?(sw?.role==='outside'?'Exterior':'Interior')+' lights '+(on?'on':'off'):(m.error||'Light change failed'));}
           break;
         case 'traffic-inspection':inspector.receive(m);break;
         case 'resident-inspection':case 'resident-roster':residentInspector.receive(m);break;
@@ -453,6 +459,12 @@ $('viewport').addEventListener('pointerup',e=>{
   const rect=renderer.domElement.getBoundingClientRect();
   if(start.locked)cursor.set(0,0);else cursor.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
   camera.updateMatrixWorld();picker.setFromCamera(cursor,camera);
+  const switchHit=buildingView?.pickSwitch(picker.ray);
+  if(switchHit){
+    if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'set-light',revision:world.revision,switchId:switchHit.id,on:!switchHit.on}));
+    else curtainMessage('Not connected');
+    return;
+  }
   const windowHit=buildingView?.pickWindow(picker.ray);
   if(windowHit){
     if(socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'set-curtain',revision:world.revision,windowId:windowHit.id,closed:!windowHit.closed}));}
@@ -536,6 +548,7 @@ function updateUI(){
         ...(w?[['Worst step tick',w.tick],['Worst elapsed / CPU / non-CPU',fmt(w.wallMs,2)+' / '+fmt(w.cpuMs,2)+' / '+fmt(w.nonCpuMs,2)+' ms'],
           ['Worst pedestrian / vehicle',fmt(w.phases.pedestrians,2)+' / '+fmt(w.phases.vehicles,2)+' ms'],['Worst candidates / blocked',w.candidates+' / '+w.blockedNow]]:[])]);
     }
+    $('lightingPanel').hidden=!s.lighting;if(s.lighting){const l=s.lighting;rows('lightingStats',[['Interior / exterior circuits on',l.insideOn+' / '+l.outsideOn],['Lit / total fixtures',l.litFixtures+' / '+l.fixtures],['Switches / circuits',l.switches+' / '+l.circuits],['Switch changes (player / Sim)',l.playerChanges+' / '+l.simChanges],['Control trips / unavailable',l.controlTrips+' / '+l.controlFailures],['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim curtain operations',l.curtainOperations]]);}
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[['Home bed positions',b.bedSlots],['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / closed curtains',s.curtains.windows+' / '+s.curtains.closed],['Curtain changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;
     if(s.residents){const r=s.residents;rows('rosterStats',[

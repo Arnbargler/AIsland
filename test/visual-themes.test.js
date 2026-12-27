@@ -125,7 +125,7 @@ test('live switches retain geometry, triangle counts, instance identities, windo
   const first=mockPack('1950s',.3),modern=mockPack('modern',.5),retro=mockPack('1980s',.4);
   const street=makeStreetView(sampleWorld,()=>{},undefined,{themeManaged:true}),view=makeBuildingView(compiled.buildings,()=>{},undefined,{themeManaged:true});
   try{
-    const source=JSON.stringify(compiled),meshes=[...view.group.children,...street.group.children];
+    const source=JSON.stringify(compiled),meshes=[...view.group.children.filter(m=>m.isMesh),...street.group.children];
     const geometries=meshes.map(m=>m.geometry),positions=meshes.map(m=>m.geometry.attributes.position.array),indices=meshes.map(m=>m.geometry.index?.array);
     const triangles=()=>meshes.reduce((n,m)=>n+(m.isMesh?(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.isInstancedMesh?m.count:1):0),0);
     const count=triangles(),identities=view.furnitureInstances,curtains=[...view.windows.windows.keys()].slice(0,3);

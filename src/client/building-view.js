@@ -4,6 +4,7 @@ import {themeTint} from '../shared/visual-themes.js';
 import {FURNITURE_FINISHES} from '../shared/furniture-finishes.js';
 import {FURNITURE_MATERIALS,FURNITURE_TEXTURES} from '../shared/furniture.js';
 import {makeAtlasLoader,atlasMaterial} from './street-view.js';
+import {makeLightingView} from './lighting-view.js';
 import {makeWindowView} from './window-view.js';
 import {homeAppearance,HOME_COLORS,HOME_TEXTURE_IDS,isHomeMaterial} from './home-appearance.js';
 import {INTERIOR_SURFACES} from '../shared/home-interiors.js';
@@ -40,6 +41,7 @@ function quad(batch,b,points,normal,uv){
       const tint=batch.tint,scale=batch.id==='home-brick'?1:shade;batch.colors.push(scale*(tint?.r??1),scale*(tint?.g??1),scale*(tint?.b??1));
     }
   }
+  if(batch.lightZones)batch.lightZones.push(...Array(4).fill(batch.zone(b,points,normal)));
   recordTint(batch,base,4);batch.indices.push(base,base+1,base+2,base,base+2,base+3);
 }
 // A pitched roof uses only two slope quads and two end triangles.
@@ -53,6 +55,7 @@ function polygon(batch,b,points,out,uv){
   const base=batch.positions.length/3;
   for(const p of points){const q=transformPoint(b,p[0],p[2]);batch.positions.push(q.x,p[1],q.z);
     batch.normals.push(n[0]*b.right.x+n[2]*b.front.x,n[1],n[0]*b.right.z+n[2]*b.front.z);batch.uv.push(...uv(p));if(batch.colors)batch.colors.push(batch.tint?.r??1,batch.tint?.g??1,batch.tint?.b??1);}
+  if(batch.lightZones)batch.lightZones.push(...Array(3).fill(batch.zone(b,points,n)));
   recordTint(batch,base,3,true);batch.indices.push(base,base+1,base+2);
 }
 // Rectangular beam with arbitrary slope: six quads total. Width follows
@@ -110,6 +113,7 @@ function addPart(batch,b,p){
 }
 export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas,options={}){
   const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],homeMeshes=[],furnitureBatches=new Map(),furnitureInstances=new Map(),tintMeshes=[],tintInstances=[],baseColors=new Map();
+  const lighting=makeLightingView(buildings,{...options});
   let disposed=false;
   function material(id){
     if(!materials.has(id)){
@@ -129,7 +133,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   }
   function geometry(batch){
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(batch.positions,3));
-    g.setAttribute('normal',new THREE.Float32BufferAttribute(batch.normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uv,2));if(batch.colors)g.setAttribute('color',new THREE.Float32BufferAttribute(batch.colors,3));g.setIndex(batch.indices);
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(batch.normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uv,2));if(batch.colors)g.setAttribute('color',new THREE.Float32BufferAttribute(batch.colors,3));if(batch.lightZones)g.setAttribute('lightZone',new THREE.Float32BufferAttribute(batch.lightZones,1));g.setIndex(batch.indices);
     g.computeBoundingSphere();return g;
   }
   const identity={origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1}};
@@ -137,9 +141,10 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     const region=Math.floor(b.origin.x/REGION)+':'+Math.floor(b.origin.z/REGION);
     function batchFor(p){
       const key=region+':'+p.material+':'+Number(!!p.roof);
-      if(!batches.has(key))batches.set(key,{id:p.material,roof:!!p.roof,positions:[],normals:[],uv:[],indices:[],...(isHomeMaterial(p.material)||isInteriorMaterial(p.material)?{colors:[]}:{})});
+      if(!batches.has(key))batches.set(key,{id:p.material,roof:!!p.roof,lightZones:[],positions:[],normals:[],uv:[],indices:[],...(isHomeMaterial(p.material)||isInteriorMaterial(p.material)?{colors:[]}:{})});
       const batch=batches.get(key);
       // Different finish colours share the same surface/region batch.
+      batch.zone=(b,points,normal)=>lighting.faceZone(b,p,points,normal);
       batch.tint=p.tint===undefined?null:new THREE.Color(p.tint);batch.finish=p.finish;batch.tintHex=p.tint;
       return batch;
     }
@@ -167,7 +172,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
           for(const p of parts)addPart(batch,identity,p);
           furnitureBatches.set(key,batch);
         }
-        furnitureBatches.get(key).items.push({f,tint:finish?.color,finishId:f.appearance?.[role]});
+        furnitureBatches.get(key).items.push({f,tint:finish?.color,finishId:f.appearance?.[role],zone:lighting.zoneAt(b,(f.origin.x-b.origin.x)*b.right.x+(f.origin.z-b.origin.z)*b.right.z,(f.origin.x-b.origin.x)*b.front.x+(f.origin.z-b.origin.z)*b.front.z)});
       }
     }
   }
@@ -180,6 +185,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   const matrix=new THREE.Matrix4(),instanceTint=new THREE.Color();
   for(const batch of furnitureBatches.values()){
     const mesh=new THREE.InstancedMesh(geometry(batch),material(batch.id),batch.items.length);
+    mesh.geometry.setAttribute('lightZone',new THREE.InstancedBufferAttribute(Float32Array.from(batch.items,i=>i.zone),1));
     batch.items.forEach(({f,tint},i)=>{
       matrix.set(f.right.x,0,f.front.x,f.origin.x,0,1,0,0,f.right.z,0,f.front.z,f.origin.z,0,0,0,1);
       mesh.setMatrixAt(i,matrix);
@@ -191,15 +197,16 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   }
   const opaque=group.children.slice(),windows=makeWindowView(buildings,{onStatus:options.onCurtainStatus,loader:options.curtainLoader,regionSize:REGION,themeManaged:options.themeManaged});
   if(windows.meshes.length)group.add(...windows.meshes);
+  lighting.attach(windows);group.add(lighting.group);for(const m of materials.values())lighting.decorate(m);
   group.position.y=options.baseY??0;group.updateMatrixWorld(true);
   if(!options.themeManaged&&buildings.length)atlasLoader().then(atlas=>{
-    if(disposed)return;for(const [id,m] of materials)if(textured.has(id))atlasMaterial(m,atlas,id,readableMaterials.get(id));onStatus('loaded');
+    if(disposed)return;for(const [id,m] of materials)if(textured.has(id)){lighting.unwrap(m);atlasMaterial(m,atlas,id,readableMaterials.get(id));lighting.decorate(m);}onStatus('loaded');
   }).catch(e=>{if(!disposed)onStatus('Building texture fallback: '+e.message);});
   if(!options.themeManaged&&HOME_TEXTURE_IDS.some(id=>materials.has(id)))(options.homeAtlasLoader??loadHomeAtlas)().then(atlas=>{
-    if(disposed)return;for(const id of HOME_TEXTURE_IDS)if(materials.has(id))homeAtlasMaterial(materials.get(id),atlas,id);options.onHomeStatus?.('loaded');
+    if(disposed)return;for(const id of HOME_TEXTURE_IDS)if(materials.has(id)){const m=materials.get(id);lighting.unwrap(m);homeAtlasMaterial(m,atlas,id);lighting.decorate(m);}options.onHomeStatus?.('loaded');
   }).catch(e=>{if(!disposed)options.onHomeStatus?.('Home material fallback: '+e.message);});
   if(!options.themeManaged&&Object.keys(INTERIOR_SURFACES).some(id=>materials.has(id)))(options.interiorAtlasLoader??loadInteriorAtlas)().then(atlas=>{
-    if(disposed)return;for(const id of Object.keys(INTERIOR_SURFACES))if(materials.has(id))interiorAtlasMaterial(materials.get(id),atlas,id);options.onInteriorStatus?.('loaded');
+    if(disposed)return;for(const id of Object.keys(INTERIOR_SURFACES))if(materials.has(id)){const m=materials.get(id);lighting.unwrap(m);interiorAtlasMaterial(m,atlas,id);lighting.decorate(m);}options.onInteriorStatus?.('loaded');
   }).catch(e=>{if(!disposed)options.onInteriorStatus?.('Interior material fallback: '+e.message);});
   // Reuse existing attributes and instance transforms. Tint ranges carry
   // stable finish IDs; never infer a finish from a shaded RGB value.
@@ -207,10 +214,12 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     if(disposed)return;
     const theme=pack.theme,color=new THREE.Color();
     for(const [id,m] of materials){
+      lighting.unwrap(m);
       if(textured.has(id))atlasMaterial(m,pack.buildings,id,readableMaterials.get(id));
       else if(HOME_TEXTURE_IDS.includes(id))homeAtlasMaterial(m,pack.homes,id);
       else if(isInteriorMaterial(id))interiorAtlasMaterial(m,pack.interiors,id);
       else m.color.setHex(theme.materialColors[id]??baseColors.get(id));
+      lighting.decorate(m);
     }
     for(const {mesh,runs} of tintMeshes){
       const {position,normal,color:attribute}=mesh.geometry.attributes;
@@ -232,9 +241,9 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     onStatus('loaded');options.onHomeStatus?.('loaded');options.onInteriorStatus?.('loaded');
   }
   function homeShadows(enabled){for(const mesh of homeMeshes)mesh.castShadow=mesh.receiveShadow=enabled;}
-  function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;}
-  function night(enabled){windows.night(enabled);}
-  function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();windows.dispose();group.removeFromParent();}
-  return {group,furnitureInstances,windows,hideRoofs,homeShadows,night,dispose,applyVisualTheme,
-    pickWindow:ray=>windows.pick(ray,opaque),setCurtain:windows.set,applyCurtainSnapshot:windows.snapshot};
+  function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;lighting.hideRoofs(hidden);}
+  function night(enabled){lighting.dayNight(enabled);}
+  function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
+  return {group,furnitureInstances,windows,lighting,hideRoofs,homeShadows,night,dispose,applyVisualTheme,
+    pickWindow:ray=>windows.pick(ray,opaque),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,opaque),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }

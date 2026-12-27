@@ -155,15 +155,15 @@ test('original atlas regenerates; static mesh batches use shared materials, text
   const buildings=compileWorld(generateWorld(config)).streetGeometry.buildings,texture=new THREE.Texture();
   let status;const view=makeBuildingView(buildings,s=>status=s,async()=>({texture,tiles,padding:16}));
   await new Promise(r=>setImmediate(r));assert.equal(status,'loaded');
-  const meshes=view.group.children,materials=new Set(meshes.map(m=>m.material));
+  const meshes=view.group.children.filter(m=>m.isMesh),materials=new Set(meshes.map(m=>m.material));
   assert.equal([...materials].filter(m=>m.map===texture).length,9);
   // The one sign material gets readable distance LOD, while all eight
   // other atlas materials keep the original footprint-driven fade.
   const atlasMaterials=[...materials].filter(m=>m.map===texture);
-  const signMaterials=atlasMaterials.filter(m=>m.customProgramCacheKey()==='street-atlas-readable-v1');
+  const signMaterials=atlasMaterials.filter(m=>m.customProgramCacheKey()==='street-atlas-readable-v1|room-light-v1');
   assert.equal(signMaterials.length,1);
   for(const m of atlasMaterials){
-    const shader={uniforms:{},fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
+    const shader={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
     m.onBeforeCompile(shader);
     const isSign=m===signMaterials[0];
     assert.equal(isSign,shader.uniforms.tileMeters.value===tiles.get('grocer-sign').metres);
@@ -172,7 +172,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
       assert.match(shader.fragmentShader,/min\(tileSafe, 2\.0\)/);
       assert.match(shader.fragmentShader,/smoothstep\(tileDetailRange\.x,tileDetailRange\.y,length\(vViewPosition\)\)/);
     }else{
-      assert.equal(m.customProgramCacheKey(),'street-atlas-v1');
+      assert.equal(m.customProgramCacheKey(),'street-atlas-v1|room-light-v1');
       assert.equal(shader.uniforms.tileDetailRange,undefined);
       assert.match(shader.fragmentShader,/smoothstep\(tileSafe\*0\.5,tileSafe\*1\.5,footprint\)/);
     }
@@ -191,7 +191,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
   assert.equal(triangles,buildings.reduce((sum,b)=>sum+countParts(b.parts)+b.furniture.reduce((n,f)=>n+countParts(f.parts),0),0));
   assert.ok(meshes.every(m=>m.geometry.attributes.position.array.every(Number.isFinite)));
   const glass=view.windows.material;assert.ok(glass.transparent);assert.equal(glass.depthWrite,false);
-  view.night(true);assert.ok(glass.emissiveIntensity>0);view.night(false);assert.equal(glass.emissiveIntensity,0);
+  view.night(true);assert.equal(glass.emissiveIntensity,0);view.night(false);assert.equal(glass.emissiveIntensity,0);
   view.hideRoofs(true);assert.ok(meshes.some(m=>!m.visible));view.hideRoofs(false);assert.ok(meshes.every(m=>m.visible));
   const scene=new THREE.Scene();scene.add(view.group);view.dispose();assert.equal(scene.children.length,0);
 });

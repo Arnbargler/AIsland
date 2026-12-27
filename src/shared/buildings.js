@@ -6,6 +6,7 @@ export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
 import {compileWindows} from './windows.js';
 import {compileHomeFinishes} from './home-finishes.js';
+import {compileLighting} from './lighting.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the at-grade doorway plane.
 const fail=m=>{throw Error('Invalid building: '+m);};
@@ -134,6 +135,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
     const n=recipe.navigation;
     b.navigation={outside:transformPoint(b,0,n.outside),inside:transformPoint(b,0,n.inside),back:transformPoint(b,0,n.back),
       portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};
+    b.lighting=compileLighting(b,recipe);
     out.push(b);
   }
   return out.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);

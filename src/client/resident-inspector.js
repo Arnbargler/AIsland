@@ -84,6 +84,10 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         ['Previous → new target',r.movementRecovery?.memory?.lastDecision?point(r.movementRecovery.memory.lastDecision.from)+' → '+point(r.movementRecovery.memory.lastDecision.to):'—'],
         ['Remembered passages',(r.movementRecovery?.memory?.obstructions??[]).map(o=>o.link+' · '+o.reason+(o.blocker?' (#'+o.blocker+')':'')+' · '+o.attempts+' attempts · '+o.remainingSeconds.toFixed(1)+' s').join(' | ')||'—'],
         ['Remembered destinations',(r.movementRecovery?.memory?.goals??[]).map(g=>(g.slot??point(g))+' · '+g.remainingSeconds.toFixed(1)+' s').join(' | ')||'—']]:[])]);
+    $('residentLightingPanel').hidden=!r.lighting;
+    if(r.lighting){const l=r.lighting,p=l.preferences,a=l.lastAction;
+      rows('residentLighting',[['Home',l.home??'—'],...(l.circuits??[]).map(c=>[(c.role==='inside'?'Interior':'Exterior')+' lights',c.on?'On':'Off']),['Exterior after dark',p.outdoorOn?'On':'Off'],['Awake after dark',p.bright?'Lights on':'Prefers dim'],['Before bed','Turn interior lights off'],['Curtains by day',p.curtainsClosed?'Closed':'Open'],['Curtains at night',p.curtainsNightClosed?'Closed':'Open'],['Last control',a?a.reason+' · '+(a.on?'On/closed':'Off/open')+' · '+(a.changed?'Changed':'Unchanged')+' · tick '+a.tick:'—']]);
+    }
     $('residentNeedsPanel').hidden=!r.life;
     if(r.life){const l=r.life,gameTime=v=>v===null?'—':Math.ceil(v/60)+' game min';
       rows('residentNeeds',Object.entries(l.needs).map(([key,v])=>[key[0].toUpperCase()+key.slice(1),Math.round(v)+' / 100']));

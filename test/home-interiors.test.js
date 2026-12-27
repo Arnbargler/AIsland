@@ -48,7 +48,7 @@ test('room zones cover each original floor exactly and room finishes are stable 
     p.appearance={rooms};assert.throws(()=>compileWorld(edited),/Invalid building appearance/);
   }
 });
-test('existing home faces are partitioned into outward shell and inward room materials, with a single under-roof ceiling',()=>{
+test('existing home faces are partitioned into outward shell and inward room materials, with room-zoned under-roof ceiling',()=>{
   for(const b of homes){
     const original=JSON.stringify(b),parts=homeAppearance(b),faces=[];
     const emit=(p,points,n)=>faces.push({p,points,n});
@@ -73,7 +73,7 @@ test('existing home faces are partitioned into outward shell and inward room mat
     faces.length=0;assert.ok(emitHomeInteriorFaces(b,parts.find(p=>p.id==='floor'),emit));
     assert.equal(faces.filter(f=>f.n[1]===1).length,6);
     assert.ok(faces.filter(f=>f.n[1]===1).every(f=>isInteriorMaterial(f.p.material)));
-    faces.length=0;emitHomeCeiling(b,emit);assert.equal(faces.length,1);assert.deepEqual(faces[0].n,[0,-1,0]);assert.ok(faces[0].p.roof);
+    faces.length=0;emitHomeCeiling(b,emit);assert.equal(faces.length,b.rooms.length);assert.ok(faces.every(f=>f.n[1]===-1&&f.p.roof&&f.p.lightingRoom));
     assert.equal(JSON.stringify(b),original);
   }
   for(const b of buildings.filter(b=>b.kind==='shop')){
@@ -102,7 +102,7 @@ test('interior materials share one map, tinted surfaces share batches, roof insp
     view.hideRoofs(true);
     const ceilings=meshes.filter(m=>!m.visible);
     assert.ok(ceilings.length>0);assert.ok(ceilings.every(m=>m.material.name==='interior-plaster'&&m.geometry.attributes.normal.array.every((v,i)=>v===(i%3===1?-1:0))));
-    assert.equal(ceilings.reduce((n,m)=>n+m.geometry.index.count/3,0),homes.length*2);
+    assert.equal(ceilings.reduce((n,m)=>n+m.geometry.index.count/3,0),homes.reduce((n,b)=>n+b.rooms.length*2,0));
     assert.ok(meshes.some(m=>m.visible));view.hideRoofs(false);assert.ok(meshes.every(m=>m.visible));
   }finally{view.dispose();texture.dispose();}
 });
