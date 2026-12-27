@@ -6,6 +6,7 @@ import {SURFACE} from '../src/server/walking-space.js';
 import {walkingPreferences} from '../src/server/free-walking.js';
 import {vehicleBody,inRect} from '../src/shared/mobility.js';
 import {transformPoint} from '../src/shared/buildings.js';
+import {lanePose} from '../src/server/traffic-lanes.js';
 
 const config={...DEFAULT_CONFIG,layout:'streets',count:4,cars:0,buses:0,pedestrianRecovery:true,freeWalking:true};
 function place(k,i,link,p,goal=p,active=false){
@@ -26,7 +27,7 @@ function step(k){
 function at(k,i,p){return Math.hypot(k.x[i]-p.x,k.z[i]-p.z)<.081;}
 function placeCar(k,v,l,s){
   const t=k.traffic;assert.ok(!v.grant);v.lane.occupants.delete(v.slot);v.lane=l;l.occupants.add(v.slot);v.phase='lane';v.s=s;v.next=l.turns[0];v.speed=0;
-  v.pose={x:l.from.x+l.dx*s,z:l.from.z+l.dz*s,dx:l.dx,dz:l.dz};v.body=vehicleBody(v.pose,v.profile);t.grid.move(v.slot,v.pose.x,v.pose.z);
+  v.pose=lanePose(l,s);v.body=vehicleBody(v.pose,v.profile);t.grid.move(v.slot,v.pose.x,v.pose.z);
 }
 test('free outdoor walking is explicit, enables recovery, preserves old canonical configs, and personality changes preference not physics',()=>{
   assert.deepEqual(validateConfig({...config,freeWalking:false}),validateConfig({...config,freeWalking:undefined}));
@@ -91,7 +92,7 @@ test('outdoor shell and lamp block sweeps; intended doorway still permits real e
   assert.equal(k.free.space.clear(lamp.x-1,lamp.z,lamp.x+1,lamp.z),false,'lamp base physically blocks free walking');
 });
 test('unmarked pedestrian actually brakes and stops lane traffic; approaching vehicle corridor cannot be entered from side',()=>{
-  const k=new Kernel({...config,count:1,cars:1}),t=k.traffic,v=t.vehicles[0],lane=t.lanes.find(l=>l.length>25),s=lane.length/2-6;
+  const k=new Kernel({...config,count:1,cars:1}),t=k.traffic,v=t.vehicles[0],lane=t.lanes.find(l=>!l.motion&&l.length>25),s=lane.length/2-6;
   placeCar(k,v,lane,s);const p=v.pose,anchor=k.street.net.links.findIndex(l=>l.kind==='sidewalk'&&l.length>5),a=basis(k,anchor).point(2);
   const front=v.profile.front,along=front+5;
   const road={x:p.x+p.dx*along,z:p.z+p.dz*along};

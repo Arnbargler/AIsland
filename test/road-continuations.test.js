@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {compileWorld,generateWorld} from '../src/shared/world.js';
 import {compileSurfaceRelief} from '../src/shared/surface-relief.js';
 import {vehicleBody,walkPoint} from '../src/shared/mobility.js';
+import {lanePose,laneSegment} from '../src/server/traffic-lanes.js';
 import {sampledRoad} from '../src/shared/road-path.js';
 import {contains} from '../src/shared/planar.js';
 import {SURFACE} from '../src/server/walking-space.js';
@@ -22,7 +23,7 @@ function placeWalker(k,link,p){
 }
 function placeVehicle(t,v,l,s,speed=0,next=l.turns[0]){
   v.lane.occupants.delete(v.slot);v.lane=l;l.occupants.add(v.slot);v.phase='lane';v.s=s;v.next=next;v.speed=speed;
-  v.pose={x:l.from.x+l.dx*s,z:l.from.z+l.dz*s,dx:l.dx,dz:l.dz};v.body=vehicleBody(v.pose,v.profile);t.grid.move(v.slot,v.pose.x,v.pose.z);
+  v.pose=lanePose(l,s);v.body=vehicleBody(v.pose,v.profile);t.grid.move(v.slot,v.pose.x,v.pose.z);
 }
 for(const [label,angled,straight] of [['cardinal bend',false,false],['angled bend',true,false],['straight continuation',false,true]]){
   test(label+' has no crossing, stop paint, ramp or phantom crossing lock; sidewalks are continuous',()=>{
@@ -42,35 +43,40 @@ for(const [label,angled,straight] of [['cardinal bend',false,false],['angled ben
     for(let i=0;i<5000&&!k.arrivals;i++){k.step();assert.ok(walkPoint(n.links[k.walkLink[0]],k.x[0],k.z[0]));}
     assert.equal(k.arrivals,1);assert.ok(k.verify());
   });
-  test(label+' lets an unblocked moving bus pass without stopping',()=>{
-    const k=new Kernel({...cfg,buses:1},road(angled,straight)),t=k.traffic,v=t.vehicles[0],turn=t.junctions.find(j=>j.id==='bend').turns[0];
-    const n=k.street.net,link=n.links.findIndex(l=>l.id.startsWith(turn.to.road+':walk:')),p=n.points[n.links[link].b];
+  test(label+' is ordinary lane space and lets an unblocked bus pass at lane speed without a grant',()=>{
+    const k=new Kernel({...cfg,buses:1},road(angled,straight)),t=k.traffic,v=t.vehicles[0],l=t.lanes[0],join=l.segments.find(s=>s.node==='bend');
+    assert.equal(t.lanes.length,2);assert.ok(!t.junctions.some(j=>j.id==='bend'));assert.equal(l.segments.length,3);
+    const n=k.street.net,link=n.links.findIndex(l=>l.id.startsWith('road0:walk:')&&l.length>20),p=n.points[n.links[link].b];
     placeWalker(k,link,p);
-    placeVehicle(t,v,turn.from,turn.from.stops.bus-12,6,turn);
-    let granted=false,completed=false,minSpeed=Infinity;
+    placeVehicle(t,v,l,join.start-12,6);
+    let inside=false;
     for(let i=0;i<1800;i++){
-      k.step();minSpeed=Math.min(minSpeed,v.speed);
-      if(v.grant?.turn===turn){if(!granted)assert.ok(v.s>0&&v.s<turn.from.stops.bus,'grant obtained before hold point');granted=true;assert.deepEqual(turn.crossings,[]);}
+      k.step();assert.ok(v.speed>5.9,'no imposed turn speed or stop');assert.equal(v.grant,null);assert.equal(v.phase,'lane');assert.equal(v.lane,l);
+      if(laneSegment(l,v.s)===join){inside=true;const info=t.inspect(v.id).selected;assert.equal(info.segment,join.id);assert.equal(info.requestSeconds,0);assert.notEqual(info.junction,'bend');}
       if(i%60===0)assert.ok(k.verify());
-      if(v.lane===turn.to&&!v.grant){completed=true;break;}
+      if(v.s>join.end+1)break;
     }
-    assert.ok(granted&&completed&&k.verify());assert.ok(minSpeed>2.9,'no forced stop, minimum '+minSpeed);
+    assert.ok(inside&&v.s>join.end&&k.verify());assert.equal(t.statsData.grants,0);
   });
 }
-test('blocked exit on a bend still prevents entry until a real exit gap is available',()=>{
-  const k=new Kernel({...cfg,cars:2},road(true)),t=k.traffic,[v,blocker]=t.vehicles,turn=t.junctions.find(j=>j.id==='bend').turns[0];
-  const n=k.street.net,link=n.links.findIndex(l=>l.id.startsWith(turn.from.road+':walk:')),p=n.points[n.links[link].b];placeWalker(k,link,p);
-  placeVehicle(t,v,turn.from,turn.from.stops.car-2,2,turn);
-  placeVehicle(t,blocker,turn.to,blocker.profile.rear+.3);
-  assert.equal(t.grantReason(v),'exit');
-  // Fixture only: keep the downstream vehicle stationary while running
-  // the real scheduler and movement on the approaching vehicle.
+test('a blocked downstream road queues multiple cars on the same bend with ordinary following gaps',()=>{
+  const k=new Kernel({...cfg,cars:5},road()),t=k.traffic,l=t.lanes.find(l=>l.segments.some(s=>s.node==='bend'&&s.end-s.start>28)),join=l.segments.find(s=>s.node==='bend');
+  const [blocker,...followers]=t.vehicles,n=k.street.net,link=n.links.findIndex(l=>l.id.startsWith('road0:walk:')&&l.length>20),p=n.points[n.links[link].b];placeWalker(k,link,p);
+  placeVehicle(t,blocker,l,join.end+1);
+  for(const [i,v] of followers.entries())placeVehicle(t,v,l,join.start-2-i*8);
   const advance=t.advance.bind(t);t.advance=(o,dt)=>{if(o!==blocker)advance(o,dt);};
-  for(let i=0;i<180;i++){k.step();assert.ok(!v.grant&&v.s<=turn.from.stops.car+1e-7);}
-  assert.equal(v.speed,0);assert.equal(v.waitReason,'exit');assert.ok(k.verify());
+  for(let i=0;i<1800;i++){
+    k.step();if(i%30===0)assert.ok(k.verify());
+    assert.ok(t.vehicles.every(v=>v.phase==='lane'&&!v.grant&&v.lane===l));
+  }
+  const queued=followers.filter(v=>laneSegment(l,v.s)===join&&v.speed<.05);
+  assert.ok(queued.length>=3,'bend queue must hold several vehicles: '+queued.length);
+  assert.ok(queued.every(v=>v.waitReason==='leader'));assert.equal(t.statsData.exitWaits,0);assert.equal(t.statsData.conflictWaits,0);assert.equal(t.statsData.grants,0);
+  assert.equal(t.stats().waitingOnBends,queued.length);assert.ok(k.verify());
+  // Let the lead vehicle continue naturally instead of removing or moving it.
   t.advance=advance;
-  placeVehicle(t,blocker,turn.to,20);
-  k.step();assert.ok(v.grant&&k.verify());
+  for(let i=0;i<2400&&followers.some(v=>v.lane===l&&v.s<join.end);i++){k.step();if(i%30===0)assert.ok(k.verify());}
+  assert.ok(followers.every(v=>v.lane!==l||v.s>=join.end));assert.ok(k.verify());
 });
 test('a standalone closed road loop has two sidewalk circuits and no invented crossing',()=>{
   const w=generateWorld({layout:'streets',size:200,seed:42}),k=new Kernel({...cfg,size:200},w),n=k.street.net;
@@ -121,18 +127,33 @@ test('road ribbons retain the exact cross-section through every bend and carry p
   }
 });
 
-test('opposing buses can simultaneously roll through the same bend in their own lanes',()=>{
-  const k=new Kernel({...cfg,buses:2},road()),t=k.traffic,[v,u]=t.vehicles,turns=t.junctions.find(j=>j.id==='bend').turns;
+test('opposing buses can simultaneously traverse unreserved continuous lanes',()=>{
+  const k=new Kernel({...cfg,buses:2},road()),t=k.traffic,vehicles=t.vehicles,lanes=t.lanes;
   const link=k.street.net.links.findIndex(l=>l.id.startsWith('road0:walk:')&&l.length>20),p=k.street.net.points[k.street.net.links[link].b];placeWalker(k,link,p);
-  for(const [i,o] of [v,u].entries())placeVehicle(t,o,turns[i].from,turns[i].from.stops.bus-12,6,turns[i]);
-  let simultaneous=false,done=false;
+  const joins=lanes.map(l=>l.segments.find(s=>s.node==='bend'));
+  for(const [i,v] of vehicles.entries())placeVehicle(t,v,lanes[i],joins[i].start-12,6);
+  let simultaneous=false;
   for(let i=0;i<1800;i++){
-    k.step();assert.ok(v.speed>2.9&&u.speed>2.9);
-    if(v.phase==='turn'&&u.phase==='turn')simultaneous=true;
+    k.step();assert.ok(vehicles.every(v=>!v.grant&&v.phase==='lane'&&v.speed>5.9));
+    if(vehicles.every((v,j)=>laneSegment(lanes[j],v.s)===joins[j]))simultaneous=true;
     if(i%15===0)assert.ok(k.verify());
-    if(v.lane===turns[0].to&&u.lane===turns[1].to&&!v.grant&&!u.grant){done=true;break;}
+    if(vehicles.every((v,j)=>v.s>joins[j].end+1))break;
   }
-  assert.ok(simultaneous&&done&&k.verify());
+  assert.ok(simultaneous&&vehicles.every((v,j)=>v.s>joins[j].end)&&k.verify());
+});
+test('standalone driving loop wraps its station with following gaps across the seam, no intersection or grant',()=>{
+  const w=generateWorld({layout:'streets',size:200,seed:42}),k=new Kernel({...cfg,size:200,cars:2},w),t=k.traffic,l=t.lanes[0],n=k.street.net;
+  assert.equal(t.lanes.length,2);assert.ok(t.lanes.every(l=>l.loop&&!l.turns.length));assert.equal(t.junctions.length,0);
+  const link=n.spawnLinks[0],p=n.points[n.links[link].a];placeWalker(k,link,p);
+  const [leader,follower]=t.vehicles;placeVehicle(t,leader,l,2);placeVehicle(t,follower,l,l.length-10,4);
+  const advance=t.advance.bind(t);t.advance=(o,dt)=>{if(o!==leader)advance(o,dt);};
+  for(let i=0;i<300;i++){k.step();if(i%30===0)assert.ok(k.verify());}
+  assert.equal(follower.speed,0);assert.equal(follower.waitReason,'leader');assert.ok(follower.s>l.length-10&&follower.s<l.length);
+  const detail=t.inspect(follower.id).selected;assert.equal(detail.junction,null);assert.equal(detail.remainingToStop,null);assert.equal(detail.requestSeconds,0);
+  t.advance=advance;let wrapped=false;
+  for(let i=0;i<600;i++){const s=follower.s,p=follower.pose;k.step();if(follower.s<s){wrapped=true;assert.ok(Math.hypot(follower.pose.x-p.x,follower.pose.z-p.z)<.2);}
+    if(i%30===0)assert.ok(k.verify());}
+  assert.ok(wrapped&&k.verify());assert.equal(t.statsData.grants,0);
 });
 test('the same authored node becomes a true junction if an editor adds a third road',()=>{
   const w=road(),before=compileWorld(w).streetGeometry;
@@ -141,6 +162,7 @@ test('the same authored node becomes a true junction if an editor adds a third r
   w.streets.edges.push({id:'road2',a:'bend',b:'end2'});
   const after=compileWorld(w).streetGeometry;
   assert.ok(!after.ribbons.some(r=>r.node==='bend'));
+  const t=new Kernel({...cfg,cars:2},w).traffic,j=t.junctions.find(j=>j.id==='bend');assert.ok(j&&j.turns.length===6);assert.equal(t.lanes.length,6);
   assert.equal(after.crossings.length,3);assert.equal(after.markings.filter(m=>m.kind==='stop').length,3);
   for(const r of before.ribbons.filter(r=>r.kind==='road'))assert.ok(after.ribbons.some(p=>p.id===r.id));
 });

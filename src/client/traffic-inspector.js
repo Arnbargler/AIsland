@@ -33,7 +33,7 @@ export function createTrafficInspector({send,view,focus,revision,metadata,change
     rows('inspectorFields',[
       ['ID',v.id],['Speed',(v.speed*3.6).toFixed(1)+' km/h'],['Phase',v.phase],
       ['Current wait',seconds(v.waitSeconds)],['Request age',seconds(v.requestSeconds)],['Reason',reason(v.reason)],
-      ...block,['Lane',v.lane],['Junction',v.junction],['Turn',v.turn],['Exit lane',v.exitLane],['To hold point',v.remainingToStop===null?'—':v.remainingToStop.toFixed(2)+' m'],
+      ...block,['Driving lane',v.lane],...(v.segment?[['Current segment',v.segment+' · '+v.segmentKind],['Lane station / length',v.laneStation.toFixed(1)+' / '+v.laneLength.toFixed(1)+' m']]:[]),['Junction ahead',v.junction??'None (loop)'],['Turn',v.turn??'—'],['Exit lane',v.exitLane??'—'],['To hold point',v.remainingToStop===null?'—':v.remainingToStop.toFixed(2)+' m'],
       ['Reserved crossings',v.reservedCrossings.join(', ')||'None']]);
     rows('inspectorReasons',[...Object.entries(v.waitReasons).filter(([,n])=>n>0).map(([r,n])=>[reason(r),seconds(n)]),['Of pedestrian priority: entry requests',seconds(v.pedestrianRequestSeconds)],['Blocker changes',v.blockerChanges]]);
     const p=v.longestCompleted;rows('inspectorPeak',p?[['Duration',seconds(p.seconds)],['Ended at tick',p.endTick],['Junction ahead',p.junction],['Blocker changes',p.blockerChanges],['Of pedestrian priority: entry requests',seconds(p.pedestrianRequestSeconds)],...Object.entries(p.reasons).filter(([,n])=>n>0).map(([r,n])=>[reason(r),seconds(n)])]:[['Duration','None completed']]);

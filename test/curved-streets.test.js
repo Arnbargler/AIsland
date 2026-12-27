@@ -130,6 +130,10 @@ test('explicit curve ports join differently rotated junctions, with live bus con
   s.lots=[];s.buildings=[];
   const coords=[[-80,-80],[80,-80],[80,80],[-80,80]];
   s.nodes=coords.map(([x,z],i)=>({id:'n'+i,x,z,angle:i===1?.25:0}));
+  // Make n1 a true junction; the other two-arm nodes are continuous driving lanes.
+  const branch=rotate({x:75,z:0},s.nodes[1].angle);
+  s.nodes.push({id:'n4',x:s.nodes[1].x+branch.x,z:s.nodes[1].z+branch.z,angle:s.nodes[1].angle});
+  s.edges.push({id:'e4',a:'n1',b:'n4',ports:[0,2]});
   const dirs=[[1,0],[0,1],[-1,0],[0,-1]],lead=6.72+8;
   for(const [i,ports] of [[0,[0,2]],[1,[1,3]]]){
     const e=s.edges[i],a=s.nodes[i],b=s.nodes[i+1],u=rotate({x:dirs[ports[0]][0],z:dirs[ports[0]][1]},a.angle),v=rotate({x:dirs[ports[1]][0],z:dirs[ports[1]][1]},b.angle);
@@ -137,7 +141,7 @@ test('explicit curve ports join differently rotated junctions, with live bus con
   }
   const k=new Kernel({...DEFAULT_CONFIG,layout:'streets',size:400,count:1,cars:0,buses:1},w),c=k.world.streetGeometry,t=k.traffic;
   assert.ok(Object.isFrozen(k.world.definition.streets.edges[0].curve[0].c1));
-  const l=t.lanes.find(l=>l.id==='e0-lane-1'),turn=l.turns.find(t=>t.junction.id==='n1');
+  const l=t.lanesBySegment.get('e0-lane-1'),out=t.lanesBySegment.get('e1-lane-1'),turn=l.turns.find(t=>t.junction.id==='n1'&&t.to===out);
   assert.ok(turn&&turn.to.motion);
   const v=t.vehicles[0];v.lane.occupants.delete(v.slot);v.lane=l;l.occupants.add(v.slot);v.s=l.stops.bus-.5;v.pose=motionPose(l.motion,v.s);v.body=vehicleBody(v.pose,v.profile);v.speed=0;v.next=turn;t.grid.move(v.slot,v.pose.x,v.pose.z);
   const n=k.street.net,link=n.links.findIndex(l=>l.id.startsWith('e3:walk:')),p=n.points[n.links[link].a];fixture(k,link,p);assert.ok(k.setTarget(k.id[0],p.x,p.z));k.active[0]=0;
@@ -145,9 +149,9 @@ test('explicit curve ports join differently rotated junctions, with live bus con
   for(let i=0;i<1600;i++){
     k.step();if(v.grant?.turn===turn){granted=true;assert.ok(turn.crossings.every(c=>c.locks.has(v.slot)));}
     if(i%30===0)assert.ok(k.verify());
-    if(v.lane===turn.to&&!v.grant)break;
+    if(granted&&v.lane===turn.to&&!v.grant)break;
   }
-  assert.ok(granted&&v.lane===turn.to&&!v.grant&&k.verify());
+  assert.ok(granted&&v.lane===turn.to&&!v.grant&&k.verify(),JSON.stringify({granted,phase:v.phase,lane:v.lane.id,target:turn.to.id,s:v.s,reason:v.reason,speed:v.speed,pose:v.pose,stop:l.stops.bus,blocker:v.blocker}));
   const relief=compileSurfaceRelief(c,w.bounds);
   near(relief.patches.reduce((s,p)=>s+area(p.points),0),400**2,.002);
 });

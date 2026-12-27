@@ -1,13 +1,13 @@
 # No crosswalks or mandatory stops on road continuations (2026-12-26)
 
-**Subsequent geometry refactor:** [continuous road ribbons](CONTINUOUS_ROADS.md) replaces the intersection-shaped two-arm paving with constant-width tangent ribbons and continuous verges/paint/sidewalks. The admission policy below still applies; the measurements describe the earlier paint/stop correction.
+**Subsequent geometry refactor:** [continuous road ribbons](CONTINUOUS_ROADS.md) replaces the intersection-shaped two-arm paving with constant-width tangent ribbons and continuous verges/paint/sidewalks. The measurements below describe the earlier paint/stop correction. [Bend queueing](BEND_QUEUEING.md) subsequently removed turn admission entirely at two-arm nodes; rolling admission remains for terminal U-turns.
 
 User observed a sharp bend with crosswalk and stop paint at both ends of its connector. Only a three- or four-arm junction should have marked crossings. A one-arm road end or a two-arm bend/straight continuation is not an intersection with competing destinations. The classification is by **occupied ports**, not the angle between roads or the number of sampled curve segments.
 
 | Connected arms | Surface/graph treatment | Driver treatment |
 | --- | --- | --- |
 | 1 (dead end) | Continuous pavement around the turnaround; no crossing or stop paint | Forward U-turn; rolling admission when clear |
-| 2 (straight or bend) | Continuous sidewalks on each side; no crossing or stop paint | Existing validated connector; rolling admission when clear |
+| 2 (straight or bend) | Continuous sidewalks on each side; no crossing or stop paint | Continuous lane with ordinary car-following; no turn grant or exit-space prerequisite |
 | 3 or 4 (T/Y/X) | Existing crossings, crossing ramps, graph links and stop lines on occupied arms | Existing stop-point admission and pedestrian crossing reservations |
 
 ## One compiler, no new editor fields
@@ -17,11 +17,11 @@ User observed a sharp bend with crosswalk and stop paint at both ends of its con
 - Both vehicle template families keep their actual swept body paths and conflict matrices, but use an empty crossing list at one- and two-arm nodes. The traffic compiler derives `markedCrossings` with the same rule. In a future editor, adding or removing a connected road automatically changes the crossing/stop treatment on recompilation.
 - A closed road circuit with only two-arm nodes has two legitimate, disconnected pavement circuits. The compiler accepts exactly this two-component case rather than inventing a painted/unguarded crossing or rejecting a valid road layout. Roaming works on each circuit; a strict graph trip between the inner and outer sidewalk has no route. Existing free walking can still use unmarked asphalt for local manoeuvres under its unchanged safety/preferences, but its global destination planner still needs a connected graph. A cross-circuit home/job trip may therefore be unavailable in a tiny stand-alone ring until we add general unmarked-road trip planning or connect a T/terminal. This limitation does not apply to our interconnected default city.
 
-## Rolling admission, not unconditional right of way
+## Historical rolling admission (now terminal U-turns only)
 
-The internal per-vehicle front/axle hold location still exists at every endpoint. It is a fallback safety boundary, not necessarily a painted line. The V inspector labels its remaining distance **To hold point**.
+Originally the internal per-vehicle front/axle hold location existed at every endpoint. It now exists at true junctions and terminal U-turns, not bends. It is a fallback safety boundary, not necessarily a painted line. The V inspector labels its remaining distance **To hold point**.
 
-In `src/server/traffic.js:step`, a vehicle approaching an unmarked continuation may request its normal grant within its current braking distance plus one tick of travel and 0.5 m. A leader must leave enough room to reach the hold point. A granted vehicle slows to its existing turn speed and continues instead of first setting speed to zero. A denied grant still requires stopping at the hold point; an occupied downstream lane, conflicting oncoming turn, stopped leader or a physical pedestrian/vehicle can still cause yielding. The turn remains reserved until actual rear clearance; no forced grants, expiry, watchdogs, altered vehicle footprint, pedestrian avoidance, or modified crossing priorities at T/X. Existing B/V grant, wait and clearance statistics continue to report the underlying events (the historical `crossingsCleared` counter counts completed turn-grant releases, including those without actual crossing locks).
+In `src/server/traffic.js:step`, a vehicle approaching a terminal U-turn may request its normal grant within its current braking distance plus one tick of travel and 0.5 m. A leader must leave enough room to reach the hold point. A granted vehicle slows to its existing turn speed and continues instead of first setting speed to zero. A denied grant still requires stopping at the hold point; an occupied downstream lane, conflicting oncoming turn, stopped leader or a physical pedestrian/vehicle can still cause yielding. The turn remains reserved until actual rear clearance; no forced grants, expiry, watchdogs, altered vehicle footprint, pedestrian avoidance, or modified crossing priorities at T/X. Existing B/V grant, wait and clearance statistics continue to report the underlying events (the historical `crossingsCleared` counter counts completed turn-grant releases, including those without actual crossing locks).
 
 ## Verification
 

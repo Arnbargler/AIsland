@@ -1,4 +1,5 @@
-import {motionPose} from '../shared/road-path.js';
+import {buildDrivingLanes,lanePose,aheadPose,laneSegment,curvedAhead} from './traffic-lanes.js';
+export {lanePose} from './traffic-lanes.js';
 import {rotate} from '../shared/planar.js';
 import {VEHICLE_PROFILES,WALK_RADIUS,vehicleBody,inRect} from '../shared/mobility.js';
 import {MAX_SNAPSHOT_VEHICLES,MAX_VEHICLES_PER_TYPE} from '../shared/protocol.js';
@@ -14,7 +15,6 @@ const SAFE_GAP=1.4,RELEASE_GAP=.25,MAX_SUBSTEP=.08,AXLE_REACH=4.5,EPS=1e-7;
 const WAIT_REASONS=['pedestrian','conflict','exit','leader','vehicle-clearance','pedestrian-clearance'];
 const SPEED={car:8,bus:6},TURN_SPEED={car:3.5,bus:3},ACCEL={car:2,bus:1.2},BRAKE=3.5;
 
-function lanePose(l,s){if(l.motion)return motionPose(l.motion,s);return {x:l.from.x+l.dx*s,z:l.from.z+l.dz*s,dx:l.dx,dz:l.dz};}
 function buildMotion(path){
   const cumulative=[0];for(let i=1;i<path.poses.length;i++){const a=path.poses[i-1],b=path.poses[i];cumulative.push(cumulative.at(-1)+Math.hypot(b.x-a.x,b.z-a.z));}
   return {poses:path.poses,cumulative,length:cumulative.at(-1)};
@@ -28,7 +28,6 @@ function turnPose(turn,s){
   const p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t},dir={x:dx/d,z:dz/d};
   const r=turn.junction.angle?rotate(p,turn.junction.angle):p,v=turn.junction.angle?rotate(dir,turn.junction.angle):dir;return {x:turn.junction.x+r.x,z:turn.junction.z+r.z,dx:v.x,dz:v.z};
 }
-function axleStop(l,profile){const p=l.stopAxle[profile];if(l.motion)return l.length-Math.hypot(p.x-l.to.x,p.z-l.to.z);return (p.x-l.from.x)*l.dx+(p.z-l.from.z)*l.dz;}
 const axisDist=(l,p)=>Math.hypot(p.x-l.to.x,p.z-l.to.z);
 
 // Small single-writer test fleet. All poses come from the road compiler's
@@ -37,11 +36,9 @@ export class Traffic {
   constructor(kernel,cars,buses){
     this.k=kernel;const c=kernel.world.streetGeometry;
     this.randomState=(kernel.config.seed^0xb7d5a829)>>>0;this.vehicles=[];this.junctions=[];this.turns=[];
-    this.lanes=c.lanes.map((l,i)=>{
-      const chord=Math.hypot(l.to.x-l.from.x,l.to.z-l.from.z),length=l.motion?.length??chord,dx=(l.to.x-l.from.x)/chord,dz=(l.to.z-l.from.z)/chord;
-      return {...l,i,length,dx,dz,turns:[],occupants:new Set(),stops:{car:axleStop({...l,dx,dz,length},'car'),bus:axleStop({...l,dx,dz,length},'bus')}};
-    });
-    const lanesById=new Map(this.lanes.map(l=>[l.id,l]));
+    const driving=buildDrivingLanes(c);this.lanes=driving.lanes;
+    this.lanesBySegment=driving.bySegment;
+    const lanesById=this.lanesBySegment;
     this.crossings=c.crossings.map((r,i)=>({id:r.id,i,rect:expand(r,WALK_RADIUS+.02),locks:new Set(),requested:0}));
     const crossingById=new Map(this.crossings.map(c=>[c.id,c]));
     this.walkCross=new Int32Array(c.pedestrian.links.length).fill(-1);
@@ -51,6 +48,7 @@ export class Traffic {
     }
     const motions=new Map();
     for(const j of c.vehicle.junctions){
+      if(j.continuation)continue; // ordinary lane, no grant, hold point or exit reservation
       const junction={id:j.id,x:j.x,z:j.z,angle:j.angle,markedCrossings:j.markedCrossings,grants:new Set(),turns:[]};this.junctions.push(junction);
       const template=c.vehicle.templates[j.template??j.mask];
       for(const record of j.turns){
@@ -63,6 +61,7 @@ export class Traffic {
         from.turns.push(turn);junction.turns.push(turn);this.turns.push(turn);
       }
     }
+    for(const l of this.lanes)if(l.loop?l.turns.length:!l.turns.length)throw Error('Invalid driving chain terminus '+l.id);
     this.grid=new SpatialGrid(kernel.world.bounds,Math.max(64,cars+buses),12);
     this.waitingPedIds=new Set();this.egress=new Map();this.egressHolders=new Map();this.grantSweeps=new WeakMap();
     this.statsData={turnsCompleted:0,grants:0,pedestrianYields:0,vehicleYields:0,crossingsCleared:0,compatibleGrants:0,collisionStops:0,exitWaits:0,conflictWaits:0,leaderWaits:0,maxVehicleWaitSeconds:0,maxPedestrianWaitSeconds:0};
@@ -72,7 +71,8 @@ export class Traffic {
     this.distribution=kernel.config.trafficDistribution??'centralized';
     // Centralized preserves the original seeded stress experiment. Distributed
     // samples the entire lane network even for a small fleet.
-    const pool=[...this.lanes].sort((a,b)=>axisDist(a,this.center)-axisDist(b,this.center)||a.i-b.i);
+    const pool=this.lanes.flatMap(lane=>lane.segments.map(segment=>({lane,segment,to:lanePose(lane,segment.end),i:lane.i})))
+      .sort((a,b)=>axisDist(a,this.center)-axisDist(b,this.center)||a.i-b.i||a.segment.start-b.segment.start);
     const preferred=this.distribution==='distributed'?pool:pool.slice(0,Math.min(pool.length,Math.max(12,total*3)));
     for(const name of types)this.spawn(name,preferred,pool);
   }
@@ -84,6 +84,7 @@ export class Traffic {
   hotBytes(){return this.grid.head.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+this.grid.cell.byteLength+this.walkCross.byteLength+this.vehicles.length*WAIT_REASONS.length*4;}
   pose(v){return v.pose;}
   chooseTurn(v){
+    if(v.lane.loop){v.next=null;return;}
     let choices=v.lane.turns;if(!choices.length)throw Error('Lane has no validated continuation '+v.lane.id);
     // Test fleet stays broadly around the review area, not a passenger route.
     if(this.distribution==='centralized'&&axisDist(v.lane,this.center)>REVIEW_RADIUS){
@@ -96,13 +97,13 @@ export class Traffic {
     if(this.vehicles.length>=MAX_VEHICLES)throw Error('Vehicle capacity exhausted');
     const profile=VEHICLE_PROFILES[name];if(!profile)throw Error('Unknown vehicle profile');
     for(let i=0;i<1200;i++){
-      const choices=i<600?preferred:pool,l=choices[Math.floor(this.random()*choices.length)];
-      const min=profile.rear+RELEASE_GAP,max=l.stops[name]-.25;if(max<min)continue;
+      const choices=i<600?preferred:pool,{lane:l,segment}=choices[Math.floor(this.random()*choices.length)];
+      const min=Math.max(segment.start,l.loop?0:profile.rear+RELEASE_GAP),max=Math.min(segment.end,l.loop?l.length-.25:l.stops[name]-.25);if(max<min)continue;
       const s=min+this.random()*(max-min),p=lanePose(l,s);
       const body=vehicleBody(p,profile);
       if(this.bodyBlocked(-1,vehicleBody(p,profile,.25),true))continue;
       // Reserve a normal rear/front following gap for initial same-lane placement.
-      if([...l.occupants].some(j=>{const v=this.vehicles[j];return s>=v.s?s-profile.rear-v.s-v.profile.front<SAFE_GAP:v.s-v.profile.rear-s-profile.front<SAFE_GAP;}))continue;
+      if([...l.occupants].some(j=>{const v=this.vehicles[j];if(l.loop){const forward=(v.s-s+l.length)%l.length,back=(s-v.s+l.length)%l.length;return forward-v.profile.rear-profile.front<SAFE_GAP||back-profile.rear-v.profile.front<SAFE_GAP;}return s>=v.s?s-profile.rear-v.s-v.profile.front<SAFE_GAP:v.s-v.profile.rear-s-profile.front<SAFE_GAP;}))continue;
       const slot=this.vehicles.length,v={slot,id:0x80000001+slot,type:name==='car'?1:2,name,profile,lane:l,s,phase:'lane',pose:p,body,speed:0,next:null,grant:null,waitSince:0,waitReason:'',stoppedTicks:0,blockerId:0,blockerKind:'',blockerAt:'',blockerDetail:'',blockerLockId:0,leaderId:0,waitBlockerChanges:0,lastWaitBlockerId:0,lastWaitBlockerAt:'',lastWaitBlockerKind:'',waitPedRequests:0,waitCounts:new Uint32Array(WAIT_REASONS.length),waitLocation:'',longest:null};
       this.chooseTurn(v);this.vehicles.push(v);l.occupants.add(slot);this.grid.insert(slot,p.x,p.z);return v;
     }
@@ -189,12 +190,12 @@ export class Traffic {
   }
   remainingClear(v,x,z,nx,nz,horizon=Infinity){
     if(!v.grant){
-      const end=Math.min(v.lane.length,v.s+Math.min(3,horizon));
-      if(v.lane.motion){
-        for(let s=v.s;s<end-EPS;){const next=Math.min(s+.25,end),poly=sweptBody(lanePose(v.lane,s),lanePose(v.lane,next),v.profile);if(segmentHitsHull(x,z,nx,nz,poly,WALK_RADIUS+.05))return false;s=next;}
+      const end=v.lane.loop?v.s+Math.min(3,horizon):Math.min(v.lane.length,v.s+Math.min(3,horizon));
+      if(curvedAhead(v.lane,v.s,end)){
+        for(let s=v.s;s<end-EPS;){const next=Math.min(s+.25,end),poly=sweptBody(aheadPose(v.lane,s),aheadPose(v.lane,next),v.profile);if(segmentHitsHull(x,z,nx,nz,poly,WALK_RADIUS+.05))return false;s=next;}
         return !walkerHitsVehicle(x,z,nx,nz,v.pose,v.profile);
       }
-      const poly=sweptBody(v.pose,lanePose(v.lane,end),v.profile);
+      const poly=sweptBody(v.pose,aheadPose(v.lane,end),v.profile);
       return !segmentHitsHull(x,z,nx,nz,poly,WALK_RADIUS+.05);
     }
     const s=this.grantProgress(v),end=s+horizon;
@@ -358,7 +359,7 @@ export class Traffic {
     let best=Infinity;v.leaderId=0;
     for(const i of v.lane.occupants){
       if(i===v.slot)continue;const o=this.vehicles[i];
-      if(o.s>v.s){const d=o.s-o.profile.rear-v.s-v.profile.front-SAFE_GAP;if(d<best){best=d;v.leaderId=o.id;}}
+      if(o.s>v.s||v.lane.loop){const ahead=o.s-v.s+(v.lane.loop&&o.s<v.s?v.lane.length:0),d=ahead-o.profile.rear-v.profile.front-SAFE_GAP;if(d<best){best=d;v.leaderId=o.id;}}
     }
     return Math.max(0,best);
   }
@@ -366,11 +367,10 @@ export class Traffic {
     // Oldest *eligible* requests first; independent compatible turns may
     // proceed together. No time-out grants, forced release or queue skipping.
     const requests=[];
-    for(const v of this.vehicles)if(v.phase==='lane'&&!v.grant){
+    for(const v of this.vehicles)if(v.phase==='lane'&&!v.grant&&!v.lane.loop){
       const distance=v.lane.stops[v.name]-v.s;
-      // A continuation is not a stop sign. Seek the same conflict/exit
-      // grant before braking to the internal hold point. Do not reserve
-      // ahead of a leader that cannot clear that point.
+      // Only terminal turnarounds use rolling admission. Two-port
+      // joins are inside the lane and never request a grant.
       const rolling=!v.next.junction.markedCrossings&&distance<=v.speed*v.speed/(2*BRAKE)+v.speed*dt+.5&&this.leaderDistance(v)>=distance;
       if(distance>EPS&&!rolling)continue;
       if(!v.waitSince)v.waitSince=this.k.tick;requests.push(v);
@@ -383,7 +383,7 @@ export class Traffic {
     for(const v of this.vehicles){
       if(v.waitReason&&v.speed<.05){
         this.vehicleWaitingNow++;
-        if(!v.stoppedTicks)v.waitLocation=v.grant?.turn.junction.id??v.next.junction.id;
+        if(!v.stoppedTicks)v.waitLocation=v.grant?.turn.junction.id??v.next?.junction.id??laneSegment(v.lane,v.s).id;
         else if(v.lastWaitBlockerId!==v.blockerId||v.lastWaitBlockerAt!==v.blockerAt||v.lastWaitBlockerKind!==v.blockerKind)v.waitBlockerChanges++;
         v.lastWaitBlockerId=v.blockerId;v.lastWaitBlockerAt=v.blockerAt;v.lastWaitBlockerKind=v.blockerKind;
         if(v.waitReason==='pedestrian'&&v.blockerDetail==='crossing-request')v.waitPedRequests++;
@@ -403,7 +403,7 @@ export class Traffic {
     const k=this.k,f=k.free,p=v.pose,r=WALK_RADIUS,look=Math.min(limit,Math.max(.5,v.speed*v.speed/(2*BRAKE)+v.speed*dt+.7));
     if(look<=EPS)return null;
     let best=Infinity,id=0,unmarked=false;
-    if(v.phase==='lane'){
+    if(v.phase==='lane'&&!curvedAhead(v.lane,v.s,v.s+look+v.profile.front+r)){
       const endX=p.x+p.dx*(look+v.profile.front+r+.3),endZ=p.z+p.dz*(look+v.profile.front+r+.3);
       const half=v.profile.width/2+r+.08;
       const rect={minX:Math.min(p.x,endX)-half,maxX:Math.max(p.x,endX)+half,minZ:Math.min(p.z,endZ)-half,maxZ:Math.max(p.z,endZ)+half};
@@ -417,9 +417,9 @@ export class Traffic {
     }else{
       // Cheap bounded preview along the *actual* curved turn, not a global
       // intersection exclusion radius. Swept microsteps remain authoritative.
-      const turn=v.grant.turn,end=Math.min(look,turn.motion.length-v.s);
+      const turn=v.phase==='turn'?v.grant.turn:null,end=turn?Math.min(look,turn.motion.length-v.s):v.lane.loop?look:Math.min(look,v.lane.length-v.s);
       for(let prev=0,d=Math.min(.5,end);d>EPS;prev=d,d=Math.min(end,d+.5)){
-        const shape=vehicleBody(turnPose(turn,v.s+d),v.profile,.12);
+        const shape=vehicleBody(turn?turnPose(turn,v.s+d):aheadPose(v.lane,v.s+d),v.profile,.12);
         if(anyNearby(k.grid,expand(boundsOf(shape),r),i=>{
           if(!circleOverlaps(shape,k.x[i],k.z[i]))return false;
           id=k.id[i];unmarked=k.walkSurface[i]===SURFACE.road;return true;
@@ -439,7 +439,7 @@ export class Traffic {
       v.speed=0;return; // actual admitted pedestrian physically in a locked crossing
     }
     if(v.phase==='lane'){
-      const upcoming=!v.grant,enter=v.grant&&!v.grant.exiting;
+      const upcoming=!v.grant&&!v.lane.loop,enter=v.grant&&!v.grant.exiting;
       if(upcoming)limit=Math.max(0,v.lane.stops[v.name]-v.s);
       if(enter)target=TURN_SPEED[v.name];
       const leader=this.leaderDistance(v);
@@ -474,13 +474,15 @@ export class Traffic {
       if(v.s>=cap-EPS){
         if(turn){
           v.phase='lane';v.lane=turn.to;v.s=0;v.lane.occupants.add(v.slot);v.grant.exiting=true;this.statsData.turnsCompleted++;this.chooseTurn(v);
+        }else if(v.lane.loop){
+          v.s=0; // same physical point/tangent; continuation of circular station
         }else if(v.grant&&!v.grant.exiting){
           v.lane.occupants.delete(v.slot);v.phase='turn';v.s=0;
         }else{v.speed=0;break;}
       }else if(d<=EPS)break;
     }
     if(travelled+EPS<v.speed*dt)v.speed=travelled/dt;
-    if(v.phase==='lane'&&!v.grant&&v.s>=v.lane.stops[v.name]-EPS){v.speed=0;if(!v.waitSince)v.waitSince=this.k.tick;}
+    if(v.phase==='lane'&&!v.grant&&!v.lane.loop&&v.s>=v.lane.stops[v.name]-EPS){v.speed=0;if(!v.waitSince)v.waitSince=this.k.tick;}
   }
   byId(id){const v=this.vehicles[id-0x80000001];return v?.id===id?v:null;}
   inspect(id=0){
@@ -497,11 +499,11 @@ export class Traffic {
     if(id&&!v)throw Error('Vehicle not found in current world');
     let selected=null,chain=[],cycle=false,chainTruncated=false;
     if(v){
-      const t=v.grant?.turn??v.next;
+      const t=v.grant?.turn??v.next,segment=v.phase==='lane'?laneSegment(v.lane,v.s):null;
       const blocker=o=>o.waitReason?{kind:o.blockerKind,id:o.blockerId,at:o.blockerAt,detail:o.blockerDetail,heldByVehicle:o.blockerLockId||null}:null;
       const peak=v.longest?{seconds:seconds(v.longest.ticks),endTick:v.longest.endTick,junction:v.longest.location,reasons:counts(v.longest.counts),blockerChanges:v.longest.blockerChanges,pedestrianRequestSeconds:seconds(v.longest.pedRequests)}:null;
       selected={...summary(v),position:{x:v.pose.x,z:v.pose.z},phase:v.phase==='turn'?'turn':v.grant?.exiting?'rear-clearance':v.grant?'committed-approach':'lane',
-        lane:v.lane.id,junction:t.junction.id,turn:t.id,exitLane:t.to.id,remainingToStop:v.phase==='lane'&&!v.grant?Math.max(0,v.lane.stops[v.name]-v.s):null,
+        lane:v.lane.id,segment:segment?.id??null,segmentKind:segment?.kind??null,laneLength:v.lane.length,laneStation:v.s,loop:v.lane.loop,junction:t?.junction.id??null,turn:t?.id??null,exitLane:t?.to.id??null,remainingToStop:v.phase==='lane'&&!v.grant&&!v.lane.loop?Math.max(0,v.lane.stops[v.name]-v.s):null,
         requestSeconds:v.waitSince?seconds(tick-v.waitSince):0,blocker:blocker(v),waitReasons:counts(v.waitCounts),blockerChanges:v.waitBlockerChanges,pedestrianRequestSeconds:seconds(v.waitPedRequests),longestCompleted:peak,
         reservedCrossings:v.grant?v.grant.turn.crossings.map(c=>c.id):[]};
       const seen=new Set([v.id]);let o=v;
@@ -519,15 +521,17 @@ export class Traffic {
   stats(){
     // Sample current rear-axle locations for diagnostics, not on every tick.
     const centerVehicles=this.vehicles.filter(v=>(v.pose.x-this.center.x)**2+(v.pose.z-this.center.z)**2<=REVIEW_RADIUS**2).length;
-    return {distribution:this.distribution,centerVehicles,cars:this.vehicles.filter(v=>v.type===1).length,buses:this.vehicles.filter(v=>v.type===2).length,
+    let onBends=0,waitingOnBends=0;
+    for(const v of this.vehicles)if(v.phase==='lane'&&laneSegment(v.lane,v.s).kind==='bend'){onBends++;if(v.speed<.05)waitingOnBends++;}
+    return {distribution:this.distribution,centerVehicles,drivingLanes:this.lanes.length,loopLanes:this.lanes.filter(l=>l.loop).length,onBends,waitingOnBends,cars:this.vehicles.filter(v=>v.type===1).length,buses:this.vehicles.filter(v=>v.type===2).length,
       moving:this.vehicles.filter(v=>v.speed>.05).length,waiting:this.vehicleWaitingNow,pedestriansWaiting:this.pedWaitingNow,
       committed:this.vehicles.filter(v=>v.grant).length,...this.statsData};
   }
-  digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next.id,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason,...(this.k.free?[v.lastWaitBlockerId,v.lastWaitBlockerKind]:[])]),...(this.k.free?[[...this.egress].map(([id,set])=>[id,[...set]])]:[])];}
+  digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next?.id??null,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason,...(this.k.free?[v.lastWaitBlockerId,v.lastWaitBlockerKind]:[])]),...(this.k.free?[[...this.egress].map(([id,set])=>[id,[...set]])]:[])];}
   verify(){
     const ids=new Set(),k=this.k;
     for(const v of this.vehicles){
-      if(ids.has(v.id)||!Number.isFinite(v.s)||!Number.isFinite(v.speed)||v.speed<0||!v.next)return false;ids.add(v.id);
+      if(ids.has(v.id)||!Number.isFinite(v.s)||!Number.isFinite(v.speed)||v.speed<0||(v.lane.loop?!!v.next||!!v.grant:!v.next||!v.lane.turns.includes(v.next)))return false;ids.add(v.id);
       const t=v.phase==='turn'?v.grant?.turn:null;
       if(v.phase==='turn'&&(!t||v.grant.exiting))return false;
       const cap=t?t.motion.length:v.lane.length;

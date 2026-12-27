@@ -603,6 +603,7 @@ function updateUI(){
     if(s.traffic){const v=s.traffic;rows('trafficStats',[
       ['Distribution',v.distribution??'centralized'],['Vehicles within 220 m of center',v.centerVehicles??'—'],
       ['Cars / buses',v.cars+' / '+v.buses],['Moving / waiting',v.moving+' / '+v.waiting],
+      ...(v.drivingLanes!==undefined?[['Driving lanes / closed loops',v.drivingLanes+' / '+v.loopLanes],['Vehicles on bends / stopped',v.onBends+' / '+v.waitingOnBends]]:[]),
       ['Committed turns / completed',v.committed+' / '+v.turnsCompleted],['Turn grants / compatible',v.grants+' / '+v.compatibleGrants],
       ['Pedestrians waiting',v.pedestriansWaiting],['Vehicle-yield / pedestrian-yield steps',v.vehicleYields+' / '+v.pedestrianYields],
       ['Exit / conflict wait steps',v.exitWaits+' / '+v.conflictWaits],['Collision clearance vetoes',v.collisionStops],

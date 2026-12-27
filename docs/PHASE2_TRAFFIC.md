@@ -3,7 +3,7 @@
 User authorized the first live traffic test after reviewing the [2B Colossus results](PHASE2_MOBILITY.md#colossus-lan-results--2026-12-25). This is a geometry/mobility experiment, not production traffic or transit.
 
 
-**Later continuation rule:** see [road continuations](ROAD_CONTINUATIONS.md). Only T/Y/X junctions have crossing locks/stop paint. A clear one- or two-arm connector obtains the existing grant on approach rather than requiring a stationary request; the invisible safety hold point and actual exit/conflict/body checks remain.
+**Later continuation rule:** see [road continuations](ROAD_CONTINUATIONS.md). Only T/Y/X junctions have crossing locks/stop paint. A clear terminal U-turn obtains the existing grant on approach rather than requiring a stationary request. [Two-arm road bends and straight joins](BEND_QUEUEING.md) are now ordinary lane space without grants or hold points; normal following and physical body checks still apply. True junctions retain exit/conflict/body checks.
 
 ## Run and inspect
 
