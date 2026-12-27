@@ -16,7 +16,9 @@ function face(emit,p,axis,sign,finish=p){
   const points=axis==='x'?(sign>0?[[d,c,g],[d,c,e],[d,f,e],[d,f,g]]:[[a,c,e],[a,c,g],[a,f,g],[a,f,e]]):
     axis==='z'?(sign>0?[[a,c,g],[d,c,g],[d,f,g],[a,f,g]]:[[d,c,e],[a,c,e],[a,f,e],[d,f,e]]):
     sign>0?[[a,f,g],[d,f,g],[d,f,e],[a,f,e]]:[[a,c,e],[d,c,e],[d,c,g],[a,c,g]];
-  const uv=axis==='x'?([,y,z])=>[z,y]:axis==='z'?([x,y])=>[x,y]:([x,,z])=>[x,z];
+  // Rotate the padded siding tile on an exterior plane, including all
+  // header and sill fragments, so seams line up across the whole wall.
+  const uv=p.verticalBoards&&axis!=='y'?([x,y,z])=>[y*.62,(axis==='x'?z:x)*1.3]:axis==='x'?([,y,z])=>[z,y]:axis==='z'?([x,y])=>[x,y]:([x,,z])=>[x,z];
   emit({...finish,roof:p.roof},points,normal(axis,sign),uv);
 }
 function splitRoomFace(b,p,axis,sign,emit){
@@ -77,6 +79,31 @@ export function emitHomeInteriorFaces(b,p,emit){
 // Visible from below only; hides with roof/attic geometry for inspection.
 export function emitHomeCeiling(b,emit){
   if(b.kind!=='home')return;
+  const floor=b.parts.find(p=>p.id==='floor');
+  if(floor?.ceilingHeight){
+    // The floor and ceiling follow the same tiled room outline. Leave
+    // uncovered recesses open to the sky even on flat and split roofs.
+    // Stop halfway through the walls. Taking the white cap all the way
+    // to the outside leaves a flashing hairline as the camera moves.
+    const inset=.08,y=floor.ceilingHeight-.04;
+    const cap={minX:floor.minX+inset,maxX:floor.maxX-inset,minZ:floor.minZ+inset,maxZ:floor.maxZ-inset,
+      minY:y,maxY:y+.035,roof:true};
+    const terrace=b.parts.find(p=>p.id==='terrace');
+    const spans=terrace?[
+      {...cap,maxZ:terrace.minZ-inset},
+      {...cap,minZ:terrace.minZ-inset,maxX:terrace.minX-inset},
+      {...cap,minZ:terrace.minZ-inset,minX:terrace.maxX+inset}
+    ]:[cap];
+    for(const s of spans){
+      face(emit,s,'y',1,{material:'interior-wall'});
+      for(const r of b.rooms){
+        const minX=Math.max(r.minX,s.minX),maxX=Math.min(r.maxX,s.maxX);
+        const minZ=Math.max(r.minZ,s.minZ),maxZ=Math.min(r.maxZ,s.maxZ);
+        if(maxX>minX&&maxZ>minZ)face(emit,{...s,minX,maxX,minZ,maxZ},'y',-1,{...paint,lightingRoom:r.id});
+      }
+    }
+    return;
+  }
   const roof=b.parts.find(p=>p.kind==='gable');
   if(!roof)return;
   // A continuous opaque ceiling cap slightly intersects the top of the

@@ -1,3 +1,4 @@
+import {legacyWorld} from './legacy-homes.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
@@ -33,7 +34,8 @@ test('roaming destinations retain the right-hand bias only as far as the compile
 test('Colossus seed-42 narrow corner/throat roaming destinations are valid at population 2,000',()=>{
   // Same city and residents as the original failing run, without vehicles
   // (fleet creation occurs after initial destination selection).
-  const k=new Kernel({...parseOptions([],{}).config,count:2000,homes:300,shops:100,cars:0,buses:0});
+  const config={...parseOptions([],{}).config,count:2000,homes:300,shops:100,cars:0,buses:0};
+  const k=new Kernel(config,legacyWorld(config));
   const n=k.street.net;
   for(const [id,linkId] of [
     [819,'n-4-8:mouth:0:-1:throat'],

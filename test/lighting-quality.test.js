@@ -4,12 +4,14 @@ import * as THREE from 'three';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {makeLocalLights,chooseSources,LIGHT_QUALITY,LIGHT_HANDOVER_MS,supportsLightQuality,supportedLightQuality} from '../src/client/local-lights.js';
-import {lightTransmission} from '../src/shared/lighting.js';
+import {FIXTURES_PER_ROOM,lightTransmission} from '../src/shared/lighting.js';
+import {legacyWorld} from './legacy-homes.js';
 const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:1,count:1,cars:0,buses:0};
 const buildings=new Kernel(config).world.streetGeometry.buildings;
+const prototypes=new Kernel(config,legacyWorld(config)).world.streetGeometry.buildings;
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 test('corner and eave rays hit sealed exterior material, never a lit interior sliver, for both roof axes',()=>{
-  const homes=buildings.filter(b=>b.kind==='home'),recipes=new Set();
+  const homes=prototypes.filter(b=>b.kind==='home'),recipes=new Set();
   for(const b of homes){
     recipes.add(b.recipe);
     const original=JSON.stringify(b),view=makeBuildingView([b],()=>{},undefined,{themeManaged:true});
@@ -120,11 +122,12 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
   const home=buildings.find(b=>b.kind==='home'),shop=buildings.find(b=>b.kind==='shop');
   const view=makeBuildingView([home,shop],()=>{},undefined,{themeManaged:true});
   try{
-    const {lighting}=view,room=home.lighting.rooms[0],f=home.lighting.fixtures.find(f=>f.model==='ceiling'&&f.room===room.id),inside=f.circuit;
+    const {lighting}=view,room=home.lighting.rooms.find(r=>r.id===home.lighting.windows[0].room);
+    const f=home.lighting.fixtures.find(f=>f.model==='ceiling'&&f.room===room.id),inside=f.circuit;
     view.night(true);view.setLight(inside,true);
     function records(b,r){
       const zone=lighting.zoneAt(b,(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2);
-      const {width,data}=lighting.sourceTexture.image,x=zone%width,row=Math.floor(zone/width)*4;
+      const {width,data}=lighting.sourceTexture.image,x=zone%width,row=Math.floor(zone/width)*FIXTURES_PER_ROOM*2;
       return [0,1].map(slot=>{
         const i=((row+2*slot)*width+x)*4;
         return {position:Array.from(data.slice(i,i+3)),power:data[i+3],tint:Array.from(data.slice(i+width*4,i+width*4+4))};
@@ -237,7 +240,7 @@ test('small lamps rank below the wider light pools at equal distance, and can wi
 });
 
 test('switching on from the hall shadows only the kitchen on the first frame, even with all 16 slots occupied',()=>{
-  const home=buildings.find(b=>b.kind==='home'),view=makeBuildingView([home],()=>{},undefined,{themeManaged:true});
+  const home=prototypes.find(b=>b.kind==='home'),view=makeBuildingView([home],()=>{},undefined,{themeManaged:true});
   const {lighting}=view,pool=makeLocalLights(),renderer={shadowMap:{}};
   const ceilings=home.lighting.fixtures.filter(f=>f.model==='ceiling');
   const kitchen=ceilings.find(f=>f.room.includes('kitchen')),inside=kitchen.circuit;
@@ -277,7 +280,7 @@ test('switching on from the hall shadows only the kitchen on the first frame, ev
 });
 
 test('a nearby porch switch outside the doorway updates its windows and preserves incoming streetlight',()=>{
-  const home=buildings.find(b=>b.kind==='home');
+  const home=prototypes.find(b=>b.kind==='home');
   const sw=home.lighting.switches.find(s=>s.role==='outside'),porch=home.lighting.fixtures.find(f=>f.model==='porch');
   const p=v(home.origin.x+home.front.x*2,1.8,home.origin.z+home.front.z*2);
   const lamps=[{x:p.x,z:p.z}];
@@ -316,7 +319,7 @@ test('a nearby porch switch outside the doorway updates its windows and preserve
 });
 
 test('the radius measures camera to switch in 3D only when the circuit changes',()=>{
-  const b=buildings.find(b=>b.kind==='home'),sw=b.lighting.switches.find(s=>s.role==='outside');
+  const b=prototypes.find(b=>b.kind==='home'),sw=b.lighting.switches.find(s=>s.role==='outside');
   const baseY=.232,view=makeBuildingView([b],()=>{},undefined,{themeManaged:true,baseY});
   const {lighting}=view,pool=makeLocalLights(),renderer={shadowMap:{}};
   const eye=v(sw.position.x,baseY+sw.local.y,sw.position.z),porch=b.lighting.fixtures.find(f=>f.model==='porch');

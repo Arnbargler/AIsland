@@ -40,6 +40,7 @@ const roles=Object.freeze([...new Set(Object.values(FURNITURE_FINISHES).map(f=>f
 const choices=Object.fromEntries(roles.map(role=>[role,Object.keys(FURNITURE_FINISHES).filter(k=>FURNITURE_FINISHES[k].role===role)]));
 // Coordinate dining sets/wood, bathroom ceramics and kitchen surfaces by
 // household; independently choose each bed's linen/pillow and each sofa.
+const warm=Object.fromEntries(roles.map(role=>[role,choices[role].filter(id=>!/(grey|plaid)/.test(id))]));
 const household=new Set(['furniture-wood','porcelain','appliance','counter-cream']);
 export function compileFurnitureFinishes(building,placement,parts,seed){
   const hasEdit=Object.hasOwn(placement,'appearance');
@@ -50,7 +51,7 @@ export function compileFurnitureFinishes(building,placement,parts,seed){
   if(!edit||typeof edit!=='object'||Array.isArray(edit)||Object.keys(edit).some(role=>!valid.includes(role)))fail('roles');
   const resolved={};
   for(const role of valid){
-    const options=choices[role],explicit=Object.hasOwn(edit,role);
+    const explicit=Object.hasOwn(edit,role),options=building.style&&!explicit?warm[role]:choices[role];
     if(!explicit&&building.kind!=='home')continue;
     const scope=household.has(role)?building.id:building.id+':'+placement.id;
     const id=explicit?edit[role]:options[windowHash(seed,scope+':furniture-finish-v1:'+role)%options.length];

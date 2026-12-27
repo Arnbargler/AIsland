@@ -57,6 +57,12 @@ const choices={
   kitchen:{wall:[...paint,'wallpaper-diamond','wallpaper-atomic'],floor:['lino-check','lino-speckle','hardwood']},
   bath:{wall:paint,floor:['ceramic-tile','ceramic-tile','lino-check','lino-speckle']}
 };
+// A continuous oak floor connects the living spaces. Quieter tones in
+// the bedrooms and a tiled bath keep room boundaries legible overhead.
+const contemporary={
+  wall:['plaster-white','plaster-cream','plaster-white','plaster-sage','plaster-peach'],
+  bedroom:['hardwood','carpet-beige'],dry:['hardwood'],wet:['ceramic-tile']
+};
 const invalid=m=>{throw Error('Invalid building appearance: '+m);};
 export function compileRoomFinishes(b,seed,authored={}){
   const rooms=b.rooms??HOME_ROOMS;
@@ -66,7 +72,8 @@ export function compileRoomFinishes(b,seed,authored={}){
     if(!edit||typeof edit!=='object'||Array.isArray(edit)||Object.keys(edit).some(k=>k!=='wall'&&k!=='floor'))invalid('rooms.'+room.id);
     const result={};
     for(const role of ['wall','floor']){
-      const options=choices[room.use][role];
+      const options=!b.style?choices[room.use][role]:role==='wall'?contemporary.wall:
+        room.use==='bedroom'?contemporary.bedroom:room.use==='bath'?contemporary.wet:contemporary.dry;
       const id=Object.hasOwn(edit,role)?edit[role]:options[windowHash(seed,b.id+':home-interior-v1:'+room.id+':'+role)%options.length];
       if(typeof id!=='string'||!Object.hasOwn(INTERIOR_FINISHES,id)||INTERIOR_FINISHES[id].role!==role)invalid('rooms.'+room.id+'.'+role);
       result[role]=id;

@@ -18,8 +18,73 @@ export const isHomeMaterial=id=>Object.hasOwn(HOME_COLORS,id);
 function surfaceProps(id){
   const f=HOME_FINISHES[id];return f?{material:f.surface,finish:id,tint:f.color}:{material:id};
 }
+// Contemporary shells contain their own recessed entrances and frames.
+// Resolve finishes without stretching the wall line across a courtyard.
+function finishedShell(b){
+  const roles=b.appearance.roles,byWindow=new Map(b.windows.map(w=>[w.part,w]));
+  const floor=b.parts.find(p=>p.id==='floor'),parts=[];
+  const trim=(id,role,minX,minY,minZ,maxX,maxY,maxZ,roof=false)=>parts.push({
+    id,kind:'box',...surfaceProps(roles[role]),minX,minY,minZ,maxX,maxY,maxZ,solid:false,roof
+  });
+  for(const p of b.parts){
+    if(!p.finishRole){parts.push(p);continue;}
+    const finish=p.windowPart?byWindow.get(p.windowPart).finish[p.finishRole]:roles[p.finishRole];
+    const surface=surfaceProps(finish);
+    const part={...p,...surface,verticalBoards:surface.material==='home-siding-photo'&&p.kind!=='gable'};
+    parts.push(part);
+    if(p.kind==='gable'){
+      // Continue the authored slope through the eaves, staying inside
+      // the lot setbacks. Joined volumes deliberately share a flush edge.
+      const run=(p.maxX-p.minX)/(p.mono?1:2),slope=(p.maxY-p.minY)/run;
+      const left=p.minX===floor.minX?.20:0,right=p.maxX===floor.maxX?.20:0;
+      Object.assign(part,{minX:p.minX-left,maxX:p.maxX+right,minZ:p.minZ-.18,maxZ:p.maxZ+(p.mono?.36:.24),
+        apex:p.mono?p.minX-left:p.minX+run,maxY:p.maxY+(p.mono?left*slope:0),
+        lowLeft:p.minY-left*slope,lowRight:p.minY-right*slope});
+      parts.push({...part,id:'soffit-'+p.id,finishRole:'deck',...surfaceProps(roles.deck),soffit:true});
+    }
+    if(p.projection)part.maxZ+=p.projection;
+    if(p.windowPart){
+      const w=byWindow.get(p.windowPart);
+      const key=w.axis==='x'?(w.outward>0?'maxX':'minX'):(w.outward>0?'maxZ':'minZ');
+      part[key]+=w.outward*(p.finishRole==='sill'?.106:.034);
+    }
+    if(p.finishRole==='door')part.maxZ+=.074;
+    if(p.id==='front-door-cap'&&b.style==='cedar'){
+      trim('canopy','fascia',p.minX-.18,p.maxY+.04,-.025,p.maxX+.18,p.maxY+.185,.62,true);
+      trim('canopy-lining','deck',p.minX-.145,p.maxY+.004,0,p.maxX+.145,p.maxY+.04,.585,true);
+    }
+  }
+  // One continuous base board per wall, including the courtyard returns.
+  const {minX:x,maxX:u,minZ:z,maxZ:v}=floor,t=.029;
+  const base=(id,a,b,c,d)=>trim('base-'+id,'fascia',a,floor.maxY,b,c,.118,d);
+  const terrace=b.parts.find(p=>p.id==='terrace'),door=b.parts.find(p=>p.id==='front-door-cap');
+  base('rear',x-t,z-t,u+t,z);
+  base('west',x-t,z,x,v);
+  base('east',u,z,u+t,v);
+  if(terrace){
+    base('left',x-t,v,terrace.minX+t,v+t);
+    base('right',terrace.maxX-t,v,u+t,v+t);
+    base('west-return',terrace.minX,terrace.minZ+t,terrace.minX+t,v);
+    base('east-return',terrace.maxX-t,terrace.minZ+t,terrace.maxX,v);
+  }
+  base('entry-left',terrace?.minX??x-t,door.maxZ,door.minX,door.maxZ+t);
+  base('entry-right',door.maxX,door.maxZ,terrace?.maxX??u+t,door.maxZ+t);
+  for(const f of b.lighting?.fixtures??[]){
+    if(!f.sconce)continue;
+    const {x,y,z}=f.local;
+    const bronze=surfaceProps(roles.windowFrame);
+    // Leave the lower beam clear. The diffuser itself is instanced by
+    // the lighting view and changes with the front-door circuit.
+    parts.push({id:'back-'+f.id,kind:'box',...bronze,minX:x-.089,maxX:x+.089,minY:y-.205,maxY:y+.205,
+      minZ:z-.135,maxZ:z-.071,roof:false,solid:false});
+    parts.push({id:'visor-'+f.id,kind:'box',...bronze,minX:x-.089,maxX:x+.089,minY:y+.16,maxY:y+.201,
+      minZ:z-.072,maxZ:z+.086,roof:false,solid:false});
+  }
+  return parts;
+}
 export function homeAppearance(b){
   if(b.kind!=='home')return b.parts;
+  if(b.style)return finishedShell(b);
   const roof=b.parts.find(p=>p.kind==='gable');
   if(!roof)return b.parts;
   const {minX:x0,maxX:x1,minZ:z0,maxZ:z1,minY:h,maxY:ridge,axis}=roof,

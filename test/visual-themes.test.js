@@ -8,11 +8,12 @@ import {HOME_FINISHES} from '../src/shared/home-finishes.js';
 import {INTERIOR_FINISHES,INTERIOR_SURFACES} from '../src/shared/home-interiors.js';
 import {FURNITURE_FINISHES} from '../src/shared/furniture-finishes.js';
 import {CURTAIN_STYLES} from '../src/shared/windows.js';
-import {generateWorld,compileWorld} from '../src/shared/world.js';
+import {compileWorld} from '../src/shared/world.js';
+import {legacyWorld as generateWorld} from './legacy-homes.js';
 import {DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {makeStreetView} from '../src/client/street-view.js';
 import {makeBuildingView} from '../src/client/building-view.js';
-import {loadVisualTheme,resolveThemePatches,createThemeSwitcher} from '../src/client/theme-loader.js';
+import {loadVisualTheme,resolveThemePatches,createTextureCache} from '../src/client/theme-loader.js';
 import {buildThemeTextures} from '../tools/theme-textures.js';
 import {decodeGeneratedPng,assertSamePixels} from './helpers/generated-png.js';
 import {createService} from '../src/server/index.js';
@@ -22,9 +23,10 @@ const baseNames=['street','buildings','homes','interiors','curtains'],manifests=
 manifests.homeNormal=manifests.homes;
 const configs={...DEFAULT_CONFIG,layout:'streets',homes:8,shops:2,cars:0,buses:0,count:10,seed:42};
 const sampleWorld=generateWorld(configs),compiled=compileWorld(sampleWorld).streetGeometry;
-test('registered themes use only existing stable finish IDs, preserve original and curtain styles',()=>{
-  assert.deepEqual(VISUAL_THEMES[DEFAULT_VISUAL_THEME].finishTints,{});
-  assert.deepEqual(VISUAL_THEMES[DEFAULT_VISUAL_THEME].curtainStyles,CURTAIN_STYLES);
+test('contemporary palette is the only style, with stable finishes and curtain IDs',()=>{
+  assert.deepEqual(Object.keys(VISUAL_THEMES),['modern']);
+  assert.equal(DEFAULT_VISUAL_THEME,'modern');
+  assert.throws(()=>buildThemeTextures('1980s'),/No overlay/);
   const catalog={...HOME_FINISHES,...INTERIOR_FINISHES,...FURNITURE_FINISHES};
   for(const theme of Object.values(VISUAL_THEMES)){
     for(const [id,color] of Object.entries(theme.finishTints)){
@@ -35,7 +37,7 @@ test('registered themes use only existing stable finish IDs, preserve original a
   }
 });
 test('both theme override sheets regenerate exactly; all patches match canonical tile dimensions and padded edges',()=>{
-  for(const id of ['1980s','modern']){
+  for(const id of Object.keys(VISUAL_THEMES)){
     const t=buildThemeTextures(id),sizes={'large.png':t.large,'small.png':t.small,'curtains.png':t.curtains};
     for(const [file,bytes] of t.files){
       const actual=read('themes/'+id+'/'+file);
@@ -93,23 +95,26 @@ test('real pack loader composes identical atlas layouts, changes only allowed ti
   globalThis.Image=class {set src(url){queueMicrotask(()=>{try{const im=decodeGeneratedPng(read(url.slice(1)));Object.assign(this,im);this.onload();}catch{this.onerror();}});}};
   globalThis.document={createElement:()=>fakeCanvas()};
   try{
-    const first=await loadVisualTheme('1950s');opened.push(first);
-    const base=family=>family==='homeNormal'?first.homes.normal:family==='curtains'?first.curtains:first[family].texture;
-    for(const id of ['1980s','modern']){
+    await assert.rejects(loadVisualTheme('1950s'),/Unknown visual theme/);
+    const source={street:'street/street-atlas.png',buildings:'buildings/building-atlas.png',homes:'homes/home-atlas.png',
+      homeNormal:'homes/home-normal.png',interiors:'interiors/interior-atlas.png',curtains:'curtains/curtain-atlas.png'};
+    const originalImages=Object.fromEntries(Object.entries(source).map(([k,v])=>[k,decodeGeneratedPng(read(v))]));
+    const base=family=>originalImages[family];
+    for(const id of Object.keys(VISUAL_THEMES)){
       const next=await loadVisualTheme(id);opened.push(next);
       const atlas=family=>family==='homeNormal'?next.homes.normal:family==='curtains'?next.curtains:next[family].texture;
       const manifest=JSON.parse(read('themes/'+id+'/manifest.json')),replacements=new Map(manifest.sheets.flatMap(s=>s.patches.map(p=>[p.family+':'+p.id,p.rgbSha256])));
       for(const [family,m] of Object.entries(manifests)){
-        assert.equal(atlas(family).image.width,base(family).image.width);
-        assert.equal(atlas(family).image.height,base(family).image.height);
+        assert.equal(atlas(family).image.width,base(family).width);
+        assert.equal(atlas(family).image.height,base(family).height);
         if(family==='curtains')continue;
         for(const tile of m.materials){
-          const a=rgbTile(base(family).image,tile.atlasRegionPx),b=rgbTile(atlas(family).image,tile.atlasRegionPx),sha=replacements.get(family+':'+tile.id);
+          const a=rgbTile(base(family),tile.atlasRegionPx),b=rgbTile(atlas(family).image,tile.atlasRegionPx),sha=replacements.get(family+':'+tile.id);
           if(sha){assert.equal(createHash('sha256').update(b).digest('hex'),sha);assert.notDeepEqual(a,b);}
           else assert.deepEqual(a,b,family+':'+tile.id);
         }
       }
-      assert.notDeepEqual(first.curtains.image.data,next.curtains.image.data);
+      assert.notDeepEqual(base('curtains').data,next.curtains.image.data);
     }
   }finally{opened.forEach(p=>p.dispose());Object.assign(globalThis,original);}
 });
@@ -121,8 +126,9 @@ function mockPack(id,mean){
   const pack={theme:VISUAL_THEMES[id],street:atlas(manifests.street.materials.map(m=>m.id)),buildings:atlas(manifests.buildings.materials.map(m=>m.id)),homes,interiors:atlas(Object.keys(INTERIOR_SURFACES)),curtains:texture()};
   pack.dispose=()=>{for(const a of [pack.street,pack.buildings,pack.homes,pack.interiors])a.texture.dispose();pack.homes.normal.dispose();pack.curtains.dispose();};return pack;
 }
-test('live switches retain geometry, triangle counts, instance identities, window flags and roof inspection, restore all original colours',()=>{
-  const first=mockPack('1950s',.3),modern=mockPack('modern',.5),retro=mockPack('1980s',.4);
+test('contemporary texture application retains geometry, triangle counts, instance identities, window flags and roof inspection',()=>{
+  const first=mockPack('modern',.3),modern=mockPack('modern',.5);
+  first.theme={finishTints:{},materialColors:{},curtainStyles:CURTAIN_STYLES};
   const street=makeStreetView(sampleWorld,()=>{},undefined,{themeManaged:true}),view=makeBuildingView(compiled.buildings,()=>{},undefined,{themeManaged:true});
   try{
     const source=JSON.stringify(compiled),meshes=[...view.group.children.filter(m=>m.isMesh),...street.group.children];
@@ -136,7 +142,7 @@ test('live switches retain geometry, triangle counts, instance identities, windo
     const glassColors=view.windows.meshes.map(m=>m.geometry.attributes.curtainTint.array.slice());
     const brick=meshes.find(m=>m.material.name==='home-brick'),sign=meshes.find(m=>m.material.name==='grocer-sign');
     let released=0;brick.material.addEventListener('dispose',()=>released++);
-    for(const pack of [retro,modern]){
+    for(const pack of [modern]){
       apply(pack);
       assert.equal(brick.material.map,pack.homes.texture);assert.equal(brick.material.normalMap,pack.homes.normal);assert.equal(sign.material.map,pack.buildings.texture);
       assert.equal(triangles(),count);assert.deepEqual(meshes.map(m=>m.visible),visible);
@@ -149,7 +155,7 @@ test('live switches retain geometry, triangle counts, instance identities, windo
       const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};brick.material.onBeforeCompile(shader);
       assert.equal(shader.uniforms.brickPigmentLuma.value,pack.homes.tiles.get('home-brick').brickPigment.meanLuminance);
     }
-    assert.equal(released,2,'old cached atlas shader released');
+    assert.equal(released,1,'old cached atlas shader released');
     assert.ok(view.windows.meshes.some((m,i)=>m.geometry.attributes.curtainTint.array.some((v,j)=>Math.abs(v-glassColors[i][j])>1e-4)));
     apply(first);
     for(let i=0;i<meshes.length;i++){
@@ -159,27 +165,33 @@ test('live switches retain geometry, triangle counts, instance identities, windo
     }
     view.windows.meshes.forEach((m,i)=>assert.deepEqual(m.geometry.attributes.curtainTint.array,glassColors[i]));
     assert.equal(view.furnitureInstances,identities);assert.equal(JSON.stringify(compiled),source);
-  }finally{street.dispose();view.dispose();first.dispose();retro.dispose();modern.dispose();}
+  }finally{street.dispose();view.dispose();first.dispose();modern.dispose();}
 });
-test('latest theme request wins, failures retain old theme and abandoned/retired texture packs are released',async()=>{
-  const loaded=new Map(),disposed=[],installed=[],status=[];
-  const load=id=>new Promise((resolve,reject)=>loaded.set(id,{resolve,reject})),make=id=>({theme:VISUAL_THEMES[id],dispose:()=>disposed.push(id)});
-  const ctrl=createThemeSwitcher({load,install:p=>installed.push(p.theme.id),onStatus:(...args)=>status.push(args)});
-  const a=ctrl.select('1950s');loaded.get('1950s').resolve(make('1950s'));assert.ok(await a);
-  const b=ctrl.select('1980s'),c=ctrl.select('modern');
-  loaded.get('modern').resolve(make('modern'));assert.ok(await c);
-  loaded.get('1980s').resolve(make('1980s'));assert.equal(await b,false);
-  assert.deepEqual(installed,['1950s','modern']);assert.deepEqual(disposed,['1950s','1980s']);assert.equal(ctrl.current.theme.id,'modern');
-  const d=ctrl.select('1980s');loaded.get('1980s').reject(Error('offline'));assert.equal(await d,false);assert.equal(ctrl.current.theme.id,'modern');assert.equal(status.at(-1)[0],'error');
-  ctrl.dispose();assert.deepEqual(disposed,['1950s','1980s','modern']);
+test('world resets share one contemporary texture download and can retry failed loads',async()=>{
+  const pack={theme:VISUAL_THEMES.modern},installed=[],errors=[];
+  let requests=0;
+  const cache=createTextureCache({
+    load:async()=>{if(++requests===1)throw Error('offline');return pack;},
+    install:p=>installed.push(p),onError:message=>errors.push(message)
+  });
+  const first=cache.apply();
+  assert.equal(first,cache.apply());
+  await first;
+  assert.deepEqual(errors,['offline']);assert.equal(cache.current,null);
+  const retry=cache.apply();
+  assert.equal(retry,cache.apply());
+  await retry;
+  assert.equal(cache.current,pack);
+  cache.apply();
+  assert.deepEqual(installed,[pack,pack]);assert.equal(requests,2);
 });
 test('only registered visual theme assets and client modules are served',async()=>{
   const service=await createService({config:{...DEFAULT_CONFIG,count:10},port:0,log:()=>{}});
   try{
     const url='http://127.0.0.1:'+service.address.port;
-    for(const path of ['/theme-loader.js','/shared/visual-themes.js',...['1980s','modern'].flatMap(id=>['manifest.json','large.png','small.png','curtains.png'].map(f=>'/themes/'+id+'/'+f))]){
+    for(const path of ['/theme-loader.js','/shared/visual-themes.js','/building-controls.js',...Object.keys(VISUAL_THEMES).flatMap(id=>['manifest.json','large.png','small.png','curtains.png'].map(f=>'/themes/'+id+'/'+f))]){
       const r=await fetch(url+path);assert.ok(r.ok,path);assert.ok((await r.arrayBuffer()).byteLength>0);
     }
-    assert.equal((await fetch(url+'/themes/unregistered/large.png')).status,404);
+    for(const id of ['1950s','1980s','unregistered'])assert.equal((await fetch(url+'/themes/'+id+'/large.png')).status,404);
   }finally{await service.close();}
 });

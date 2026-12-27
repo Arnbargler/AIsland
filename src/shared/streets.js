@@ -133,7 +133,7 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
   let roadFrames;
   if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads);
   else if(curvedRoads&&n>=4)roadFrames=generateCurvedBlocks(nodes,edges,lots,n,size);
-  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops,P,roadFrames);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames)];return result;
+  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops,P,roadFrames);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random)];return result;
 }
 
 // A small, deterministic demonstration district. Only the generator decides
@@ -327,8 +327,16 @@ export function compileStreets(streets,bounds,seed=42){
   const byLot=new Map(buildings.map(b=>[b.lot,b])),driveways=[],parking=[];
   const driveByRoad=new Map(),access=[];
   for(const l of lots){
-    const e=edges.get(l.road),half=P.lotApproach/2,b=byLot.get(l.id),setback=b?.parking[0]?.setback??2;
-    if(b)l.entrance={...b.origin};
+    const e=edges.get(l.road),b=byLot.get(l.id),nav=b?.navigation;
+    const offset=nav?.doorX??0,half=nav?.threshold?nav.portalWidth/2:P.lotApproach/2,setback=nav?.setback??b?.parking[0]?.setback??2;
+    if(b)l.entrance={...(nav.threshold??b.origin)};
+    if(offset){
+      // Shift the sidewalk spur along its road, not the plot or road itself.
+      l.frontageDistance-=l.side*offset;
+      const p=e.at(l.frontageDistance,(R-P.walk/2)*l.side);
+      l.sidewalkPort={x:p.x,z:p.z};
+      if(l.frame){const q=e.at(l.frontageDistance,R*l.side);l.roadFront={x:q.x,z:q.z};}
+    }
     const mid=l.frontageDistance,frame=l.frame;
     const at=(s,t)=>{const {x,z}=e.at(s,t);return {x,z};};
     const lotAt=(x,z)=>({x:frame.origin.x+frame.right.x*x+frame.front.x*z,z:frame.origin.z+frame.right.z*x+frame.front.z*z});
@@ -342,7 +350,7 @@ export function compileStreets(streets,bounds,seed=42){
       return {...polygon([ends[0].road,ends.at(-1).road,ends.at(-1).lot,ends[0].lot]),pieces};
     };
     if(frame){
-      const approach=connector(mid-half,mid+half,l.side===1?half:-half,l.side===1?-half:half,setback);
+      const approach=connector(mid-half,mid+half,offset+l.side*half,offset-l.side*half,setback);
       // Align the back edge with the actual door, not the road AABB.
       approach.from=l.roadFront;approach.to=l.entrance;approaches.push(approach);
     }else approaches.push(e.strips(mid-half,R*l.side,mid+half,(R+setback)*l.side)[0]);

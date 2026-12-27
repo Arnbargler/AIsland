@@ -67,7 +67,7 @@ test('resident light and curtain decisions use personal brightness thresholds an
   Object.assign(one,{lightThreshold:.56,outdoorOn:false,curtainsNightClosed:true,curtainsClosed:false});
   two.lightThreshold=.25;
   assert.equal(k.clock.snapshot().phase,'day');
-  const lamp=meal(1);assert.equal(lamp.slot.kind,'lamp');assert.equal(meal(2),null);
+  const lamp=meal(1);assert.equal(lamp.slot.kind,'ceiling');assert.equal(meal(2),null);
   k.curtains.set(curtain.id,false);
   const close=l.option(1,b.id,'awake');assert.equal(close.slot.id,curtain.id);assert.ok(close.on);
   k.clock.setRate(24,{daylightHours:22});
@@ -76,5 +76,5 @@ test('resident light and curtain decisions use personal brightness thresholds an
   assert.equal(l.perform(k.slots.get(1),lamp),false);
   assert.equal(l.perform(k.slots.get(1),close),false);
   k.clock.setRate(24,{daylightHours:12});
-  assert.equal(k.clock.snapshot().phase,'night');assert.equal(meal(2).slot.kind,'lamp');
+  assert.equal(k.clock.snapshot().phase,'night');assert.equal(meal(2).slot.kind,'ceiling');
 });

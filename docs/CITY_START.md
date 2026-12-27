@@ -13,7 +13,7 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 | --- | --- |
 | Layout / map | Streets, 1,000 x 1,000 m, seed 42; irregular streets and curved-road district on |
 | Residents | 1,000; names, personalities, home and job assignments enabled |
-| Homes | 500 (250 brick bungalows, 250 Cape Cod cottages) |
+| Homes | 500 (125 each of [four small designs](PHASE3_HOMES.md), 1,500 bed spaces) |
 | Grocery shops | 100 |
 | Test cars / buses | 500 / 50 |
 | Traffic distribution | Distributed |
@@ -31,7 +31,7 @@ This is a **trusted-LAN-only** launch preset, by user request. The previous expl
 
 G → Angled junction, Dead end or Curved street focuses the new geometry. G → Irregular street layout or `--irregular-roads=0` restores the preceding curved grid. Disable both Irregular street layout and Curved-road district (CLI: `--irregular-roads=0 --curved-roads=0`) for the original straight full city. See [irregular streets](IRREGULAR_STREETS.md) and [curved streets and rotated lots](CURVED_STREETS.md).
 
-G server settings can change building counts, population, traffic and features and reset the city. Home limit is now 500, shop limit 100, each subject to actual compatible lot supply; invalid/unspawnable maps fail with the validation error and do not replace the live world. They are test counts, not a guarantee that every map size/seed can fit all 600 buildings or run at target frame/tick rates. No changes to movement, traffic rules, identity/household assignment or asset recipes.
+G server settings can change building counts, population, traffic and features and reset the city. Home limit is now 500, shop limit 100, each subject to actual compatible lot supply; invalid/unspawnable maps fail with the validation error and do not replace the live world. They are test counts, not a guarantee that every map size/seed can fit all 600 buildings or run at target frame/tick rates. The sliders and numeric fields in **Buildings on reset** apply together with Reset simulation.
 
 With no explicit layout, individual flags or environment values override the city preset (CLI first), e.g. `npm start -- --homes=100 --shops=20 --cars=100`. Setting shops to zero implicitly turns off default live shop activities; explicitly requesting live shop activities with zero shops still rejects.
 
@@ -57,7 +57,9 @@ Low-level `Kernel`, `createService()`, `generateWorld()` and `npm run bench` def
 - The larger one-time world compile previously tested every physical wall against every pedestrian link (including distant lots). That quadratic cold validation was becoming expensive. `validateBuildingCorridors` in the shared street compiler now indexes the *same* centre-safe corridor boxes and corner pockets in 16 m cells. Expanded-wall cells select candidates; the identical inclusive radius/tolerance overlap check remains authoritative. All nearby candidates are checked, including pockets on cell borders and across lot boundaries. Interaction positions are validated against the exact interior links of their own building via a compile-only lookup. No tick-time index or behaviour change.
 - The full world definition plus initial curtain state was about 646 kB, larger than the ordinary 256 KiB socket queue budget. The service permits one in-flight world message per client (bounded by 4 MiB), separately from the ordinary queue. Critical curtain/control events retain their ordering and original extra queue budget; transient stats and pose publication wait until the world transfer is handed to the socket. A slow client that already has a pending world when a new one is sent reconnects rather than accumulating world revisions. Original four-unacknowledged-pose bound and rate/origin validation remain. Reset command deadline is now 90 s instead of 15 s to allow large compile/spawn work on slower hosts, without changing the tick scheduler or accepting parallel resets.
 
-## Local verification
+## Historical verification before the small-house redesign
+
+The results below use the previous two-bed homes with a driveway. The current default has 200 shop parking spaces and no residential parking.
 
 For the requested seed-42 1 km configuration:
 

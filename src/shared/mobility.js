@@ -155,12 +155,12 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
       if(k<knots.length&&Math.abs(knots[k].s-l.frontageDistance)<=EPS)k++;
       const at=add(l.id+':walk',l.sidewalkPort.x,l.sidewalkPort.z),door=add(l.id+':entrance',entry.x,entry.z);
       link(e.id+':walk:'+side+':'+seq++,prev,at,'sidewalk',P.walk,true);
-      const approach=link(l.id+':approach',at,door,'entrance',P.lotApproach);prev=at;
+      const approach=link(l.id+':approach',at,door,'entrance',building?.navigation.threshold?building.navigation.portalWidth:P.lotApproach);prev=at;
       if(building)links[approach][building.kind==='home'?'homeApproach':'shopApproach']=building.id;
       if(building){
         const nav=building.navigation,inside=add(building.id+':inside',nav.inside.x,nav.inside.z);
         const portal=link(building.id+':doorway',door,inside,'doorway',nav.portalWidth);
-        links[portal].building=building.id;links[portal].threshold={...building.origin,front:building.front};
+        links[portal].building=building.id;links[portal].threshold={...(nav.threshold??building.origin),front:building.front};
         if(nav.nodes){
           const nodes=new Map([['inside',inside]]);
           for(const p of nav.nodes)if(p.id!=='inside')nodes.set(p.id,add(building.id+':'+p.id,p.x,p.z));

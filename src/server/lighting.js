@@ -82,7 +82,10 @@ export class Lighting{
   }
   setBySim(i,id,on){
     const sw=this.switches.get(id),k=this.k,b=sw&&this.buildings.get(sw.building),l=k.street.net.links[k.walkLink[i]],p={x:k.x[i],z:k.z[i]};
-    if(!b||i<0||i>=k.count||l?.building!==b.id||!(l.kind==='interior'||l.kind==='doorway'&&(p.x-b.origin.x)*b.front.x+(p.z-b.origin.z)*b.front.z<-.35)||!this.reach(b,p,sw.position,sw.support))return false;
+    if(!b||i<0||i>=k.count||l?.building!==b.id)return false;
+    const door=b.navigation.threshold??b.origin;
+    const inside=l.kind==='interior'||l.kind==='doorway'&&(p.x-door.x)*b.front.x+(p.z-door.z)*b.front.z<-.35;
+    if(!inside||!this.reach(b,p,sw.position,sw.support))return false;
     if(sw.room&&this.occupied(b,sw.room,k.id[i],on)){
       if(!on)this.counters.protectedOff++;
       return false;
@@ -123,12 +126,21 @@ export class Lighting{
       }
     }
     if(room&&kind!=='departure'){
-      const lamp=slots.find(x=>x.room===room&&x.kind==='lamp');
+      // Use the approach nearest this resident's assigned side of the
+      // double bed. Never reserve the opposite side by catalogue order.
+      let lamp,distance=Infinity;
+      for(const slot of slots)if(slot.room===room&&slot.kind==='lamp'){
+        const d=target?(slot.position.x-target.position.x)**2+(slot.position.z-target.position.z)**2:0;
+        if(d<distance){lamp=slot;distance=d;}
+      }
       const ceiling=slots.find(x=>x.room===room&&x.kind==='ceiling');
-      const current=lit(room);
+      let current=lit(room);
       if(kind==='sleep'){
         if(this.occupied(b,room,id))return null;
         if(current){
+          // If both nightstands are lit, visit this side first even
+          // when the other lamp appears earlier in the fixture list.
+          if(current.kind==='lamp'&&lamp&&state(lamp).on)current=lamp;
           const off=slot=>({...stage(slot,false,'Before bed'),bedtime:true});
           const request=off(current);
           // A ceiling switch and a bedside lamp can share one stance.

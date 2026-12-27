@@ -1,7 +1,8 @@
+import {legacyWorld} from './legacy-homes.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
-import {generateWorld,compileWorld} from '../src/shared/world.js';
+import {compileWorld} from '../src/shared/world.js';
 import {firstNames,lastNames} from '../src/server/resident-names.js';
 import {personality,EXTRA_TRAITS} from '../src/server/personality.js';
 import {ageAt,RESIDENT_EPOCH} from '../src/server/residents.js';
@@ -13,7 +14,7 @@ test('resident generator adopts original names, stable traits, actual capacity, 
   assert.deepEqual([firstNames.male.length,firstNames.female.length,lastNames.length],[33,37,51]);
   assert.equal(ageAt('1925-01-01',RESIDENT_EPOCH),30);
   assert.equal(ageAt('1925-01-02',RESIDENT_EPOCH),29);
-  const a=new Kernel(config),b=new Kernel(config),r=a.residents;
+  const a=new Kernel(config,legacyWorld(config)),b=new Kernel(config,legacyWorld(config)),r=a.residents;
   assert.equal(a.digest(),b.digest());assert.ok(a.verify());
   const s=r.stats();assert.equal(s.total,40);assert.equal(s.housed,24);assert.equal(s.unassignedHome,16);
   assert.equal(s.occupiedUnits,12);assert.equal(s.employed,6);assert.equal(s.vacantJobs,0);
@@ -42,7 +43,7 @@ test('resident generator adopts original names, stable traits, actual capacity, 
 });
 
 test('double-bed capability compiles and is assigned an opposite-sex pair, singles remain independent; one person cannot fill a double',()=>{
-  const c={...config,shops:0,homes:2,count:8},w=generateWorld(c);
+  const c={...config,shops:0,homes:2,count:8},w=legacyWorld(c);
   const placement=w.streets.buildings[0];placement.furniture.find(f=>f.id==='bed-left').model='double-bed-v1';
   const compiled=compileWorld(w).streetGeometry,bed=compiled.buildings.find(b=>b.id===placement.id).furniture.find(f=>f.placement==='bed-left');
   assert.equal(bed.slots.filter(s=>s.role==='sleep').length,2);

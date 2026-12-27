@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import {DEFAULT_CONFIG,Kernel} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {BUILDING_BASE_Y} from '../src/shared/surface-relief.js';
+import {FIXTURES_PER_ROOM} from '../src/shared/lighting.js';
+import {legacyWorld} from './legacy-homes.js';
 const config={...DEFAULT_CONFIG,layout:'streets',size:300,count:1,homes:6,shops:0,cars:0,buses:0};
-const homes=new Kernel(config).world.streetGeometry.buildings;
+const homes=new Kernel(config,legacyWorld(config)).world.streetGeometry.buildings;
 const options={themeManaged:true,baseY:BUILDING_BASE_Y};
 const v=(p,y)=>new THREE.Vector3(p.x,y+BUILDING_BASE_Y,p.z);
 
@@ -51,7 +53,7 @@ test('room fallback keeps the lamp and ceiling independent through handover and 
     for(const lamp of b.lighting.fixtures.filter(f=>f.support)){
       const ceiling=b.lighting.fixtures.find(f=>f.room===lamp.room&&f.model==='ceiling');
       const zone=lighting.zoneAt(b,lamp.local.x,lamp.local.z);
-      const i=(Math.floor(zone/width)*4*width+zone%width)*4,j=i+width*8;
+      const i=(Math.floor(zone/width)*FIXTURES_PER_ROOM*2*width+zone%width)*4,j=i+width*8;
       const window=b.lighting.windows.find(w=>w.room===lamp.room);
       const id=window.id+':out';
       view.setCurtain(window.id,false);

@@ -204,7 +204,11 @@ export function compileSurfaceRelief(c,bounds){
     if(r.pieces){const target=occupied.has(l.id)?H.floor:H.grass;
       for(const piece of r.pieces)slope('curb-concrete',piece.ends.map((p,i)=>({...p,y:i<2?H.sidewalk:target})));return;
     }
-    const dx=Math.sign(l.entrance.x-l.sidewalkPort.x),dz=Math.sign(l.entrance.z-l.sidewalkPort.z),
+    // Door and road coordinates are computed independently. A few ulps of
+    // cross-axis drift on an offset threshold must not tilt the ramp sideways.
+    const deltaX=l.entrance.x-l.sidewalkPort.x,deltaZ=l.entrance.z-l.sidewalkPort.z;
+    const alongX=Math.abs(deltaX)>Math.abs(deltaZ);
+    const dx=alongX?Math.sign(deltaX):0,dz=alongX?0:Math.sign(deltaZ),
       length=dx?r.maxX-r.minX:r.maxZ-r.minZ;
     const x=dx<0?r.maxX:r.minX,z=dz<0?r.maxZ:r.minZ,
       gradient=((occupied.has(l.id)?H.floor:H.grass)-H.sidewalk)/length;

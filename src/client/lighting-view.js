@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import {lightTransmission,roomAt} from '../shared/lighting.js';
+import {FIXTURES_PER_ROOM,lightTransmission,roomAt} from '../shared/lighting.js';
 import {makeGroundLightWashes,darknessStep,lampThreshold,streetPower} from './street-view.js';
-const MAX_WIDTH=256,FIXTURES_PER_ROOM=2,clamp=x=>Math.max(0,Math.min(1,x));
+const MAX_WIDTH=256,clamp=x=>Math.max(0,Math.min(1,x));
 const warm=(power)=>[power,power*.78,power*.49];
 const add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,f)=>a.map(x=>x*f);
 // All room sources use the same downward axis. The cutoff sign in the
@@ -86,6 +86,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     }
     for(const c of b.lighting.circuits)circuits.set(c.id,{...c,on:c.initial,building:b.id});
     for(const r of b.lighting.rooms){zones.set(r.id,index++);}
+    const porches=b.lighting.fixtures.filter(f=>f.model==='porch');
     for(const w of b.windows){
       // Existing street lamps are the only street sources. Evaluate nearest
       // static influence once, not every frame or every window update.
@@ -98,8 +99,15 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
           if(amount>light){light=amount;start=lampThreshold(p.id??'');}
         }
       }
+      // The sconces share one switch. Cache their combined influence
+      // once, including the depth of an inset entry relative to the glass.
+      let porchPower=0;
+      if(nx*b.front.x+nz*b.front.z>.9)for(const f of porches){
+        const dx=f.position.x-w.center.x,dz=f.position.z-w.center.z;
+        if(dx*nx+dz*nz>0)porchPower+=.22*Math.max(0,1-Math.hypot(dx,dz)/f.range);
+      }
       const pane=b.parts.find(p=>p.id===w.part);
-      windowState.set(w.id,{closed:w.closed,street:light,start,b,nx,nz,y:(pane.minY+pane.maxY)/2+baseY});
+      windowState.set(w.id,{closed:w.closed,street:light,start,b,nx,nz,porchPower,y:(pane.minY+pane.maxY)/2+baseY});
     }
   }
   // Local camera context, independent of simulation and look direction.
@@ -114,7 +122,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   const height=Math.max(1,Math.ceil(index/MAX_WIDTH)),pixels=new Uint8Array(MAX_WIDTH*height*4),texture=new THREE.DataTexture(pixels,MAX_WIDTH,height);
   const fixtureBounce=new Float32Array(pixels.length),roomBounce=new Float32Array(pixels.length);
   texture.magFilter=texture.minFilter=THREE.NearestFilter;texture.needsUpdate=true;
-  // RGBA32F, two texels for each of two downward spots per room:
+  // RGBA32F, two texels for each downward spot per room:
   // world XYZ + residual candela, then linear RGB + cutoff distance.
   // One compact lookup, independent of total city fixture count per fragment.
   const sourceHeight=height*FIXTURES_PER_ROOM*2,sourcePixels=new Float32Array(MAX_WIDTH*sourceHeight*4);
@@ -127,7 +135,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     const slot=roomCounts.get(f.room)??0;roomCounts.set(f.room,slot+1);
     if(slot>=FIXTURES_PER_ROOM)throw new Error('Too many downward lights in room '+f.room);
     const zone=zones.get(f.room),x=zone%MAX_WIDTH,row=Math.floor(zone/MAX_WIDTH)*FIXTURES_PER_ROOM*2+slot*2;
-    fallback.set(f.id,{offset:(row*MAX_WIDTH+x)*4,power:0,lamp:f.model!=='ceiling'});
+    fallback.set(f.id,{offset:(row*MAX_WIDTH+x)*4,zone,bit:1<<slot,power:0,lamp:f.model!=='ceiling'});
   }
   const wrapped=new WeakMap();
   // Compose with the existing texture/normal hooks. Restore before any
@@ -146,13 +154,18 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
       // The room index confines it to interior faces/furniture, not the shell.
       const chunk=THREE.ShaderChunk.lights_fragment_begin
         .replace('IncidentLight directLight;',`IncidentLight directLight;
-        #if defined( RE_Direct )
+        vec3 bounce=vec3(0.0);
         if(vLightZone>0.5){
           float zone=floor(vLightZone+0.5);
           vec2 size=vec2(lightingSize.x,lightingSize.y*${FIXTURES_PER_ROOM*2}.0);
           float x=mod(zone,lightingSize.x);
+          vec4 roomValue=texture2D(lightingData,(vec2(x,floor(zone/lightingSize.x))+0.5)/lightingSize);
+          bounce=roomValue.rgb;
+          #if defined( RE_Direct )
+          int sourceMask=int(roomValue.a*255.0+0.5);
           float row=floor(zone/lightingSize.x)*${FIXTURES_PER_ROOM*2}.0;
           for(int i=0;i<${FIXTURES_PER_ROOM};i++){
+            if((sourceMask & (1<<i))==0)continue;
             vec2 uv=(vec2(x,row+float(i)*2.0)+0.5)/size;
             vec4 spot=texture2D(roomSources,uv);
             if(spot.w>0.0){
@@ -168,14 +181,11 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
               RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
             }
           }
-        }
-        #endif`)
+          #endif
+        }`)
         .replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );\nif(vLightZone>0.5) directLight.color *= 0.025;')
         .replace('#if defined( RE_IndirectSpecular )',`#if defined( RE_IndirectDiffuse )
         if(vLightZone>0.5){
-          float zone=floor(vLightZone+0.5);
-          vec2 uv=(vec2(mod(zone,lightingSize.x),floor(zone/lightingSize.x))+0.5)/lightingSize;
-          vec3 bounce=texture2D(lightingData,uv).rgb;
           irradiance=irradiance*0.045+bounce;
         }
         #endif
@@ -221,7 +231,9 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     const mesh=new THREE.InstancedMesh(geometry,material,descriptors.length);mesh.name=name;mesh.userData.lightIds=descriptors.map(d=>d.id);mesh.receiveShadow=true;
     for(const [i,d] of descriptors.entries()){
       const b=byBuilding.get(d.building),p=d.position,s=scale(d);
-      matrix.set(b.right.x*s[0],0,b.front.x*s[2],p.x,0,s[1],0,d.local.y,b.right.z*s[0],0,b.front.z*s[2],p.z,0,0,0,1);
+      // A banker's shade follows the desk, including side-wall desks.
+      const {right,front}=lamp?b.furniture.find(f=>f.id===d.support):b;
+      matrix.set(right.x*s[0],0,front.x*s[2],p.x,0,s[1],0,d.local.y,right.z*s[0],0,front.z*s[2],p.z,0,0,0,1);
       mesh.setMatrixAt(i,matrix);
       if(!lamp)mesh.setColorAt(i,color.setHex(0x8c8372));
       records.set(d.id,{mesh,i});
@@ -231,7 +243,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   const fixtures=[...byBuilding.values()].flatMap(b=>b.lighting.fixtures.map(f=>({...f,building:b.id})));
   const ceiling=instanceMesh(fixtures.filter(f=>f.model==='ceiling'),new THREE.CylinderGeometry(.5,.5,1,8), 'ceiling-lights',()=>[.34,.13,.34],true);
   if(ceiling)ceilingMeshes.push(ceiling);
-  instanceMesh(fixtures.filter(f=>f.model==='porch'),new THREE.BoxGeometry(1,1,1),'porch-lights',()=>[.24,.26,.20],true);
+  instanceMesh(fixtures.filter(f=>f.model==='porch'),new THREE.BoxGeometry(1,1,1),'porch-lights',f=>f.sconce?[.16,.32,.14]:[.24,.26,.20],true);
   const lampControls=new Map(),plates=[];
   for(const b of byBuilding.values())for(const sw of b.lighting.switches){
     switches.set(sw.id,sw);
@@ -259,8 +271,9 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   // taller ground. One batch for all building washes, keyed by source ID.
   const sources=[];
   for(const b of byBuilding.values()){
-    const f=b.lighting.fixtures.find(f=>f.model==='porch');
-    sources.push({id:f.id,x:f.position.x+b.front.x*2.65,z:f.position.z+b.front.z*2.65,nx:b.front.x,nz:b.front.z,width:4.8,depth:5.3});
+    for(const f of b.lighting.fixtures)if(f.model==='porch'){
+      sources.push({id:f.id,x:f.position.x+b.front.x*2.65,z:f.position.z+b.front.z*2.65,nx:b.front.x,nz:b.front.z,width:4.8,depth:5.3});
+    }
     for(const w of b.windows){
       const s=windowState.get(w.id);
       sources.push({id:w.id+':out',x:w.center.x+s.nx*2.8,z:w.center.z+s.nz*2.8,nx:s.nx,nz:s.nz,width:4.2,depth:5.6});
@@ -317,12 +330,11 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   }
   function publishRoom(i){
     for(let c=i;c<i+3;c++)pixels[c]=Math.round(clamp(roomBounce[c])*255);
-    pixels[i+3]=255;
   }
   function refresh(b,changes){
     version++;
     const l=b.lighting,fixtureValue=new Map();
-    const porch=l.fixtures.find(f=>f.model==='porch');
+    const porchOn=circuits.get(l.fixtures.find(f=>f.model==='porch').circuit).on;
     for(const f of l.fixtures){
       const on=circuits.get(f.circuit).on,rec=records.get(f.id),power=on?f.brightness:0;
       if(rec&&rec.on!==on){
@@ -340,6 +352,10 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
         const record=fallback.get(f.id);
         if(record){
           const i=record.offset,c=new THREE.Color(f.color);
+          // The existing bounce lookup's spare alpha byte is a powered
+          // fixture mask. Skip texture reads for missing and dark sources.
+          const mask=record.zone*4+3;
+          if(on)pixels[mask]|=record.bit;else pixels[mask]&=~record.bit;
           record.power=activeSources.get(f.id)?.intensity??0;
           sourcePixels.set([position.x,position.y,position.z],i);
           sourcePixels.set([c.r,c.g,c.b,lamp?-range:range],i+MAX_WIDTH*4);
@@ -364,9 +380,8 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
       fixtureBounce.set(value,i);roomBounce.set(value,i);
     }
     for(const w of l.windows){
-      const s=windowState.get(w.id),actual=b.windows.find(p=>p.id===w.id),porchOn=circuits.get(porch.circuit).on;
-      const d=Math.hypot(actual.center.x-porch.position.x,actual.center.z-porch.position.z),front=s.nx*b.front.x+s.nz*b.front.z>.9;
-      s.porch=porchOn&&front?.22*Math.max(0,1-d/porch.range):0;
+      const s=windowState.get(w.id),actual=b.windows.find(p=>p.id===w.id);
+      s.porch=porchOn?s.porchPower:0;
       s.offset=zones.get(w.room)*4;s.transmission=lightTransmission(s.closed);
       const incoming=illuminatePane(s);
       let incident=0;

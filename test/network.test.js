@@ -203,7 +203,7 @@ for(const mode of ['inline','worker'])test(mode+' named resident roster page and
     assert.equal(i.selected.identity.id,36);assert.equal(i.selected.identity.age,30);
     assert.ok(i.selected.identity.firstName&&i.selected.identity.lastName);
     assert.equal(Object.keys(i.selected.traits).length,15);assert.ok(i.selected.traits.rebelliousness>=0);
-    assert.equal(i.roster.stats.housed,12);assert.equal(i.roster.stats.employed,3);
+    assert.equal(i.roster.stats.housed,18);assert.equal(i.roster.stats.employed,3);
     b=eventClient(url);await until(()=>b.frames.length>=1);
     send(b,2,1,36,32);await until(()=>result(b,2));
     assert.deepEqual(result(b,2).inspection.selected.identity,i.selected.identity);

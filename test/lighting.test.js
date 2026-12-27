@@ -5,13 +5,14 @@ import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {lightTransmission} from '../src/shared/lighting.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {activityText} from '../src/client/all-sims.js';
+import {legacyWorld} from './legacy-homes.js';
 const config={...DEFAULT_CONFIG,layout:'streets',size:300,count:2,homes:1,shops:0,cars:0,buses:0,residents:true,life:true,clockRate:24};
 const runUntil=(k,predicate,max=40000)=>{
   for(let i=0;i<max&&!predicate();i++){k.step();if(i%600===0)assert.ok(k.verify(),'clearance at tick '+k.tick);}
   assert.ok(predicate(),'deadline at '+k.tick);assert.ok(k.verify());
 };
 test('physical bedside lamp visit, lights out for sleep and an independent kitchen light',()=>{
-  const k=new Kernel(config),b=k.world.streetGeometry.buildings[0],l=k.lighting;
+  const k=new Kernel(config,legacyWorld(config)),b=k.world.streetGeometry.buildings[0],l=k.lighting;
   const lamp=b.lighting.switches.find(s=>s.kind==='lamp');
   assert.equal(l.setBySim(k.slots.get(1),lamp.id,true),false,'cannot reach from outdoors');
   k.clock.units=16*3600*120; // 23:00
@@ -48,7 +49,8 @@ test('room lighting and window transmission follow source state, not night or cu
   const inside=l.switches.find(s=>s.kind==='ceiling'&&s.room===room),outside=l.switches.find(s=>s.role==='outside');
   const view=makeBuildingView(buildings,()=>{},undefined,{themeManaged:true});
   try{
-    assert.equal(l.circuits.length,11);assert.equal(l.fixtures.filter(f=>f.model==='ceiling').length,b.rooms.length);
+    assert.equal(l.circuits.length,l.switches.length);
+    assert.equal(l.fixtures.filter(f=>f.model==='ceiling').length,b.rooms.length);
     assert.equal(buildings.find(b=>b.kind==='shop').lighting.circuits.length,2);
     assert.equal(lightTransmission(false),.84);assert.ok(Math.abs(lightTransmission(true)-.10)<1e-8);
     const z=l.rooms.find(r=>r.id===room),zone=view.lighting.zoneAt(b,(z.minX+z.maxX)/2,(z.minZ+z.maxZ)/2),pixels=view.lighting.texture.image.data;

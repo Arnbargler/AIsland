@@ -6,25 +6,29 @@
 coordinates, from the same recipe/room map used for walls, furnishings and
 windows. Rotated lots work without a separate set of coordinates.
 
-Each generated bungalow or cottage has 11 independent circuits, all off
-at startup. Each of the six rooms has its own wall switch and ceiling
-fixture. The porch has its own switch at the front door. Left-click an
+Each small house starts dark. Each room has its own wall switch and ceiling
+fixture. Cedar, Sage and Twin Gables have a pair of porch sconces. Clay
+has one by its recessed entrance. One switch inside the front door operates
+that home's porch lights together. Left-click an
 exposed plate or the lamp itself in orbit or first person. Walls, roofs
 and furniture block the click. Hiding roofs also hides ceiling fixtures.
 
 | Location | Additional clickable lamp | Light range |
 | --- | --- | ---: |
 | Living room by the sofa | Floor lamp | 3.8 m |
-| Kitchen and dining area | Table globe | 2.7 m |
-| Left bedroom | Bedside lamp | 2.7 m |
-| Right bedroom | Green desk lamp | 3.0 m |
-| Bathroom and hall | Ceiling lights only | |
+| Double bedroom | Two independent bedside lamps | 2.7 m each |
+| Single bedroom | Bedside lamp and desk lamp | 2.7 m and 3.0 m |
+| Bathroom, kitchen, dining and circulation areas | Ceiling lights only | |
 
 The support model in `src/shared/furniture.js` supplies the bulb position,
 height, physical control and standing point. The placement ID keeps a
 lamp's identity stable when its support moves. An explicit older furniture
 list keeps its contents. Only present supports provide lamps. The shared
-room lookup allows one lamp alongside a home ceiling light. Grocery
+room lookup allows two lamps alongside a home ceiling light. A recipe
+can specify an off-centre ceiling fixture, plate normal, reachable switch
+position and porch fixture positions independently of roof or door shape.
+Older authored bungalow and cottage plans retain their table globe and
+single porch light. Grocery
 interiors keep their two ceiling fixtures on one circuit, initially on,
 and a separate exterior switch, initially off. Unit-scoped IDs distinguish
 devices and rooms within each home. There is no apartment layout yet.
@@ -59,8 +63,9 @@ A lit room can already meet their need. A departing Sim gets one chance
 to turn a light off, influenced by frugality and laziness. The next
 opportunity is at the destination. There is no house-wide cleanup pass.
 
-At bedtime a Sim in a dark bedroom can turn on the reading lamp, wait
-two game minutes at that spot and switch it off. If both lights are on
+At bedtime a Sim in a dark bedroom can turn on the lamp nearest their
+assigned bed approach, wait two game minutes at that spot and switch it
+off. If the ceiling and lamp are on
 and reachable together, the Sim can switch off the ceiling first and
 then the lamp from the same spot. Sleep can proceed even when a control
 is unavailable. Sims avoid brightening a room with a sleeping housemate
@@ -213,9 +218,11 @@ fabric transmits a subdued tinted fraction from the opposite side. Curtains
 emit nothing by themselves. Powered ceiling lights and lamps stay illuminated at any distance,
 including in Distant only or in a dense view where all the shadow slots are
 occupied. The client records the actual world position, linear source colour,
-cutoff range and remaining power of up to two fixtures per room in a
-nearest-filtered RGBA32F texture (two texels per fixture, four per room; one
-additional shared texture, no new mesh/draw call). Interior faces and furniture
+cutoff range and remaining power of up to three fixtures per room in a
+nearest-filtered RGBA32F texture (two texels per fixture, six per room).
+The spare alpha channel of the existing room bounce lookup indicates which
+fixtures are powered, so dark or empty slots skip the additional reads. This
+uses the same samplers and shadow budget. Interior faces and furniture
 already carry the room index. The fragment shader evaluates the same downward
 spot cone, inverse-square attenuation and Three.js direct-light BRDF using the
 material normal. Outside faces have zone zero. This fallback is unshadowed
@@ -253,8 +260,8 @@ the lookup. The earlier terrain-draped patches supply only their constant
 
 The cell index holds every overlapping source, including currently dark
 fixtures. The second texture holds source parameters. Power and handover
-changes update just the affected colour texels when possible. The seed-42
-city uses about 1.19 MiB of lookup data for 6,265 exterior sources. A
+changes update just the affected colour texels when possible. The previous
+two-design seed-42 city used about 1.19 MiB for 6,265 exterior sources. A
 renderer rebuild requires a full upload. A curtain change still modifies
 both the real and analytical outward light. The analytical part illuminates
 terrain, not cars, walls or moving people, and cannot reproduce occlusion.

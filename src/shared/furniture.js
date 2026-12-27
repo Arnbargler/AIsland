@@ -16,7 +16,7 @@ export const FURNITURE_MATERIALS=freeze({
   'cooler-metal':0xe0d9be,'cooler-interior':0x657372,'produce-apples':0xb3322d,'produce-oranges':0xd58a26,
   'produce-greens':0x548543,'produce-carrots':0xd17930,'cold-stock':0xc9ceb4,'bed-linen':0xb8c6c2,'bed-pillow':0xe3dfcf,'upholstery':0x63734f,'porcelain':0xe4e3d9,'appliance':0xdcd8c3
 });
-export const FURNITURE_CATALOG=freeze({
+const base={
   'bed-v1':{id:'bed-v1',movable:true,width:1.35,depth:1.9,sleepCapacity:1,
     parts:[box('base','furniture-wood',-.675,.02,-.95,.675,.34,.95),
       box('mattress','bed-linen',-.66,.34,-.94,.66,.56,.94),
@@ -113,7 +113,46 @@ export const FURNITURE_CATALOG=freeze({
         top('tops-'+i,'cold-stock',-1.18,-.29,1.18,.31,y+.341)
       ])
     ],slots:[slot('browse','browse',0,1.35,0,-1)]}
-});
+};
+// Contemporary bedroom modules. Side approaches are independent of each
+// other and leave a through route at the foot of the mattress.
+const double=base['double-bed-v1'],single=base['bed-v1'];
+function wardrobe(width){
+  const id='wardrobe-'+Math.round(width*100)+'-v1',w=width/2;
+  return {id,movable:true,width,depth:.52,slots:[],parts:[
+    box('case','furniture-wood',-w,.022,-.26,w,2.06,.20),
+    ...[-1,1].flatMap(d=>[
+      box('panel'+d,'counter-cream',d<0?-w+.02:.008,.07,.2,d<0?-.008:w-.02,2.04,.232),
+      box('handle'+d,'register-metal',d*.06-.012,.86,.232,d*.06+.012,1.14,.26)])]};
+}
+const additions=[
+  {...double,id:'double-bed-v2',slots:[slot('sleep-left','sleep',-1.31,.31,1,0),slot('sleep-right','sleep',1.31,.31,-1,0)]},
+  ...[-1,1].map(d=>({...single,id:'single-'+(d<0?'left':'right')+'-v1',width:1.04,
+    parts:single.parts.map(p=>({...p,minX:p.minX*1.04/1.35,maxX:p.maxX*1.04/1.35})),
+    slots:[slot('sleep','sleep',1.04*d,.31,-d,0)]})),
+  {...base['reading-desk-v1'],id:'reading-desk-v2',lamp:{...base['reading-desk-v1'].lamp,approach:[0,1.01]}},
+  {...base['floor-lamp-v1'],id:'floor-lamp-v2',lamp:{model:'floor',x:0,z:0,approach:[0,.93]}},
+  {...base['dining-table-v1'],id:'family-table-v1',width:1.62,depth:.86,lamp:null,
+    parts:base['dining-table-v1'].parts.map(p=>({...p,minX:p.minX*1.62/1.4,maxX:p.maxX*1.62/1.4,minZ:p.minZ*.86/.75,maxZ:p.maxZ*.86/.75})),
+    slots:[slot('end-left','eat',-1.31,0,1,0),slot('end-right','eat',1.31,0,-1,0)]},
+  {...base['sofa-v1'],id:'sofa-v2',width:2.18,
+    parts:base['sofa-v1'].parts.map(p=>({...p,minX:p.minX*2.18/1.8,maxX:p.maxX*2.18/1.8})),
+    slots:[slot('seat-left','sit',-.53,.89,0,-1),slot('seat-right','sit',.53,.89,0,-1)]},
+  {id:'coffee-table-v1',movable:true,width:1.02,depth:.44,slots:[],parts:[
+    box('top','furniture-wood',-.51,.38,-.22,.51,.43,.22),box('base','furniture-wood',-.32,.02,-.14,.32,.38,.14)]},
+  {id:'tv-console-v1',movable:true,width:1.65,depth:.35,slots:[],parts:[
+    box('case','furniture-wood',-.825,.02,-.175,.825,.44,.175),box('stand','register-metal',-.19,.44,-.08,.19,.56,.08),
+    box('bezel','register-metal',-.66,.56,-.04,.66,1.36,.04),box('screen','cooler-interior',-.632,.59,.04,.632,1.33,.048)]},
+  {id:'base-cabinet-v1',movable:false,width:1.5,depth:.6,slots:[],parts:[
+    box('base','furniture-wood',-.75,.022,-.3,.75,.85,.28),box('top','counter-cream',-.75,.85,-.3,.75,.90,.3),
+    ...[-1,0,1].map(i=>box('pull'+i,'register-metal',i*.52-.09,.7,.28,i*.52+.09,.73,.3))]},
+  wardrobe(.90),wardrobe(1.12),wardrobe(1.52),wardrobe(1.96),
+  {...base['kitchen-counter-v1'],id:'kitchen-counter-v2',slots:[slot('prepare','cook',0,.94,0,-1)]},
+  {...base['bath-v1'],id:'bath-v2',slots:[slot('use','bathe',0,.91,0,-1)]},
+  {...base['sink-v1'],id:'sink-v2',slots:[slot('use','wash',0,.84,0,-1)]},
+  {...base['toilet-v1'],id:'toilet-v2',slots:[slot('use','toilet',0,.87,0,-1)]}
+];
+export const FURNITURE_CATALOG=freeze({...base,...Object.fromEntries(additions.map(m=>[m.id,m]))});
 export const FURNITURE_TEXTURES=freeze([...STOCK_MATERIALS,'cold-stock']);
 export const quarterAxes=rotation=>[[{x:1,z:0},{x:0,z:1}],[{x:0,z:-1},{x:1,z:0}],[{x:-1,z:0},{x:0,z:-1}],[{x:0,z:1},{x:-1,z:0}]][rotation];
 export const transform=(pose,x,z)=>({x:pose.origin.x+pose.right.x*x+pose.front.x*z,z:pose.origin.z+pose.right.z*x+pose.front.z*z});
@@ -137,7 +176,7 @@ export function compileFurniture(placements,building,seed=42){
     const localBounds={minX:Math.min(...model.parts.map(p=>p.minX)),maxX:Math.max(...model.parts.map(p=>p.maxX)),
       minZ:Math.min(...model.parts.map(p=>p.minZ)),maxZ:Math.max(...model.parts.map(p=>p.maxZ))};
     const bounds=rectFor(pose,localBounds);
-    if(!rectangleFits(bounds,building.bounds)||building.walls.some(w=>rectanglesOverlap(w,bounds))||out.some(x=>rectanglesOverlap(x.bounds,bounds)))fail('overlap/outside '+p.id);
+    if(!rectangleFits(bounds,building.bounds)||building.walls.some(w=>rectanglesOverlap(w,bounds))||out.some(x=>rectanglesOverlap(x.bounds,bounds)))fail('overlap/outside '+building.id+' '+p.id);
     const uid=building.id+':'+p.id;
     const slots=model.slots.map(s=>({id:uid+':'+s.id,furniture:uid,role:s.role,position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
     // Instance pose and model remain independent from the building shell. Later

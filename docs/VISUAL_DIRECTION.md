@@ -1,27 +1,19 @@
-# Visual direction — initial 1950s North American metropolis
+# Visual direction
 
-**2026-12-26 update:** User likes existing modular buildings but wants interchangeable [1950s, 1980s and Modern texture packs](VISUAL_THEMES.md). The following approved concepts are the original architectural references, not a restriction on selectable visual era.
+AIsland uses a [warm contemporary palette](VISUAL_THEMES.md) with original modular low-poly architecture. The four approved small homes are Cedar, Sage, Clay and Twin Gables. Keep each silhouette and footprint distinct. Use honey wood, natural green, terracotta, warm cream and rust to distinguish façades, with vivid door and trim accents.
 
-**Agreed 2026-12-25.** AIsland's approximately 1 km × 1 km city should evoke a mid-century North American metropolis using a coherent mix of three selected architectural styles. The emphasis is on the character of the buildings and streets, not a prescribed city layout or a photorealistic period reconstruction. Design original, modular low-poly assets from scratch.
+Plan from the furniture outward. Reserve actual space for circulation, separate double-bed approaches, lamps and wall switches. Design light and window positions at the same time as the room layout. Preserve common geometry and controls across procedural and future editor placements.
 
-![Four 1950s North American metropolis concept options; selected: 1, 2 and 4](assets/1950s-metropolis-concepts.png)
-
-The original four-option concept sheet is retained unchanged as the visual reference. **Only panels 1, 2 and 4 are approved directions.** Panel 3 (Googie City) is not selected; it is present solely because it is part of the original sheet.
-
-## Approved mix
-
-| Reference | Architectural language | Suggested use |
-|---|---|---|
-| 1 — Streamline Moderne | Art Deco-influenced, rounded corners, horizontal bands, stepped massing, restrained geometric decoration, warm cream and muted masonry tones | Landmark buildings, department stores, theatres, hotels, civic buildings and prominent corner shops |
-| 2 — Commercial Main Street | Traditional brick and masonry street walls, regularly spaced windows, flat roofs, storefront glazing, simple awnings and shop signs | Everyday mixed-use blocks, local shops, restaurants, pubs and apartments above commercial floors |
-| 4 — International Style | Postwar rectilinear forms, repeated glass/metal window grids, clean flat rooflines, light stone or concrete and minimal ornament | Offices, taller apartments, institutions and other modern buildings |
-
-Mix the three within the same neighbourhoods so the city looks like it developed over time rather than three isolated themed districts. The suggestions above are not mandatory category assignments; choose individual building designs with the user during asset development. No fixed style percentages, heights, density or layout are agreed yet.
+| Housing | Bed spaces | Storeys | Parking | Garage |
+|---|---:|---:|---:|---|
+| Small | 3 | 1 | 0 | None |
+| Medium (planned) | 4–6 | 1–2 | 1 | Optional |
+| Large (planned) | 7+ | 2+ | 2+ | Optional |
 
 ## Street-level character
 
 - Simple at-grade asphalt roads, ordinary curbs, continuous sidewalks, conventional surface intersections, crosswalks and practical roadside parking/driveway access where warranted. No elevated roads, grade-separated interchanges or subways.
-- Keep downtown buildings close to their frontage, with compact lots, recognizable entrances, legible shopfronts and restrained period-inspired street furniture, lamp posts and signs. Use variety in façades and materials rather than adding street-system complexity.
+- Keep downtown buildings close to their frontage, with compact lots, recognizable entrances, legible shopfronts and restrained street furniture, lamp posts and signs. Use variety in façades and materials rather than adding street-system complexity.
 - Use muted brick reds, warm creams, beige stone, charcoal, modest painted storefront colours and understated blue/green glass. These are initial art choices, not a fixed palette.
 - Streets, sidewalks, lots and buildings must obey [the geometry contracts](DESIGN_STANDARDS.md); visual style cannot shrink a clear sidewalk, obstruct a doorway or invalidate a turning envelope.
 
@@ -33,25 +25,16 @@ The user chose a hybrid from the separate day/night street concept comparisons (
 
 ## Equal-cost design target
 
-All three architectural families should use comparable render resources for comparable building size and functional capacity. Streamline Moderne and International Style should not become expensive special-case render paths. Actual budgets are established through the Phase 4 kit benchmarks, not inferred from the concept art.
+Keep rendering costs comparable for plans of similar size and functional capacity. Measure with representative city scenes.
 
 - A common set of walls, windows, doorway/storefront modules, floors, roof/parapet sections, corner pieces, bands/trim and simple facade panels. Reuse dimensions, connector planes, materials, geometry and collision contracts; use recipe and colour changes for variety. Curves use a modest number of segments; ornament is simplified, not individually sculpted.
 - Repeated windows and curtain-wall grids should be instanced, spatially batched or baked into appropriately shared low-detail façade representations. Avoid modelling every remote frame, moulding or pane as its own draw call. Use shared materials and economical opaque/faux glass at distance rather than expensive transparency or real-time reflections everywhere.
 - Architectural details, signs and store displays are simplified with distance; LOD changes only render detail, never building access, collision, activity or capacity.
-- Reuse street and furniture modules across styles; maintain a bounded lighting budget. Use simple period-inspired signs and emissive surfaces where appropriate, with local light spill only when useful. Avoid excessive unique geometry, textures, materials, lighting and shadows.
-- Use a common prototype scene and equivalent camera routes/occupancy to compare triangle count, draw calls, client CPU/GPU frame time and memory across all three styles. Profile nearby and distant views; do not claim equal performance without measuring.
+- Reuse street and furniture modules across designs; maintain a bounded lighting budget. Use simple signs and emissive surfaces where appropriate, with local light spill only when useful. Avoid excessive unique geometry, textures, materials, lighting and shadows.
+- Use a common prototype scene and equivalent camera routes/occupancy to compare triangle count, draw calls, client CPU/GPU frame time and memory across building designs. Profile nearby and distant views; do not claim equal performance without measuring.
 
-## Scope and implementation order
+## Prior references
 
-This establishes **visual design only**, not an exact historical simulation or a gameplay change. Vehicle/prop designs and individual buildings will be chosen later. Do not import AIworld artwork, recreate a particular real-world block or treat the concept sheet as a finished asset. It is documentation, not a runtime texture.
+The [original city concepts](assets/1950s-metropolis-concepts.png) and [grocery prototype](PHASE3_SHOP.md) document earlier design work. The shop remains in the mixed-city test. The former house recipes remain available for authored regression fixtures. New procedural homes use the four contemporary designs.
 
-The project remains browser-first with Node.js and Three.js. Phase 1 has been accepted; Phase 2 establishes simple roads and lots with placeholders, and Phase 3 validates navigation and access. Build the original modular art kit in Phase 4 only after those contracts are proven. See [Roadmap](ROADMAP.md), [Asset pipeline](ASSET_PIPELINE.md) and [World/editor](WORLD_EDITOR.md).
-
-## First shop design (approved)
-
-User chose option 1 from the [four storefront concepts](PHASE3_SHOP.md): red brick masonry, cream stone trim and dark green GROCER storefront. The initial low-poly prototype implements these materials, a simple open entrance and textured sign; the concept sheet is a reference only.
-
-
-## First home designs (approved)
-
-User selected original 1950s brick bungalow (#1) and Cape Cod cottage (#2) with a shared single-storey two-bedroom floor plan. See [Phase 3D](PHASE3_HOMES.md). Simple pitched roofs, brick or cream siding, restrained trim/green shutters, one at-grade driveway and a separate path. Keep compatible lots compact and flexible, rather than standardizing the entire city on one lot dimension. Concept references are not literal construction plans; implementation adapts the room layout to safe measured apertures, eliminates entrance steps, and uses reusable original mesh parts.
+Keep designs original to AIsland. The browser uses Three.js and the server uses the shared headless layout compiler. See [Roadmap](ROADMAP.md), [Asset pipeline](ASSET_PIPELINE.md) and [World/editor](WORLD_EDITOR.md).

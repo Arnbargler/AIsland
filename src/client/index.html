@@ -44,7 +44,6 @@
   <aside class="panel right" id="settingsPanel" hidden>
     <div class="panel-head"><h2>Settings</h2><button id="fit" type="button">Fit map</button></div>
     <div class="section-label">Local view</div>
-    <label class="field" id="themeRow" hidden>Visual theme <select id="visualTheme" aria-describedby="themeStatus"></select></label>
     <p id="themeStatus" class="muted" role="status" hidden></p>
     <button id="streetClose" type="button" hidden>Street close-up</button>
     <button id="curveClose" type="button" hidden>Curved street</button>
@@ -53,7 +52,7 @@
     <button id="deadEndClose" type="button" hidden>Dead end</button>
     <button id="shopClose" type="button" hidden>Shop close-up</button>
     <button id="shopInterior" type="button" hidden>Shop interior</button>
-    <label class="field" id="homeStyleRow" hidden>Home design <select id="homeStyle"><option value="brick-bungalow-v1">Brick bungalow</option><option value="cape-cod-v1">Cape Cod cottage</option></select></label>
+    <label class="field" id="homeStyleRow" hidden>Home design <select id="homeStyle"></select></label>
     <button id="homeClose" type="button" hidden>Home close-up</button>
     <button id="homeInterior" type="button" hidden>Home interior</button>
     <label class="check" id="roofRow" hidden><input id="hideRoofs" type="checkbox"> Hide roofs and ceilings (inspection)</label>
@@ -123,8 +122,6 @@
       <label class="field">Publication Hz <select id="pub"><option>15</option><option selected>30</option><option>60</option></select></label>
       <label class="field">Seed <input id="seed" type="number" min="0" max="4294967295" required value="42"></label>
       <label class="field">Map width (m) <input id="size" type="number" min="40" max="2000" required value="1000"></label>
-      <label class="field">Test shops <input id="shops" type="number" min="0" max="100" required value="0"></label>
-      <label class="field">Test homes <input id="homes" type="number" min="0" max="500" required value="0"></label>
       <label class="check"><input id="pedestrianRecovery" type="checkbox"> Improved pedestrian steering/recovery (experimental)</label>
       <label class="check"><input type="checkbox" id="irregularRoads"> Irregular street layout</label>
       <label class="check"><input type="checkbox" id="curvedRoads"> Curved-road district</label>
@@ -138,6 +135,21 @@
       <label class="field">Test buses <input id="buses" type="number" min="0" max="1000" required value="4"></label>
       <label class="field">Traffic distribution <select id="trafficDistribution"><option value="centralized">Centralized (stress test)</option><option value="distributed">Distributed (citywide)</option></select></label>
       <p class="muted">Up to 1,000 cars and 1,000 buses (stress test; map space and performance may limit counts). Set both to zero for pedestrian-only testing.</p>
+      <div id="buildingControls" hidden>
+        <div class="section-label">Buildings on reset</div>
+        <div class="field">
+          <label for="homes">Small houses</label>
+          <input type="number" id="homesValue" aria-label="Exact small house count" required value="0">
+        </div>
+        <input id="homes" type="range" min="0" max="500" step="1" value="0" aria-describedby="bedCapacity">
+        <p class="muted" id="bedCapacity"></p>
+        <div class="field">
+          <label for="shops">Small shops</label>
+          <input type="number" id="shopsValue" aria-label="Exact small shop count" required value="0">
+        </div>
+        <input id="shops" type="range" min="0" max="100" step="1" value="0" aria-describedby="buildingHint">
+        <p class="muted" id="buildingHint">The seed shuffles four house designs. Small shops are grocery stores.</p>
+      </div>
       <label class="field" id="tokenRow" hidden>Host token <input id="token" type="password" autocomplete="off" placeholder="Configured host token"></label>
       <button class="primary" id="reset" type="submit">Reset simulation</button>
       <button id="verify" type="button">Check clearance invariants</button>

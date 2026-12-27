@@ -1,6 +1,6 @@
 # Comparing lighting on Thinker
 
-Keep **High · 16 shadowed lights** and the same theme, anti-aliasing,
+Keep **High · 16 shadowed lights** and the same anti-aliasing,
 drawing buffer and display sync setting across runs. The default city
 still uses seed 42, 1,000 residents, 500 homes, 100 shops, 500 cars and
 50 buses. Restart the server after pulling, then hard-refresh the
@@ -18,20 +18,21 @@ Keep **G → Local view → Instant light radius** at **12 m**. A previous
 40 m experiment will still be saved in that browser. Use night preview
 for a visual check. Sims need actual evening on the server clock.
 
-1. At the front door, try the two pairs of switches. Facing the door
-   from inside, the pair on your left controls the kitchen/dining area
-   and porch. The pair on your right controls the hall and living room.
-   Flip the porch while watching the doorstep and front windows.
-2. Leave the kitchen ceiling off. Click the globe on the dining table.
-   Try the ceiling and globe together, then switch either one off.
-   Look for spill from the remaining light on the table and at the window.
-3. Click the floor lamp by the sofa, the bedside lamp and the green
-   desk lamp. Check the bathroom and both bedroom wall plates. From
+1. Pick a **Home design** in G and try **Home close-up** and **Home interior**.
+   Flip the porch switch inside the front door. Both sconces on Cedar,
+   Sage and Twin Gables should respond together. Clay has a single sconce
+   inside the sheltered entry.
+2. In the double bedroom, turn on the bedside lamps separately. Try the
+   ceiling and both lamps together, then switch each one off in turn.
+   Check the remaining spill on the nightstands and around the window.
+3. Click the floor lamp by the sofa and the bedside lamp and green desk
+   lamp in the single bedroom. Check the bathroom and bedroom wall plates. From
    close up, selected shadows should appear as the lights come on.
 4. Compare with **0 m** at the same position, then restore **12 m**.
    Watch **B → Browser** for approximate and powered lamps, shadow
-   slots and handovers. **N** lists all 11 circuits for a resident's
-   new home. Watch for a two-game-minute bedside pause in the evening.
+   slots and handovers. **N** lists the circuits for a resident's home,
+   including the left and right bedside lamps. Watch for a two-game-minute
+   bedside pause in the evening.
 
 For an additional check, leave a light on and move across the radius.
 Walking and flying should still use smooth transitions. The setting
@@ -65,7 +66,7 @@ Camera calls and triangles describe the last frame. For rates, divide
 map in the window. GPU timings and displayed FPS require measurement
 on the target machine.
 
-## Room lighting checks on 2026-12-27
+## Earlier bungalow and cottage checks on 2026-12-27
 
 Node.js 24 passed all 253 tests with
 `node --test --test-concurrency=4 test/*.test.js`. The route tests

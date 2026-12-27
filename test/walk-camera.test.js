@@ -37,7 +37,7 @@ test('actual four-orientation home doorway walks respect compiled furniture and 
     const a=b.navigation.outside,d=b.navigation.inside;
     assert.ok(s.clear(a.x,a.z,d.x,d.z),b.id+' doorway');
     const forward={x:-b.front.x,z:-b.front.z},c=createWalkCamera(s,a,forward);
-    for(let i=0;i<15;i++)c.move(new Set(['w']),.1);
+    for(let t=Math.hypot(d.x-a.x,d.z-a.z)/1.8;t>0;t-=.1)c.move(new Set(['w']),Math.min(.1,t));
     assert.ok(Math.hypot(c.pose().x-d.x,c.pose().z-d.z)<.001);
     for(const f of b.furniture)assert.equal(s.clear((f.bounds.minX+f.bounds.maxX)/2,(f.bounds.minZ+f.bounds.maxZ)/2),false);
   }

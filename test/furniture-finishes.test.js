@@ -17,9 +17,9 @@ test('furniture finish IDs stable by seed and household, coordinated sets, indep
   for(const b of homes){
     const get=id=>b.furniture.find(f=>f.placement===id);
     const table=get('table').appearance['furniture-wood'];wood.add(table);
-    for(const id of ['chair-left','chair-right','bed-left','bed-right'])assert.equal(get(id).appearance['furniture-wood'],table);
+    for(const id of ['chair-left-a','chair-right-a','chair-left-b','chair-right-b','primary','single'])assert.equal(get(id).appearance['furniture-wood'],table);
     assert.equal(get('tub').appearance.porcelain,get('toilet').appearance.porcelain);
-    fabric.add(FURNITURE_FINISHES[get('sofa').appearance.upholstery].surface);linen.add(get('bed-left').appearance['bed-linen']);
+    fabric.add(FURNITURE_FINISHES[get('sofa').appearance.upholstery].surface);linen.add(get('primary').appearance['bed-linen']);
     for(const f of b.furniture){
       assert.deepEqual(f.parts,FURNITURE_CATALOG[f.model].parts);
       const placement={id:f.placement};
@@ -27,11 +27,11 @@ test('furniture finish IDs stable by seed and household, coordinated sets, indep
       for(const [role,finish] of Object.entries(f.appearance))assert.equal(FURNITURE_FINISHES[finish].role,role);
     }
   }
-  assert.equal(wood.size,5);assert.equal(fabric.size,3);assert.ok(linen.size>=4);
+  assert.equal(wood.size,5);assert.equal(fabric.size,2);assert.ok(linen.size>=4);
   assert.ok(bs.filter(b=>b.kind==='shop').every(b=>b.furniture.every(f=>f.appearance===undefined)));
 });
 test('furniture editor overrides follow stable instance placement, not physical shape or room/shell edits',()=>{
-  const b=homes[0],w=structuredClone(world),p=w.streets.buildings.find(v=>v.id===b.id),bed=p.furniture.find(f=>f.id==='bed-left');
+  const b=homes[0],w=structuredClone(world),p=w.streets.buildings.find(v=>v.id===b.id),bed=p.furniture.find(f=>f.id==='primary');
   bed.appearance={'furniture-wood':'wood-mahogany','bed-linen':'linen-plaid','bed-pillow':'pillow-cream'};
   const edit=compileWorld(w).streetGeometry.buildings.find(v=>v.id===b.id);
   assert.deepEqual(compileWorld(JSON.parse(JSON.stringify(w))).streetGeometry.buildings.find(v=>v.id===b.id),edit);

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
-import {generateWorld,compileWorld} from '../src/shared/world.js';
+import {compileWorld} from '../src/shared/world.js';
+import {generateWorld} from './legacy-homes.js';
 import {DEFAULT_CONFIG,Kernel} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {homeAppearance,HOME_TEXTURE_IDS,isHomeMaterial} from '../src/client/home-appearance.js';
@@ -59,7 +60,7 @@ test('original home colour and normal texture atlases regenerate consistently wi
 });
 
 test('enhancement is local render-only, for both roof axes; source glass, portals, lots and grocery parts are unchanged',()=>{
-  const k=new Kernel(config),before=k.digest(),c=k.world.streetGeometry,original=JSON.stringify(c);
+  const k=new Kernel(config,generateWorld(config)),before=k.digest(),c=k.world.streetGeometry,original=JSON.stringify(c);
   for(const b of c.buildings){
     const parts=homeAppearance(b);
     if(b.kind==='shop'){assert.equal(parts,b.parts);assert.ok(!parts.some(p=>isHomeMaterial(p.material)));continue;}

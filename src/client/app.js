@@ -15,8 +15,9 @@ import {makeHeadlights} from '/headlights.js';
 import {makeVehicleLightControls} from '/vehicle-light-controls.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
 import {createResidentInspector} from '/resident-inspector.js';
-import {VISUAL_THEMES,DEFAULT_VISUAL_THEME} from '/shared/visual-themes.js';
-import {createThemeSwitcher} from '/theme-loader.js';
+import {createTextureCache} from '/theme-loader.js';
+import {BUILDING_CATALOG} from '/shared/buildings.js';
+import {makeBuildingControls} from '/building-controls.js';
 import {createWalkSpace,createWalkCamera,createWalkMouseLook} from '/walk-camera.js';
 import {LAMP_BASE_RADIUS} from '/shared/streets.js';
 import {BUILDING_BASE_Y,SURFACE_HEIGHT} from '/shared/surface-relief.js';
@@ -31,12 +32,8 @@ const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=n
 const currentHeight=new Float32Array(10000),previousHeight=new Float32Array(10000);
 let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
 const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
-let desiredTheme=DEFAULT_VISUAL_THEME;
-try{const saved=localStorage.getItem('aisland.visualTheme');if(Object.hasOwn(VISUAL_THEMES,saved))desiredTheme=saved;}catch{}
-for(const theme of Object.values(VISUAL_THEMES)){
-  const option=document.createElement('option');option.value=theme.id;option.textContent=theme.label;$('visualTheme').append(option);
-}
-$('visualTheme').value=desiredTheme;
+const buildingControls=makeBuildingControls($,()=>fleetSettings());
+let homeDesignCounts=[];
 function decorateLighting(){
   daylight.decorate(scene);
   headlights.decorate(streetView,buildingView,vehicleView,mesh);
@@ -45,18 +42,9 @@ function applyVisualTheme(pack){
   headlights.unwrap();
   streetView?.applyVisualTheme(pack);buildingView?.applyVisualTheme(pack);decorateLighting();
 }
-const themes=createThemeSwitcher({install:applyVisualTheme,onStatus:(state,id,message)=>{
-  if(state==='loading')$('themeStatus').textContent='Loading '+VISUAL_THEMES[id].label+'…';
-  else if(state==='ready'){
-    desiredTheme=id;$('visualTheme').value=id;$('themeStatus').textContent='Theme applied locally';
-    try{localStorage.setItem('aisland.visualTheme',id);}catch{}
-  }else{
-    desiredTheme=themes.current?.theme.id??DEFAULT_VISUAL_THEME;$('visualTheme').value=desiredTheme;
-    $('themeStatus').textContent='Theme unavailable: '+message;
-  }
+const themes=createTextureCache({install:applyVisualTheme,onError:message=>{
+  $('themeStatus').textContent='Some textures are unavailable · '+message;
 }});
-$('visualTheme').onchange=()=>{desiredTheme=$('visualTheme').value;themes.select(desiredTheme);};
-
 const radiusControl=$('instantLightRadius'),radiusKey='aisland.instantLightRadius';
 try{
   const saved=localStorage.getItem(radiusKey),metres=Number(saved);
@@ -220,6 +208,32 @@ function setRoofVisibility(hidden){
 function buildingClose(kind='shop',interior=false){
   leaveWalk();follower.stop();const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind&&(kind!=='home'||b.recipe===$('homeStyle').value));if(!candidates?.length)return;
   const b=candidates.reduce((a,b)=>Math.hypot(b.origin.x,b.origin.z)<Math.hypot(a.origin.x,a.origin.z)?b:a);
+  if(kind==='home'){
+    const {width,depth}=BUILDING_CATALOG[b.recipe];
+    const {x,z}=b.origin, f=b.front, r=b.right;
+    setRoofVisibility(interior);
+    // Keep the street at the bottom of the roof-free plan, with a
+    // little extra space above the rear wall for the status bar.
+    if(interior){
+      const height=Math.max(depth,width/camera.aspect)*1.38+1.9;
+      controls.target.set(x-f.x*depth*.56,.5,z-f.z*depth*.56);
+      camera.position.set(controls.target.x+f.x*height*.17,height,controls.target.z+f.z*height*.17);
+    }else{
+      const distance=Math.max(10,width*.94/Math.min(1.3,camera.aspect));
+      // Look past the nearest streetlamp instead of through its post.
+      let offset=distance*.22;
+      for(const lamp of streetView.compiled.lamps){
+        const dx=lamp.x-x,dz=lamp.z-z,front=dx*f.x+dz*f.z,side=dx*r.x+dz*r.z;
+        if(front>0&&front<distance&&Math.abs(side)<width/2){
+          offset=distance*(side<0?.52:-.52);
+          break;
+        }
+      }
+      controls.target.set(x-f.x*1.2,1.8,z-f.z*1.2);
+      camera.position.set(x+distance*f.x+offset*r.x,4.4,z+distance*f.z+offset*r.z);
+    }
+    controls.update();return;
+  }
   if(interior===true){
     setRoofVisibility(true);
     controls.target.set(b.origin.x-b.front.x*5,0,b.origin.z-b.front.z*5);
@@ -317,11 +331,10 @@ function setWorld(m){
   ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
   $('vehicleLightControls').hidden=!vehicleView;
   const buildings=streetView?.compiled.buildings??[],shops=buildings.filter(b=>b.kind==='shop'),homes=buildings.filter(b=>b.kind==='home');
-  $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeRow').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
+  $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
   $('homeStyleRow').hidden=$('homeClose').hidden=$('homeInterior').hidden=$('homeTextureStatus').hidden=$('interiorTextureStatus').hidden=!homes.length;$('homeShadowsRow').hidden=!streetView?.compiled.buildings.length;
   if(homes.length)$('homeTextureStatus').textContent='Loading home material atlases…';
-  for(const option of $('homeStyle').options)option.disabled=!homes.some(b=>b.recipe===option.value);
-  if(homes.length&&!homes.some(b=>b.recipe===$('homeStyle').value))$('homeStyle').value=homes[0].recipe;
+  homeDesignCounts=buildingControls.install(config,homes);
   $('roofRow').hidden=$('buildingTextureStatus').hidden=$('curtainTextureStatus').hidden=!buildingView;for(const id of ['walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}renderer.toneMapping=streetView?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;updateClock(m.clock,true);lighting(performance.now());lightQuality();streetDebug();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
   grid.position.set(cx,streetView?SURFACE_HEIGHT.floor+.006:.002,cz);grid.visible=$('grid').checked;scene.add(grid);
@@ -331,13 +344,18 @@ function setWorld(m){
   }
   if(first){if(shops.length)shopClose();else if(homes.length)buildingClose('home');else if(streetView)streetClose();else fit();}
   $('layout').value=world.schemaVersion===2?'streets':'primitive';
-  $('shops').value=config.shops??0;$('homes').value=config.homes??0;$('activities').checked=!!config.activities;$('residents').checked=!!config.residents;$('life').checked=!!config.life;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('freeWalking').checked=!!config.freeWalking;$('curvedRoads').checked=!!config.curvedRoads;$('irregularRoads').checked=!!config.irregularRoads;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
+  $('activities').checked=!!config.activities;$('residents').checked=!!config.residents;$('life').checked=!!config.life;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('freeWalking').checked=!!config.freeWalking;$('curvedRoads').checked=!!config.curvedRoads;$('irregularRoads').checked=!!config.irregularRoads;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
-  $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+shops.length+' shops · '+homes.length+' homes':'');
+  const total=(n,label)=>n+' '+label+(n===1?'':'s');
+  $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+
+    (streetView?' · '+[total(streetView.compiled.lots.length,'lot'),total(streetView.compiled.lamps.length,'lamp'),total(shops.length,'shop'),total(homes.length,'home')].join(' · '):'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
   inspector.reset(!!vehicleView);residentInspector.reset(!!(config.activities||config.pedestrianRecovery||config.residents));residentSlot=-1;residentRing.visible=false;
   decorateLighting();
-  if(streetView){if(themes.current)applyVisualTheme(themes.current);if(!themes.current&&!themes.pending)themes.select(desiredTheme);}
+  if(streetView){
+    $('themeStatus').textContent='';
+    themes.apply();
+  }
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
 const cap=(a,v)=>{if(a.length<1200)a.push(v);};
@@ -443,7 +461,9 @@ function connect(){
 function ping(){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ping',clientTime:Date.now()}));}
 setInterval(()=>{bestRtt=Infinity;ping();},5000);
 function fleetSettings(defaults=false){
-  const streets=$('layout').value==='streets';$('cars').disabled=$('buses').disabled=$('shops').disabled=$('homes').disabled=$('pedestrianRecovery').disabled=$('freeWalking').disabled=$('trafficDistribution').disabled=!streets;
+  const streets=$('layout').value==='streets';
+  buildingControls.update(streets);
+  $('cars').disabled=$('buses').disabled=$('pedestrianRecovery').disabled=$('freeWalking').disabled=$('trafficDistribution').disabled=!streets;
   $('curvedRoads').disabled=$('irregularRoads').disabled=!streets;if(!streets)$('freeWalking').checked=false;
   if($('freeWalking').checked){$('pedestrianRecovery').checked=true;$('pedestrianRecovery').disabled=true;}
   $('freeWalkingHelp').hidden=!$('freeWalking').checked;
@@ -451,7 +471,7 @@ function fleetSettings(defaults=false){
   $('activities').disabled=!streets||Number($('shops').value)<=0;if($('activities').disabled)$('activities').checked=false;
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
-$('layout').onchange=()=>fleetSettings(true);$('shops').oninput=()=>fleetSettings();$('residents').onchange=()=>fleetSettings();$('freeWalking').onchange=()=>fleetSettings();
+$('layout').onchange=()=>fleetSettings(true);$('residents').onchange=()=>fleetSettings();$('freeWalking').onchange=()=>fleetSettings();
 function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),homes:Number($('homes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
@@ -677,7 +697,7 @@ function updateUI(){
         ['Bedtime lamp uses',l.bedroomLampUses??0],['Switch-offs stopped at arrival',l.protectedOff??0],
         ['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim curtain operations',l.curtainOperations]]);
     }
-    $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[['Home bed positions',b.bedSlots],['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / closed curtains',s.curtains.windows+' / '+s.curtains.closed],['Curtain changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
+    $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,['Home bed positions',b.bedSlots],['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / closed curtains',s.curtains.windows+' / '+s.curtains.closed],['Curtain changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;
     if(s.residents){const r=s.residents;rows('rosterStats',[
       ['Residents (male / female)',r.total+' ('+r.male+' / '+r.female+')'],['Housed / no home assigned',r.housed+' / '+r.unassignedHome],

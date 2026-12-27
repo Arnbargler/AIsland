@@ -85,15 +85,34 @@ function addPart(batch,b,p){
   const {minX:a,minY:c,minZ:e,maxX:d,maxY:f,maxZ:g}=p;
   if(p.kind==='gable'||p.kind==='gable-end'){
     const mx=(a+d)/2,mz=(e+g)/2,alongZ=p.axis==='z';
-    const lowA=alongZ?[[a,c,e],[a,c,g]]:[[a,c,e],[d,c,e]];
-    const lowB=alongZ?[[d,c,e],[d,c,g]]:[[a,c,g],[d,c,g]];
-    const ridge=alongZ?[[mx,f,e],[mx,f,g]]:[[a,f,mz],[d,f,mz]];
+    const lowA=alongZ?[[a,p.lowLeft??c,e],[a,p.lowLeft??c,g]]:[[a,c,e],[d,c,e]];
+    const lowB=alongZ?[[d,p.lowRight??c,e],[d,p.lowRight??c,g]]:[[a,c,g],[d,c,g]];
+    const peak=p.apex??(p.mono?a:mx);
+    const ridge=alongZ?[[peak,f,e],[peak,f,g]]:[[a,f,mz],[d,f,mz]];
     if(p.kind==='gable'){
+      if(p.thickness){
+        // A standing-seam cap per slope, including the visible fascia.
+        // The high side of a mono-pitch has a wall instead of a slope.
+        const raise=([x,y,z])=>[x,y+p.thickness,z];
+        for(const edge of p.mono?[lowB]:[lowA,lowB]){
+          const slope=[edge[0],edge[1],ridge[1],ridge[0]];
+          if(p.soffit){
+            polygon(batch,b,slope,[0,-1,0],([x,,z])=>[x,z]);continue;
+          }
+          polygon(batch,b,slope.map(raise),[0,1,0],([x,,z])=>[x,z*.55]);
+          for(const i of [0,1])polygon(batch,b,[edge[i],ridge[i],raise(ridge[i]),raise(edge[i])],[0,0,i?1:-1],([x,y])=>[x,y]);
+        }
+        if(p.soffit)return;
+        for(const side of [p.mono?ridge:lowA,lowB])
+          polygon(batch,b,[side[0],side[1],raise(side[1]),raise(side[0])],[side===lowB?1:-1,0,0],([,y,z])=>[z,y]);
+        return;
+      }
       const uv=p.homeRoof?([x,,z])=>[alongZ?z:x,((alongZ?(d-a)/2:(g-e)/2)-Math.abs(alongZ?x-mx:z-mz))*Math.hypot(1,(f-c)/(alongZ?(d-a)/2:(g-e)/2))]:([x,,z])=>[x,z];
       for(const edge of [lowA,lowB])polygon(batch,b,[edge[0],edge[1],ridge[1],ridge[0]],[0,1,0],uv);
     }else{
       const i=p.end===1?1:0;
-      polygon(batch,b,[lowA[i],lowB[i],ridge[i]],alongZ?[0,0,p.end]:[p.end,0,0],([x,y,z])=>[alongZ?x:z,y]);
+      if(p.mono&&i===0)polygon(batch,b,[lowA[0],lowA[1],ridge[1],ridge[0]],[-1,0,0],([,y,z])=>[y*.62,z*1.3]);
+      polygon(batch,b,[lowA[i],lowB[i],ridge[i]],alongZ?[0,0,p.end]:[p.end,0,0],([x,y,z])=>p.verticalBoards?[y*.62,x*1.3]:[alongZ?x:z,y]);
     }
     return;
   }
@@ -103,7 +122,7 @@ function addPart(batch,b,p){
   // The neutral wood texture runs along U. On each flat face orient its
   // grain along the longer dimension: vertical jambs/mullions, horizontal
   // header/sill boards. All other surfaces retain their previous metre UV.
-  const wood=p.material==='home-wood',xy=([x,y])=>wood&&f-c>d-a?[y,x]:[x,y],zy=([,y,z])=>wood&&f-c>g-e?[y,z]:[z,y],xz=([x,,z])=>wood&&g-e>d-a?[z,x]:[x,z];
+  const wood=p.material==='home-wood',xy=([x,y])=>p.verticalBoards?[y*.62,x*1.3]:wood&&f-c>d-a?[y,x]:[x,y],zy=([,y,z])=>p.verticalBoards?[y*.62,z*1.3]:wood&&f-c>g-e?[y,z]:[z,y],xz=([x,,z])=>wood&&g-e>d-a?[z,x]:[x,z];
   quad(batch,b,front,[0,0,1],xy);
   quad(batch,b,[[d,c,e],[a,c,e],[a,f,e],[d,f,e]],[0,0,-1],xy);
   quad(batch,b,[[d,c,g],[d,c,e],[d,f,e],[d,f,g]],[1,0,0],zy);

@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
+import {legacyWorld} from './legacy-homes.js';
 
 function household(){
-  const k=new Kernel({...DEFAULT_CONFIG,layout:'streets',size:300,count:2,homes:1,shops:0,cars:0,buses:0,residents:true,life:true,clockRate:24});
+  // These regression scenarios rely on the two single rooms and shared
+  // bedside switch stance of the original bungalow.
+  const config={...DEFAULT_CONFIG,layout:'streets',size:300,count:2,homes:1,shops:0,cars:0,buses:0,residents:true,life:true,clockRate:24};
+  const k=new Kernel(config,legacyWorld(config));
   k.clock.units=16*3600*120; // 23:00
   for(const r of k.life.people.values()){
     r.at=k.clock.elapsed;

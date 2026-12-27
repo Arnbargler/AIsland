@@ -8,7 +8,7 @@ const baseFamilies=Object.freeze({
   homes:{manifest:'/homes/manifest.json',image:'/homes/home-atlas.png'},
   homeNormal:{manifest:'/homes/manifest.json',image:'/homes/home-normal.png'},
   interiors:{manifest:'/interiors/manifest.json',image:'/interiors/interior-atlas.png'},
-  curtains:{manifest:'/curtains/manifest.json',image:'/curtains/curtain-atlas.png'}
+  curtains:{manifest:'/curtains/manifest.json',image:'/themes/'+DEFAULT_VISUAL_THEME+'/curtains.png'}
 });
 async function json(url){const r=await fetch(url);if(!r.ok)throw Error('Cannot load '+url);return r.json();}
 function image(url){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Cannot load '+url));i.src=url;});}
@@ -41,19 +41,19 @@ export function resolveThemePatches(overlay,manifests,sheetSizes){
 }
 // Load then install a complete pack. Reconstruct existing atlas layouts in
 // CPU canvases; patch sheets are never themselves uploaded to the GPU.
-export async function loadVisualTheme(id){
+export async function loadVisualTheme(id=DEFAULT_VISUAL_THEME){
   if(!Object.hasOwn(VISUAL_THEMES,id))throw Error('Unknown visual theme');
-  const theme=visualTheme(id),prefix='/themes/'+id+'/',modern=id!==DEFAULT_VISUAL_THEME;
+  const theme=visualTheme(id),prefix='/themes/'+id+'/';
   const manifestUrls=[...new Set(Object.values(baseFamilies).map(f=>f.manifest))],manifestData=Object.fromEntries(await Promise.all(manifestUrls.map(async url=>[url,await json(url)])));
   const manifests=Object.fromEntries(Object.entries(baseFamilies).map(([family,f])=>[family,manifestData[f.manifest]]));
-  const overlay=modern?await json(prefix+'manifest.json'):null;
-  if(overlay&&overlay.id!==id)throw Error('Incorrect visual theme');
+  const overlay=await json(prefix+'manifest.json');
+  if(overlay.id!==id)throw Error('Incorrect visual theme');
   const [baseImages,patchImages]=await Promise.all([
-    Promise.all(Object.entries(baseFamilies).map(async ([family,f])=>[family,await image(modern&&family==='curtains'?prefix+'curtains.png':f.image)])).then(Object.fromEntries),
-    modern?Promise.all(['large.png','small.png'].map(async file=>[file,await image(prefix+file)])).then(Object.fromEntries):{}
+    Promise.all(Object.entries(baseFamilies).map(async ([family,f])=>[family,await image(f.image)])).then(Object.fromEntries),
+    Promise.all(['large.png','small.png'].map(async file=>[file,await image(prefix+file)])).then(Object.fromEntries)
   ]);
-  if(modern)patchImages['curtains.png']=baseImages.curtains;
-  const patches=overlay?resolveThemePatches(overlay,manifests,patchImages):new Map(),allocated=[],pack={theme};
+  patchImages['curtains.png']=baseImages.curtains;
+  const patches=resolveThemePatches(overlay,manifests,patchImages),allocated=[],pack={theme};
   try{
     const textures={};
     for(const [family,base] of Object.entries(baseImages)){
@@ -77,27 +77,16 @@ export async function loadVisualTheme(id){
     return pack;
   }catch(e){allocated.forEach(t=>t.dispose());throw e;}
 }
-// At most one current generation. Rapid choices discard late completions;
-// failed downloads retain current art. No world or socket mutation.
-export function createThemeSwitcher({load=loadVisualTheme,install,onStatus=()=>{}}){
-  let current=null,generation=0,pending=null;
-  async function select(id){
-    if(!Object.hasOwn(VISUAL_THEMES,id))return false;
-    const request=++generation;
-    if(current?.theme.id===id){pending=null;onStatus('ready',id);return true;}
-    pending=id;onStatus('loading',id);
-    let next;
-    try{
-      next=await load(id);
-      if(request!==generation){next.dispose();return false;}
-      // All files are ready; swap view materials synchronously, then free
-      // old maps. No partially mixed style is presented on failure.
-      try{install(next);}catch(e){if(current)install(current);throw e;}
-      const old=current;current=next;pending=null;old?.dispose();onStatus('ready',id);return true;
-    }catch(e){
-      next?.dispose();if(request!==generation)return false;
-      pending=null;onStatus('error',id,e.message);return false;
-    }
+// Reuse one set of textures over resets. The install callback always
+// references the current views, even if a reset finishes during download.
+export function createTextureCache({load=loadVisualTheme,install,onError}){
+  let current=null,pending=null;
+  function apply(){
+    if(current){install(current);return;}
+    if(!pending)pending=load().then(pack=>{
+      try{install(pack);current=pack;}catch(e){pack.dispose();throw e;}
+    }).catch(e=>onError(e.message)).finally(()=>{pending=null;});
+    return pending;
   }
-  return {select,get current(){return current;},get pending(){return pending;},dispose(){generation++;pending=null;current?.dispose();current=null;}};
+  return {apply,get current(){return current;}};
 }

@@ -91,8 +91,8 @@ Names may coincide; the ID, not a display name, uniquely identifies people.
 All initial residents are male or female, aged 30. Selection and assignments
 are deterministic from seed and IDs; separate purpose-keyed profile draws
 do not consume movement or map RNG. Date of birth is currently 1925-01-01
-relative to a provisional 1955-01-01 date anchor appropriate to the chosen
-visual era. Age is derived from dates. These are placeholder calendar dates,
+relative to a provisional 1955-01-01 date anchor independent of house style.
+Age is derived from dates. These are placeholder calendar dates,
 originally not a running clock or an aging policy. The [civil clock](RESIDENT_LIFE.md) now uses this anchor; age remains frozen at 30 until lifecycle work. A future chosen calendar can replace
 the anchor. Living status, nullable death date, empty parent IDs and derived
 child lookup are the lifecycle foundation. No birth/death/aging events, child
@@ -117,12 +117,11 @@ collision constraints. No jaywalking or rule-breaking mechanism added yet.
 ## Household and bed assignment
 
 Each home is currently one unit (`buildingId:unit:0`). Unit/bed/slot IDs
-are distinct from household membership and physical occupancy. Existing
-houses remain authored with two single sleeping positions each. The reusable
-furniture catalogue now also supports `double-bed-v1` with two distinct
-reachable sleep use positions and explicit `sleepCapacity:2`; it is
-available to authored layouts and tested through the same compiler, **not**
-substituted into the current standard home recipes.
+are distinct from household membership and physical occupancy. Each [small house](PHASE3_HOMES.md) has three sleep positions. A
+`double-bed-v2` has an approach and lamp on either side, with two distinct
+slots on one furniture instance. The separate single bed is oriented to
+leave the aisle on the accessible side. A full 500-house city has 1,500
+physical bed positions.
 
 The generator groups compiled sleep slots by furniture instance, checks
 single/double capacity, and reserves double beds first with one male and

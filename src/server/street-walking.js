@@ -49,7 +49,7 @@ export class StreetWalking {
         return d(i)-d(j)||k.id[i]-k.id[j];
       });
       const targets=b.slots.filter(s=>s.role==='sleep').map(s=>s.position);
-      for(const [n,i] of order.slice(0,2).entries())if(targets.length&&this.plan(i,targets[n%targets.length].x,targets[n%targets.length].z)){
+      for(const [n,i] of order.slice(0,targets.length).entries())if(this.plan(i,targets[n].x,targets[n].z)){
         used.add(i);this.initialHomeVisits++;
       }
     }

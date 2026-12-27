@@ -3,7 +3,23 @@
 import {compileRoomFinishes} from './home-interiors.js';
 import {windowHash} from './windows.js';
 const freeze=record=>Object.freeze(Object.fromEntries(Object.entries(record).map(([k,v])=>[k,Object.freeze(v)])));
+// New cladding, joinery and standing seams use existing neutral tiles.
+// Keep the legacy random palettes independent of new contemporary colours.
+const contemporary={
+  'cedar-honey':{surface:'home-siding-photo',color:0xd08c4a},
+  'eucalyptus':{surface:'home-siding-photo',color:0x829779},
+  'barn-red':{surface:'home-siding-photo',color:0xb8553d},
+  'vanilla':{surface:'home-siding-photo',color:0xfae7c0},
+  'ivory-render':{surface:'home-stone',color:0xffefd4},
+  'terracotta':{surface:'home-stone',color:0xcd7855},
+  'bronze-seam':{surface:'home-siding-photo',color:0x5c463a},
+  'smoked-bronze':{surface:'home-wood',color:0x422f24},
+  'honey-oak':{surface:'home-wood',color:0xe3a258},
+  'deep-teal':{surface:'home-wood',color:0x196a61},
+  'saffron':{surface:'home-wood',color:0xe69923}
+};
 export const HOME_FINISHES=freeze({
+  ...contemporary,
   'paint-white': {surface:'home-wood',color:0xf7f5ed},
   'paint-cream': {surface:'home-wood',color:0xe7d4ac},
   'paint-green': {surface:'home-wood',color:0x55725b},
@@ -35,11 +51,20 @@ export const HOME_PALETTES=freeze({
   cottage:{windowFrame:'paint-green',windowSill:'paint-cream',door:'paint-green',fascia:'paint-cream',shutter:'paint-green'},
   suburban:{windowFrame:'paint-cream',windowSill:'paint-cream',door:'paint-cream',fascia:'paint-white',shutter:'paint-cream'}
 });
+const trim=(cladding,accent,entry,door)=>({
+  cladding,accent,entry,door,cover:'bronze-seam',windowFrame:'smoked-bronze',windowSill:'smoked-bronze',fascia:'smoked-bronze',deck:'honey-oak'
+});
+export const SMALL_HOME_PALETTES=freeze({
+  cedar:trim('cedar-honey','cedar-honey','cedar-honey','deep-teal'),
+  sage:trim('eucalyptus','eucalyptus','eucalyptus','honey-oak'),
+  clay:trim('ivory-render','terracotta','ivory-render','saffron'),
+  twin:trim('barn-red','vanilla','honey-oak','saffron')
+});
 const paletteIds=Object.freeze(Object.keys(HOME_PALETTES));
 const roleIds=Object.freeze(Object.keys(HOME_PALETTES.traditional));
 const windowRoles=['frame','sill','shutter'];
 const shellSurfaces={brick:'home-brick',siding:'home-siding-photo',roof:'home-shingles'};
-export const HOME_SHELL_OPTIONS=freeze(Object.fromEntries(Object.entries(shellSurfaces).map(([role,surface])=>[role,Object.keys(HOME_FINISHES).filter(id=>HOME_FINISHES[id].surface===surface)])));
+export const HOME_SHELL_OPTIONS=freeze(Object.fromEntries(Object.entries(shellSurfaces).map(([role,surface])=>[role,Object.keys(HOME_FINISHES).filter(id=>!Object.hasOwn(contemporary,id)&&HOME_FINISHES[id].surface===surface)])));
 const trimIds=Object.keys(HOME_FINISHES).filter(id=>['home-wood','home-stone'].includes(HOME_FINISHES[id].surface));
 
 const fail=m=>{throw Error('Invalid building appearance: '+m);};
@@ -55,16 +80,27 @@ function overrides(o,keys,name){
 // Old authored maps omit appearance and get a deterministic palette.
 export function compileHomeFinishes(b,seed,authored={}){
   record(authored,['palette','roles','windows','shell','rooms'],'appearance');
-  const palette=Object.hasOwn(authored,'palette')?authored.palette:paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
-  if(typeof palette!=='string'||!Object.hasOwn(HOME_PALETTES,palette))fail('palette');
+  const palettes=b.style?SMALL_HOME_PALETTES:HOME_PALETTES;
+  const palette=Object.hasOwn(authored,'palette')?authored.palette:b.style??paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
+  if(typeof palette!=='string'||!Object.hasOwn(palettes,palette))fail('palette');
   const roleOverrides=Object.hasOwn(authored,'roles')?authored.roles:{};
   overrides(roleOverrides,roleIds,'roles');
-  const roles={...HOME_PALETTES[palette],...roleOverrides};
+  const roles={...palettes[palette],...roleOverrides};
   const windowOverrides=Object.hasOwn(authored,'windows')?authored.windows:{};
   record(windowOverrides,b.windows.map(w=>w.part),'windows');
   for(const [id,finishes] of Object.entries(windowOverrides))overrides(finishes,windowRoles,'windows.'+id);
-  const windows=b.windows.map(w=>({...w,finish:Object.freeze({frame:roles.windowFrame,sill:roles.windowSill,shutter:roles.shutter,...(windowOverrides[w.part]??{})})}));
+  const windowDefaults={frame:roles.windowFrame,sill:roles.windowSill};
+  if(roles.shutter)windowDefaults.shutter=roles.shutter;
+  const windows=b.windows.map(w=>({...w,finish:Object.freeze({...windowDefaults,...(windowOverrides[w.part]??{})})}));
   const shellOverrides=Object.hasOwn(authored,'shell')?authored.shell:{};
+  if(b.style){
+    record(shellOverrides,['cladding','accent','entry'],'shell');
+    for(const [role,id] of Object.entries(shellOverrides)){
+      if(typeof id!=='string'||!Object.hasOwn(contemporary,id))fail('shell.'+role);
+      roles[role]=id;
+    }
+    return {appearance:Object.freeze({palette,roles:Object.freeze(roles),rooms:compileRoomFinishes(b,seed,Object.hasOwn(authored,'rooms')?authored.rooms:{})}),windows};
+  }
   record(shellOverrides,Object.keys(HOME_SHELL_OPTIONS),'shell');
   const shell={};
   for(const [role,choices] of Object.entries(HOME_SHELL_OPTIONS)){

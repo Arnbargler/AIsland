@@ -62,8 +62,8 @@ test('sleep completes on the civil deadline even after a live rate change; needs
   runUntil(k,()=>k.life.counters.finished.sleep===1);
   assert.ok(k.life.values(r).energy>70);assert.equal(k.activities.claims.size,0);
 });
-test('two household members cannot simultaneously claim one table; no home leaves explicit unmet needs; deterministic replay',()=>{
-  const c={...config,count:3},a=new Kernel(c),b=new Kernel(c);
+test('three residents contend for two table positions; no home leaves explicit unmet needs; deterministic replay',()=>{
+  const c={...config,count:4},a=new Kernel(c),b=new Kernel(c);
   for(const k of [a,b])for(const r of k.life.people.values()){
     Object.assign(r.need,{hunger:5,energy:100,hygiene:100,social:100,comfort:100,privacy:100});r.meal=2;k.life.decisions.set(r.id,1);
   }

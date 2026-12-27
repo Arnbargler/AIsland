@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Kernel,DEFAULT_CONFIG,validateConfig} from '../src/server/kernel.js';
-import {generateWorld,compileWorld} from '../src/shared/world.js';
+import {generateWorld} from './legacy-homes.js';
+import {compileWorld} from '../src/shared/world.js';
 import {BUILDING_CATALOG,BUNGALOW_RECIPE,COTTAGE_RECIPE,transformPoint} from '../src/shared/buildings.js';
 import {VEHICLE_PROFILES,vehicleBody,WALK_RADIUS,inRect} from '../src/shared/mobility.js';
 import {makeBuildingView} from '../src/client/building-view.js';
@@ -39,7 +40,7 @@ test('shared residential floor plan, real parking, compact and flexible authored
 });
 
 test('every furniture and light control position can be reached from the street and back on both house designs',()=>{
-  const k=new Kernel({...config,count:1,homes:6});
+  const k=new Kernel({...config,count:1,homes:6},generateWorld(config));
   const c=k.world.streetGeometry;
   let visits=0;
   for(const b of c.buildings){
@@ -113,7 +114,7 @@ test('houses and active shops coexist; homes are not commercial venues, mixed be
   assert.throws(()=>validateConfig({...config,homes:501}),/home count/);
   assert.equal(parseOptions(['--layout=streets','--homes=6'],{}).config.homes,6);
   const k=new Kernel({...config,homes:6,shops:6,activities:true,count:1000,cars:100,buses:20,trafficDistribution:'distributed'});
-  assert.equal(k.activities.venues.size,6);assert.equal(k.stats().buildings.initialHomeVisits,12);
+  assert.equal(k.activities.venues.size,6);assert.equal(k.stats().buildings.initialHomeVisits,18);
   const ids=new Set(k.world.streetGeometry.buildings.map(b=>b.lot));assert.equal(ids.size,12);
   for(let i=0;i<3600;i++){k.step();if(i%600===0)assert.ok(k.verify());}
   assert.ok(k.verify());assert.equal(k.failedPlans,0);assert.equal(k.activities.stats().planFailures,0);

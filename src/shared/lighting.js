@@ -1,6 +1,8 @@
 // Fixture, room and circuit descriptors derive from the same local coordinate
 // system as every other modular building part. No render/physics dependency.
 import {GLASS_OPACITY,CURTAIN_OPACITY} from './windows.js';
+// Keep the room shader, compiler validation and texture stride in step.
+export const FIXTURES_PER_ROOM=3;
 export const LIGHT_MODELS=Object.freeze({
   ceiling:Object.freeze({color:0xffedcb,brightness:.78,range:5.5}),
   porch:Object.freeze({color:0xffcc80,brightness:.65,range:4}),
@@ -23,15 +25,17 @@ export function compileLighting(b,recipe){
   const unit=b.id+':unit:0',circuits=[],switches=[],fixtures=[];
   const rooms=(b.rooms??[{id:'shop',minX:-recipe.width/2,maxX:recipe.width/2,minZ:-recipe.depth,maxZ:0}]).map(r=>({...r,id:unit+':room:'+r.id,room:r.id}));
   const home=b.kind==='home';
-  const ceiling=home?recipe.parts.find(p=>p.kind==='gable').minY:recipe.parts.find(p=>p.id==='roof-slab').minY;
+  const ceiling=recipe.ceilingHeight??(home?recipe.parts.find(p=>p.kind==='gable').minY:recipe.parts.find(p=>p.id==='roof-slab').minY);
   function control(key,kind,label,room,initial,sw){
     const id=unit+':lights:'+key,role=kind==='porch'?'outside':'inside';
     circuits.push({id,unit,kind,role,room,label,initial});
     switches.push({id:unit+':switch:'+key,circuit:id,unit,kind,role,room,label,building:b.id,...sw});
     return id;
   }
-  function plate({x,z,approach}){
-    return {axis:'z',normal:{x:-b.front.x,z:-b.front.z},local:{x,y:1.30,z},position:localPoint(b,x,z),approach:localPoint(b,...approach)};
+  function plate({x,z,approach,normal:[nx,nz]=[0,-1]}){
+    if(!((Math.abs(nx)===1&&nz===0)||(Math.abs(nz)===1&&nx===0)))throw Error('Invalid switch normal in '+recipe.id);
+    return {axis:nx?'x':'z',normal:{x:b.right.x*nx+b.front.x*nz,z:b.right.z*nx+b.front.z*nz},
+      local:{x,y:1.30,z},position:localPoint(b,x,z),approach:localPoint(b,...approach)};
   }
   const frontZ=home?-.245:-.425;
   // The two grocery ceiling spots still share their original circuit.
@@ -41,27 +45,44 @@ export function compileLighting(b,recipe){
     const circuit=control(home?'ceiling:'+r.room:'inside','ceiling',sw.label,r.id,!home,plate(sw));
     const count=home?1:2;
     for(let i=0;i<count;i++){
-      const x=(r.minX+r.maxX)/2,z=r.minZ+(r.maxZ-r.minZ)*(i+.5)/count;
+      const [x,z]=sw.ceiling??[(r.minX+r.maxX)/2,r.minZ+(r.maxZ-r.minZ)*(i+.5)/count];
       fixtures.push({id:r.id+':ceiling:'+i,circuit,unit,room:r.id,model:'ceiling',local:{x,y:ceiling-.11,z},
         position:localPoint(b,x,z),direction:{x:0,y:-1,z:0},...LIGHT_MODELS.ceiling});
     }
   }
-  const exterior=control('outside','porch','Porch',null,false,plate({x:1.01,z:frontZ,approach:[0,-1.15]}));
-  const porchX=home?0:recipe.width/2-.30,porchY=home?2.63:2.2;
-  fixtures.push({id:unit+':porch',circuit:exterior,unit,room:null,model:'porch',local:{x:porchX,y:porchY,z:.12},
-    position:localPoint(b,porchX,.12),direction:{x:b.front.x,y:0,z:b.front.z},...LIGHT_MODELS.porch});
+  const exterior=control('outside','porch','Porch',null,false,plate(recipe.porchControl??{x:1.01,z:frontZ,approach:[0,-1.15]}));
+  const porch=recipe.porchLights??[[home?0:recipe.width/2-.30,.12]];
+  for(const [i,[x,z]] of porch.entries()){
+    fixtures.push({id:unit+':porch'+(porch.length===1?'':':'+i),circuit:exterior,unit,room:null,model:'porch',
+      local:{x,y:recipe.porchLights?2.12:home?2.63:2.2,z},sconce:!!recipe.porchLights,
+      position:localPoint(b,x,z),direction:{x:b.front.x,y:0,z:b.front.z},...LIGHT_MODELS.porch});
+  }
 
   // Furniture identity follows an authored placement even after a move.
-  // The room lookup has space for a ceiling and one portable source.
-  const furnished=new Set();
+  // A pair of nightstands needs two independently addressable sources.
+  const furnished=new Map();
   if(home)for(const f of b.furniture){
     const mount=f.lamp;if(!mount)continue;
     const {model,baseY,position,approach}=mount,light=LIGHT_MODELS[model];
     const local=toLocal(b,position,baseY+light.height),room=findRoom(rooms,local.x,local.z);
-    if(!room||furnished.has(room.id))throw Error('Invalid lamp placement: one lamp per home room, '+f.id);
-    furnished.add(room.id);
+    const count=furnished.get(room?.id)??0;
+    if(!room||count>=FIXTURES_PER_ROOM-1)throw Error('Invalid lamp placement: expected a room with an unused lamp position, '+f.id);
+    furnished.set(room.id,count+1);
     const key='lamp:'+f.placement,fixture=unit+':'+key;
-    const circuit=control(key,'lamp',light.label,room.id,false,{fixture,support:f.id,position:mount.control,
+    // Name a matching pair by position in the plan for the resident
+    // inspector. Stable IDs stay attached to the movable furniture.
+    const other=count&&fixtures.find(v=>v.room===room.id&&v.model===model);
+    let label=light.label;
+    if(other){
+      const dx=local.x-other.local.x,dz=local.z-other.local.z;
+      const sides=Math.abs(dx)>Math.abs(dz)?['Left','Right']:['Rear','Front'];
+      const second=Number((Math.abs(dx)>Math.abs(dz)?dx:dz)>0);
+      label=sides[second]+' '+light.label.toLowerCase();
+      const prior=sides[1-second]+' '+light.label.toLowerCase();
+      circuits.find(c=>c.id===other.circuit).label=prior;
+      switches.find(s=>s.circuit===other.circuit).label=prior;
+    }
+    const circuit=control(key,'lamp',label,room.id,false,{fixture,support:f.id,position:mount.control,
       local:toLocal(b,mount.control,local.y),approach});
     fixtures.push({id:fixture,circuit,unit,model,room:room.id,support:f.id,baseY,local,position,
       direction:{x:0,y:-1,z:0},...light});
