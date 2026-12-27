@@ -11,6 +11,9 @@ export const SURFACE_NAMES=Object.keys(SURFACE);
 export const SURFACE_SPEED=Object.freeze([.8,1,1,1,1,1]);
 export const isRoad=s=>s===SURFACE.road||s===SURFACE.crosswalk;
 const CELL=12;
+// Expanding both axes of a rotated solid can bring its corner into a
+// neighbouring bucket by up to sqrt(2) radii. The sweep itself stays exact.
+const SOLID_PAD=WALK_RADIUS*Math.SQRT2;
 const aabb=(x,z,r)=>({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
 function contains(r,x,z){
   if(!r.points||r.points.length!==3)return inRect(r,x,z);
@@ -53,6 +56,7 @@ export class WalkingSpace{
     // Outdoor travel cannot silently enter a building: all building shells
     // have explicit doorway transitions. Inside uses the compiled clear aisles.
     const solids=[...g.buildings.map(b=>({...b.bounds,id:b.id})),...g.lamps.map(l=>({...aabb(l.x,l.z,LAMP_BASE_RADIUS),id:l.id}))];
+    for(const {yard} of g.buildings)if(yard)solids.push(...yard.solids);
     this.surfaces=new Buckets(b,surfaces);this.solids=new Buckets(b,solids);
     this.roadCorners=new Buckets(b,roadCornerChamfers(g));
     this.crossings=new Buckets(b,g.crossings.map((r,i)=>({i,...expanded(r,WALK_RADIUS+.02)})));
@@ -71,11 +75,11 @@ export class WalkingSpace{
     return this.roadCorners.any(shape.minX,shape.minZ,shape.maxX,shape.maxZ,0,r=>overlap(shape,r,0,true));
   }
   clear(x,z,nx,nz){
-    return !this.solids.any(x,z,nx,nz,WALK_RADIUS,r=>hitsRect(x,z,nx,nz,r,WALK_RADIUS));
+    return !this.solids.any(x,z,nx,nz,SOLID_PAD,r=>hitsRect(x,z,nx,nz,r,WALK_RADIUS));
   }
   blockingSolid(x,z,nx,nz){
     let best=null,distance=Infinity;
-    this.solids.any(x,z,nx,nz,WALK_RADIUS,r=>{
+    this.solids.any(x,z,nx,nz,SOLID_PAD,r=>{
       if(!hitsRect(x,z,nx,nz,r,WALK_RADIUS))return false;
       const d=Math.hypot(Math.max(r.minX-x,0,x-r.maxX),Math.max(r.minZ-z,0,z-r.maxZ));
       if(d<distance||(d===distance&&r.id<best?.id)){distance=d;best=r;}return false;

@@ -1,3 +1,4 @@
+import {compileBackyard} from './backyards.js';
 import {SMALL_HOUSES,smallHouseRecipes} from './small-houses.js';
 import {MEDIUM_HOUSES,mediumHouseRecipes} from './medium-houses.js';
 export {SMALL_HOUSES,MEDIUM_HOUSES};
@@ -121,6 +122,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
       const w=lot.frame?.width??(Math.abs(right.x)*(lot.bounds.maxX-lot.bounds.minX)+Math.abs(right.z)*(lot.bounds.maxZ-lot.bounds.minZ));
       const d=lot.frame?.depth??(Math.abs(front.x)*(lot.bounds.maxX-lot.bounds.minX)+Math.abs(front.z)*(lot.bounds.maxZ-lot.bounds.minZ));
       if(w<recipe.fit.width-1e-6||d<recipe.fit.depth-1e-6)fail('home lot too small '+p.id);
+      if(recipe.yard)b.yard=compileBackyard(b,recipe,d,seed);
       lot.footprint=worldRect(b,{minX:-w/2+recipe.fit.side-offset,maxX:w/2-recipe.fit.side-offset,minZ:-(d-recipe.frontSetback-recipe.fit.back),maxZ:0});
     }
     if(!fits(b.bounds,lot.footprint))fail('shell outside lot footprint '+p.id);
@@ -212,7 +214,10 @@ export function selectHomePlacements(streets,count,occupied=[],profile,roadFrame
     if(!choice)shortage();
     choice.used=true;
     const l=choice.l,width=Math.min(choice.width,Math.ceil(Math.max(recipe.fit.width,recipe.width+2)));
-    l.start+=(l.width-width)/2;l.width=width;l.depth=Math.min(l.depth,Math.ceil(recipe.fit.depth+1));
+    l.start+=(l.width-width)/2;l.width=width;
+    // Reuse the depth already cleared by the lot placer. A side parking
+    // bay is outside the garden, which follows the offset facade instead.
+    l.depth=Math.min(l.depth,recipe.yard?recipe.frontSetback+2*recipe.depth:Math.ceil(recipe.fit.depth+1));
     placements[rank]={id:'home-'+l.id,lot:l.id,recipe:recipe.id,furniture:recipe.furniture.map(p=>({...p}))};
   }
   return placements;

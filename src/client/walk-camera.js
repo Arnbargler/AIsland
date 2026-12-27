@@ -26,10 +26,17 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
         if(fn(ix,iz))return true;
     return false;
   }
+  function indexSolid(r){
+    const p=expanded(r,radius);p.level=r.level??0;
+    visit(p.minX,p.minZ,p.maxX,p.maxZ,(x,z)=>{const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);});
+  }
+  for(const r of rectangles)indexSolid(r);
   // Floor changes are possible only across the open half landing. Index
   // stairwells alongside walls so looking up the grade is a local query.
   const stairCells=new Map();
-  for(const {stairs:s,bounds:r} of buildings)if(s){
+  for(const {stairs:s,bounds:r,yard} of buildings){
+    if(yard)for(const part of yard.solids)indexSolid(part);
+    if(!s)continue;
     visit(r.minX,r.minZ,r.maxX,r.maxZ,(x,z)=>{
       const k=key(x,z);
       if(!stairCells.has(k))stairCells.set(k,[]);
@@ -48,10 +55,6 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
       return;
     }
     elevation=level*STOREY_HEIGHT;
-  }
-  for(const r of rectangles){
-    const p=expanded(r,radius);p.level=r.level??0;
-    visit(p.minX,p.minZ,p.maxX,p.maxZ,(x,z)=>{const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);});
   }
   function clear(x,z,nx=x,nz=z){
     if(!within(x,z)||!within(nx,nz)||(!level&&doors?.blocked(x,z,nx,nz,radius)))return false;

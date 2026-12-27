@@ -53,9 +53,12 @@
     <button id="shopClose" type="button" hidden>Shop close-up</button>
     <button id="shopInterior" type="button" hidden>Shop interior</button>
     <label class="field" id="homeStyleRow" hidden>Home design <select id="homeStyle"></select></label>
-    <button id="homeClose" type="button" hidden>Home close-up</button>
-    <button id="homeInterior" type="button" hidden>Home interior</button>
-    <button id="homeUpper" type="button" hidden>Upper floor</button>
+    <div class="home-views">
+      <button id="homeClose" type="button" hidden>Home close-up</button>
+      <button id="homeInterior" type="button" hidden>Home interior</button>
+      <button id="homeBackyard" type="button" hidden>Backyard</button>
+      <button id="homeUpper" type="button" hidden>Upper floor</button>
+    </div>
     <label class="check" id="roofRow" hidden><input id="hideRoofs" type="checkbox"> Hide roofs and ceilings (inspection)</label>
     <p id="buildingTextureStatus" class="muted" role="status" hidden></p>
     <p id="homeTextureStatus" class="muted" role="status" hidden></p>
@@ -100,6 +103,7 @@
     <p id="textureStatus" class="muted" role="status"></p>
     <label class="field">Marker size <select id="markerScale"><option value="1">Physical (1×)</option><option value="2">2×</option><option value="3" selected>3× overview</option><option value="5">5×</option></select></label>
     <label class="check"><input id="grid" type="checkbox" checked> Show grid</label>
+    <label class="check" id="showLotsRow" hidden><input id="showLots" type="checkbox"> Show lot outlines</label>
     <label class="check"><input id="interpolate" type="checkbox" checked> Interpolate snapshots</label>
     <label class="check"><input id="aa" type="checkbox" checked> Antialiasing</label>
     <label class="check"><input id="uncapped" type="checkbox"> Uncap rendering (benchmark)</label>

@@ -1,6 +1,14 @@
 # Handoff — 2026-12-27
 
-## Current milestone — [four medium houses](MEDIUM_HOUSES.md)
+## Current milestone — [medium house backyards](MEDIUM_HOUSES.md#backyards)
+
+Pull and restart Colossus, then hard-refresh Thinker. Select a medium design under **G → Home design** and click **Backyard**. The four gardens have individual layouts and repeatable seeded planting. The default overlay for lot boundaries and vacant plots is off. Restore it with **G → Show lot outlines**. For an old saved map with short lots, regenerate for full gardens.
+
+Only the four medium house recipes provide garden plans. Use the space behind the rear wall up to the shell width and depth, excluding open parking bays. Keep the side access strip and gaps in the screens clear. Screens, planter boxes, tree trunks and shrubs share the outdoor walking and first-person collision geometry. Rear doors, garden activities and parks remain future work. No added lights, dependencies, network fields or per-tick gardening work.
+
+**Verification** — All 351 tests passed. Chromium with software WebGL covered day views of all four gardens, switching from floor cutaways, the overlay and small house controls. A local seed 42 run with 1,000 Sims and 550 vehicles produced 150 gardens, 1,801 bed spaces and 350 parking spaces. The garden solids cleared the public route strips and the kernel passed verification at spawn and every 300 ticks through tick 1,200. The static garden meshes totalled 47 spatial batches, 408,048 triangles and 21.2 MiB in vertex and index arrays before camera culling. Check sustained frame rate on Thinker.
+
+### Previous milestone — [four medium houses](MEDIUM_HOUSES.md)
 
 Tern joins Juniper, Canyon and Driftwood. The new 7.4 × 8.8 m two-storey home has an apricot front door, pale timber, teal siding, a single sloping roof and an open parking bay on the left. Upstairs are a double bedroom with a desk, two private singles and a full bathroom. The kitchen, WC and laundry are downstairs. The route to the kitchen runs along the TV wall so occupied sofa seats cannot block it. Keep residential interiors open, the front door swinging inward, separate light controls, 16 shadow slots and the 12 m instant radius. Vehicle parking remains a layout provision only.
 

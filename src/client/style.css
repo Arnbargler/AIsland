@@ -43,6 +43,7 @@
 #firstPerson[aria-pressed=true]{background:#35515b;border-color:#83aaad;color:#b9f5e4} .top nav{flex-wrap:wrap}
 
 #homeStyle{width:170px;max-width:62%}
+.home-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #buildingControls input[type=number]{width:72px;padding:3px 5px;text-align:right;color:var(--accent);font-variant-numeric:tabular-nums}
 #buildingControls .field{margin:10px 0 4px}
 #bedCapacity{margin:4px 0 9px}

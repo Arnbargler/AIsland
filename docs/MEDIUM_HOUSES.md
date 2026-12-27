@@ -9,6 +9,23 @@
 
 Footprints include enclosed garages. Each home has a 3 m setback, a separate path to an inward-opening single front door, an unblocked inner passage, and one 2.9 × 5.2 m vehicle space. Both garages have a light switch and a pedestrian opening into the house. The vehicle shutters stay closed. The current test traffic does not enter driveways. Interior passages remain open. The shared family table uses four chairs and two standing eating positions at the ends.
 
+## Backyards
+
+Only medium house recipes include a backyard. Its width matches the rear wall, including an enclosed garage and excluding an open parking bay. Depth is the smaller of the house depth and the space left behind the house. A deeper custom lot can therefore have at most one house footprint of backyard. Generated lots retain their pre-cleared 18 m depth.
+
+| Design | Yard on a standard lot | Layout |
+|---|---|---|
+| Juniper | 8 × 6.2 m | Corner screen, sheltered courtyard and limestone paving |
+| Canyon | 14 × 4.8 m | Two trees, central lawn opening and wide terrace |
+| Driftwood | 10.4 × 6.2 m | Timber deck, stepping stones and a long planted screen |
+| Tern | 7.4 × 6.2 m | Small paved patio, stepping stones and wraparound flower beds |
+
+Select a medium home under **G → Home design** and click **Backyard**. Drag to orbit around the same instance as the floor previews. **Show lot outlines** in G toggles the boundaries and vacant footprints. Both overlays start hidden. Approach a yard on foot from outside through the open side or rear. Front doors, room uses and Sim routines are unchanged.
+
+Each recipe carries its layout. The shared compiler places it from the same facade origin and orientation as the house, including the sideways shift for a driveway. The world seed, placement ID and planting position control the tree and shrub shapes, flower colours, rotation and size. The same saved lot keeps the same garden. On shallow existing lots, a strip under 4.65 m gets a compact border, or plain grass if under 2.2 m. Regenerate the map for full gardens on previously shortened lots.
+
+Screens, cedar troughs, shrub cores and trunks share collision rectangles across outdoor Sim movement and the first-person camera. Openings and a clear strip along the rear wall provide access. Flower beds, stepping stones and terrace finishes are low ground details and keep the lawn's movement height and speed. Yards add no private room, activity slot or light. The client groups static geometry by 96 m cell with one shared material and uses existing shadow settings.
+
 ## Tern
 
 Look for the apricot door, pale ash ground floor and marine teal siding under a roof that rises to the right. The dining window faces the street. A path past the TV keeps the rear kitchen accessible when both sofa seats are occupied. The WC and laundry share a room beside the stairs.
@@ -31,4 +48,4 @@ The default preset has 350 small and 150 medium homes, 100 groceries, 1,801 bed 
 - The compiler builds a clear aisle graph per floor and joins it through a two-flight staircase. Floors are 2.85 m apart. Treads, upper slab, guard and central divider use the same bounds as the half landing. The local observer and the server interpolate the grade over each run. Household claims, collision, obstruction checks and reach tests distinguish stacked rooms. Occupants upstairs cannot hold the entrance open.
 - Snapshot v3 keeps the pedestrian and vehicle record offsets. After both arrays comes one unsigned byte per walker with the rise above the local surface in 2 cm increments. With 1,000 Sims at 30 Hz this adds 30 kB/s per client. Worlds without upper floors keep the original v1/v2 encoding. Ground surfaces still come from the relief mesh.
 - Upper-floor inspection changes the visible index and instance counts of existing batches. Furniture, glazing, fixtures, light switches and shadow geometry follow the cutaway. The server keeps simulating both floors.
-- Focused tests run with `node --test test/medium-*.test.js test/building-controls.test.js test/shadow-geometry.test.js`. They include trips to furniture and controls and back on straight and rotated plots, paired-bed access, kitchen access with an occupied sofa, observer stair travel, snapshots, parking and cutaways. Run `npm test` before a release.
+- Focused tests run with `node --test test/medium-*.test.js test/backyards.test.js test/garden-plants.test.js test/yard-walking.test.js test/building-controls.test.js test/shadow-geometry.test.js`. They include trips to furniture and controls and back on straight and rotated plots, paired-bed access, kitchen access with an occupied sofa, observer stair travel, snapshots, parking and cutaways. Run `npm test` before a release.

@@ -33,6 +33,7 @@ const staticFiles=new Map([
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
   ['/door-mesh.js','src/client/door-mesh.js'],['/door-view.js','src/client/door-view.js'],['/shared/doors.js','src/shared/doors.js'],
   ['/building-controls.js','src/client/building-controls.js'],
+  ['/shared/backyards.js','src/shared/backyards.js'],['/backyard-view.js','src/client/backyard-view.js'],['/garden-plants.js','src/client/garden-plants.js'],
   ['/shared/medium-houses.js','src/shared/medium-houses.js'],['/shared/medium-shells.js','src/shared/medium-shells.js'],
   ['/shared/shell-kit.js','src/shared/shell-kit.js'],['/shared/storeys.js','src/shared/storeys.js'],
   ['/shared/small-houses.js','src/shared/small-houses.js'],['/shared/small-shells.js','src/shared/small-shells.js'],

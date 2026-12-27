@@ -1,3 +1,4 @@
+import {GARDENS} from './backyards.js';
 import {mediumShell} from './medium-shells.js';
 import {interiorPaths} from './interior-paths.js';
 import {STOREY_HEIGHT,addStairParts} from './storeys.js';
@@ -5,20 +6,20 @@ import {STOREY_HEIGHT,addStairParts} from './storeys.js';
 // Plan coordinates start at the rear left, with the street at the bottom.
 // Keep the same origin on both floors, including in the open stairwell.
 const designs=[
-  ['juniper-v1','Juniper','juniper',5,2,juniper],
-  ['canyon-v1','Canyon','canyon',5,1,canyon],
-  ['driftwood-v1','Driftwood','driftwood',6,2,driftwood],
-  ['tern-v1','Tern','tern',4,2,tern]
+  ['juniper-v1','Juniper','juniper',5,2,juniper,GARDENS.courtyard],
+  ['canyon-v1','Canyon','canyon',5,1,canyon,GARDENS.lawn],
+  ['driftwood-v1','Driftwood','driftwood',6,2,driftwood,GARDENS.deck],
+  ['tern-v1','Tern','tern',4,2,tern,GARDENS.cottage]
 ];
 export const MEDIUM_HOUSES=Object.freeze(designs.map(([id,name,,beds,storeys])=>Object.freeze({id,name,beds,storeys})));
 export function mediumHouseRecipes(){
-  return designs.map(([id,name,style,beds,storeys,layout])=>{
+  return designs.map(([id,name,style,beds,storeys,layout,yard])=>{
     const shell=mediumShell(style),{parts,width,depth}=shell;
     const X=x=>x-width/2,Z=y=>y-depth,point=(x,y)=>[X(x),Z(y)];
     const rect=(x,y,u,v)=>({minX:X(x),minZ:Z(y),maxX:X(u),maxZ:Z(v)});
     const rooms=[],furniture=[],lightControls=[],spine=[],parking=[];
     const frontSetback=3,side=.38,back=.8;
-    const recipe={...shell,id,style,name,kind:'home',category:'medium',beds,storeys,rooms,lightControls,frontSetback,parking,furniture,
+    const recipe={...shell,id,style,name,kind:'home',category:'medium',yard,beds,storeys,rooms,lightControls,frontSetback,parking,furniture,
       fit:{width:width+2*side,depth:depth+frontSetback+back,side,back}};
     function floor(level){
       const elevation=level*STOREY_HEIGHT;

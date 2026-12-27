@@ -1,3 +1,4 @@
+import {backyardMeshes} from './backyard-view.js';
 import {vertices,polygon,rotate} from '../shared/planar.js';
 import * as THREE from 'three';
 import {makeGroundLighting} from './ground-lighting.js';
@@ -156,15 +157,19 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   function overlay(rects,material,offset){
     const g=batch();
     for(const r of rects)for(const p of relief.clipRect(r))top(g,p,offset);
-    group.add(meshOf(g,material));
+    const mesh=meshOf(g,material);group.add(mesh);return mesh;
   }
   for(const kind of ['centre','stop','crossing',...(c.parking.length?['parking']:[])])
     overlay(c.markings.filter(r=>r.kind===kind),new THREE.MeshLambertMaterial({name:kind+'-paint',color:painted[kind]}),.006);
   const occupied=new Set(c.buildings.map(b=>b.lot));
-  overlay(c.lots.flatMap(l=>patches(l.bounds,.12)),new THREE.MeshLambertMaterial({name:'lot-boundary',color:0xaaa08a}),.004);
-  overlay(c.lots.filter(l=>!occupied.has(l.id)).map(l=>l.footprint),new THREE.MeshLambertMaterial({name:'vacant-footprint',color:0x7e8074}),.003);
+  const boundaries=overlay(c.lots.flatMap(l=>patches(l.bounds,.12)),new THREE.MeshLambertMaterial({name:'lot-boundary',color:0xaaa08a}),.004);
+  const vacant=overlay(c.lots.filter(l=>!occupied.has(l.id)).map(l=>l.footprint),new THREE.MeshLambertMaterial({name:'vacant-footprint',color:0x7e8074}),.003);
+  function showLots(visible){boundaries.visible=vacant.visible=visible;}
+  showLots(false);
   const groundLights=makeGroundLighting(world.bounds);
   for(const mesh of group.children)groundLights.decorate(mesh.material);
+  const gardens=backyardMeshes(c.buildings);
+  for(const mesh of gardens)group.add(mesh);
   const iron=new THREE.MeshLambertMaterial({color:0x20292a});
   const light=new THREE.MeshLambertMaterial({color:0xffe5b8,emissive:0xffbb61,emissiveIntensity:1.7});
   const pole=new THREE.LatheGeometry([[LAMP_BASE_RADIUS,0],[LAMP_BASE_RADIUS,.20],[.12,.24],[.095,.64],[.075,3.65],[.14,3.74],[.14,3.83]].map(v=>new THREE.Vector2(...v)),8);
@@ -191,7 +196,10 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const lightSources=c.lamps.map(p=>({id:p.id,kind:'street',position:new THREE.Vector3(p.x,lampY+4.07,p.z),direction:new THREE.Vector3(0,-1,0),intensity:0,range:15,color:0xffd18b,angle:1.22,penumbra:.64,start:lampThreshold(p.id)}));
   const bounce=pools.geometry.getAttribute('washColor');
   let darkness=-1,lightVersion=0;
-  function realShadows(enabled){for(const m of group.children)if(m.isMesh&&m.material.isMeshLambertMaterial)m.receiveShadow=enabled;}
+  function realShadows(enabled){
+    for(const m of group.children)if(m.isMesh&&m.material.isMeshLambertMaterial)m.receiveShadow=enabled;
+    for(const m of gardens)m.castShadow=enabled;
+  }
   function night(value){
     const next=darknessStep(value);if(next===darkness)return;
     let changed=false,selection=false;
@@ -243,5 +251,5 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials){atlasMaterial(m,atlas,id);groundLights.decorate(m);}onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
   function dispose(){disposed=true;groundLights.dispose();const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme,lightSources,get lightVersion(){return lightVersion;},realShadows,groundLights,setCoverage:groundLights.setCoverage,groundWashes:lampWashes};
+  return {group,compiled:c,relief,night,debug,showLots,dispose,applyVisualTheme,lightSources,get lightVersion(){return lightVersion;},realShadows,groundLights,setCoverage:groundLights.setCoverage,groundWashes:lampWashes};
 }
