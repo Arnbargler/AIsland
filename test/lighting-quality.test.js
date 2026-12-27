@@ -236,9 +236,8 @@ test('switching on from the hall shadows the kitchen on the first frame, even wi
   const p=v(home.origin.x-home.front.x*1.5,1.9,home.origin.z-home.front.z*1.5);
   const street=Array.from({length:16},(_,i)=>lamp(p.x+20+i));
   for(const s of street)s.position.z=p.z;
-  const frame=(t,walking=true)=>{
-    const fixtures=walking?lighting.interiorAt(p)?.lighting.fixtures:undefined;
-    pool.setSources([...lighting.activeSources.values(),...street],fixtures);
+  const frame=t=>{
+    pool.setSources([...lighting.activeSources.values(),...street],lighting.takeSwitchChanges(),12);
     pool.update(t,p,p,renderer);lighting.setCoverage(pool.coverage);
     const updated=pool.slots.filter(s=>s.light.shadow.needsUpdate).map(s=>s.id);
     for(const s of pool.slots)s.light.shadow.needsUpdate=false;
@@ -246,39 +245,107 @@ test('switching on from the hall shadows the kitchen on the first frame, even wi
   };
   try{
     view.night(true);view.hideRoofs(true);
-    assert.equal(lighting.interiorAt(p),home);
     assert.ok(ceilings.some(f=>f.room.includes('kitchen')));
     frame(0);frame(1000);assert.equal(pool.coverage.size,16);
-    view.setLight(inside,true);
-    assert.deepEqual(frame(1020).sort(),ceilings.map(f=>f.id).sort());
-    assert.ok(ceilings.every(f=>pool.coverage.get(f.id)===1));
+    view.setLight(inside,true,p,12);
+    const updated=frame(1020);
+    assert.ok(ceilings.every(f=>updated.includes(f.id)&&pool.coverage.get(f.id)===1));
     assert.equal(lighting.lodStats().approximateCeiling,0);
     assert.equal(pool.stats().active,16);
-    assert.ok(pool.stats().pending>0,'window lights still wait for a normal handover');
+    assert.ok(home.windows.some(w=>pool.coverage.get(w.id+':out')===1),'light through glass follows the same circuit');
     view.setCurtain(home.windows[0].id,!home.windows[0].closed);
+    assert.equal(lighting.takeSwitchChanges(),null);
     assert.deepEqual(frame(1040),[],'rebuilding powered sources does not repeat the switch');
-    view.setLight(inside,false);frame(1050);
+    view.setLight(inside,false,p,12);frame(1050);
     assert.ok(ceilings.every(f=>!pool.coverage.has(f.id)));
-    view.setLight(inside,true);frame(1060);
+    view.setLight(inside,true,p,12);frame(1060);
     assert.ok(ceilings.every(f=>pool.coverage.get(f.id)===1));
-    view.setLight(inside,false);frame(1070);
-    view.setLight(inside,true);frame(1080,false);
-    assert.ok(ceilings.every(f=>!pool.coverage.has(f.id)),'orbit keeps the normal fade');
   }finally{pool.dispose();view.dispose();}
 });
 
-test('free slots bypass the fade only for ceilings just powered in the occupied building',()=>{
-  const pool=makeLocalLights(),p=v(0,1.7,0),renderer={shadowMap:{}};
-  const ceiling={...lamp(1),id:'local',kind:'ceiling'},porch={...lamp(2),kind:'porch'},neighbor={...ceiling,id:'neighbor'};
-  const fixtures=[ceiling,porch];
+test('a nearby porch switch outside the doorway updates its windows and preserves incoming streetlight',()=>{
+  const home=buildings.find(b=>b.kind==='home');
+  const sw=home.lighting.switches.find(s=>s.role==='outside'),porch=home.lighting.fixtures.find(f=>f.model==='porch');
+  const p=v(home.origin.x+home.front.x*2,1.8,home.origin.z+home.front.z*2);
+  const lamps=[{x:p.x,z:p.z}];
+  const view=makeBuildingView([home],()=>{},undefined,{themeManaged:true,lamps});
+  const {lighting}=view,pool=makeLocalLights(),renderer={shadowMap:{}};
+  const frame=t=>{
+    pool.setSources([...lighting.activeSources.values()],lighting.takeSwitchChanges(),12);
+    pool.update(t,p,p,renderer,0,true);
+    assert.equal(new Set(pool.slots.filter(s=>s.id).map(s=>s.id)).size,pool.stats().active);
+  };
   try{
-    pool.setSources([]);pool.update(0,p,p,renderer);
-    pool.setSources([ceiling,porch,neighbor],fixtures);pool.update(10,p,p,renderer);
-    assert.deepEqual([...pool.coverage],[[ceiling.id,1]]);
-    pool.setSources([ceiling,porch,neighbor],[neighbor]);pool.update(510,p,p,renderer);
-    assert.equal(pool.coverage.get(ceiling.id),1);
-    assert.equal(pool.coverage.get(porch.id),.5);
-    assert.equal(pool.coverage.get(neighbor.id),.5,'entering an already lit building does not count as a switch');
+    view.night(true);assert.equal(lighting.containsInterior(p),false);
+    const baseline=new Map(lighting.activeSources);
+    frame(0);
+    view.setLight(sw.circuit,true,p,12);
+    const panes=[...lighting.activeSources.values()].filter(s=>s.kind==='window-in'&&s.intensity>baseline.get(s.id)?.intensity);
+    assert.ok(panes.length>0);
+    frame(100);
+    assert.equal(pool.coverage.get(porch.id),1);
+    for(const pane of panes)assert.equal(pool.coverage.get(pane.id),1,'existing partially faded map is reused immediately');
+    const onMaps=pool.stats().shadowUpdates;
+    view.setLight(sw.circuit,false,p,12);frame(116);
+    assert.ok(!pool.coverage.has(porch.id));
+    for(const pane of panes){
+      const slot=pool.slots.find(s=>s.id===pane.id);
+      assert.equal(slot.light.intensity,baseline.get(pane.id).intensity);
+      assert.ok(slot.light.intensity>0);
+    }
+    assert.equal(pool.stats().shadowUpdates,onMaps,'unchanged pane cameras keep their maps');
+    view.setLight(sw.circuit,true,p,12);view.setLight(sw.circuit,false,p,12);frame(132);
+    assert.equal(pool.stats().shadowUpdates,onMaps);
+    assert.ok(!pool.coverage.has(porch.id));
+    view.setLight(sw.circuit,true,p,12);frame(148);
+    assert.equal(pool.coverage.get(porch.id),1);
+  }finally{pool.dispose();view.dispose();}
+});
+
+test('the radius measures camera to switch in 3D only when the circuit changes',()=>{
+  const b=buildings.find(b=>b.kind==='home'),sw=b.lighting.switches.find(s=>s.role==='outside');
+  const baseY=.232,view=makeBuildingView([b],()=>{},undefined,{themeManaged:true,baseY});
+  const {lighting}=view,pool=makeLocalLights(),renderer={shadowMap:{}};
+  const eye=v(sw.position.x,baseY+sw.local.y,sw.position.z),porch=b.lighting.fixtures.find(f=>f.model==='porch');
+  const at=d=>eye.clone().add(v(0,d,0));
+  try{
+    view.night(true);
+    view.setLight(sw.circuit,true,at(12),12);
+    const ids=lighting.takeSwitchChanges();
+    assert.ok(ids.has(porch.id));
+    assert.ok([...lighting.activeSources.values()].some(s=>s.kind==='window-in'&&ids.has(s.id)));
+    assert.equal(lighting.takeSwitchChanges(),null);
+    view.setLight(sw.circuit,false,eye,0);
+    assert.equal(lighting.takeSwitchChanges(),null,'zero disables the exception even at the switch');
+    view.setLight(sw.circuit,true,at(12.01),12);
+    assert.equal(lighting.takeSwitchChanges(),null,'an overhead camera cannot use the ground target as its eye');
+    pool.setSources([...lighting.activeSources.values()],null,12);
+    pool.update(0,at(12.01),eye,renderer);pool.update(500,eye,eye,renderer);
+    assert.equal(pool.coverage.get(porch.id),.5,'crossing the boundary preserves normal fades');
+    assert.equal(view.setLight(sw.circuit,true,eye,40),false);
+    assert.equal(lighting.takeSwitchChanges(),null,'a repeated state is not a new switch');
+    view.setLight(sw.circuit,false,at(12.01),13);
+    assert.ok(lighting.takeSwitchChanges().has(porch.id));
+    view.applyLightSnapshot([sw.circuit]);view.night(false);
+    assert.equal(lighting.takeSwitchChanges(),null,'world snapshots and previews are not switches');
+  }finally{pool.dispose();view.dispose();}
+});
+
+test('switch-off returns only nearby displaced lights immediately and leaves other fades alone',()=>{
+  const p=v(0,1.7,0),pool=makeLocalLights(),renderer={shadowMap:{}};
+  const lights=[lamp(1),lamp(2),lamp(7),lamp(20)],porch={...lamp(0),kind:'porch'},window={...lamp(-1),kind:'window-in'};
+  const event=new Set([porch.id,window.id]);
+  try{
+    pool.configure('balanced');pool.setSources(lights);pool.update(0,p,p,renderer);pool.update(1100,p,p,renderer);
+    pool.setSources([...lights,porch,window],event,12);pool.update(1200,p,p,renderer);
+    assert.equal(pool.coverage.get(porch.id),1);assert.equal(pool.coverage.get(window.id),1);
+    assert.equal(pool.stats().active,4);
+    pool.setSources(lights,event,12);pool.update(1216,p,p,renderer);
+    assert.equal(pool.coverage.get(lights[2].id),1);
+    assert.equal(pool.coverage.has(lights[3].id),false);
+    pool.update(1716,p,p,renderer);
+    assert.equal(pool.coverage.get(lights[3].id),.5);
+    assert.ok(!pool.coverage.has(porch.id)&&!pool.coverage.has(window.id));
   }finally{pool.dispose();}
 });
 

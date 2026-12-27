@@ -15,7 +15,7 @@ export function shopInteriorBounds(b){
 }
 export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights=null}={}){
   const group=new THREE.Group(),activeSources=new Map(),circuits=new Map(),byBuilding=new Map(),switches=new Map(),zones=new Map(),windowState=new Map();
-  let night=false,windows=null,index=1,version=0;
+  let night=false,windows=null,index=1,version=0,switchChanges=null;
   const interiorCells=new Map(),cell=32;
   const cellKey=(x,z)=>x+':'+z;
   for(const b of buildings){
@@ -41,15 +41,14 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     }
   }
   // Local camera context, independent of simulation and look direction.
-  function interiorAt(p){
-    if(p.y<baseY||p.y>baseY+3.0)return;
+  function containsInterior(p){
+    if(p.y<baseY||p.y>baseY+3.0)return false;
     const candidates=interiorCells.get(cellKey(Math.floor(p.x/cell),Math.floor(p.z/cell)))??[];
-    return candidates.find(b=>{
+    return candidates.some(b=>{
       const dx=p.x-b.origin.x,dz=p.z-b.origin.z;
       return !!roomAt(b,dx*b.right.x+dz*b.right.z,dx*b.front.x+dz*b.front.z);
     });
   }
-  const containsInterior=p=>!!interiorAt(p);
   const height=Math.max(1,Math.ceil(index/MAX_WIDTH)),pixels=new Uint8Array(MAX_WIDTH*height*4),texture=new THREE.DataTexture(pixels,MAX_WIDTH,height);
   texture.magFilter=texture.minFilter=THREE.NearestFilter;texture.needsUpdate=true;
   // RGBA32F, two texels for each of two ceiling spots per room:
@@ -201,13 +200,16 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   // The CPU describes powered sources, not per-pixel brightness. Nearby
   // sources are assigned to a GPU spotlight pool by local-lights.js.
   const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
-  const setSource=(id,kind,position,direction,intensity,range,color,angle,penumbra=.55)=>{
+  const setSource=(changes,id,kind,position,direction,intensity,range,color,angle,penumbra=.55)=>{
+    // Include transmitted light, even when a street lamp still supplies
+    // part of the same window's power after the porch turns off.
+    if(changes&&(activeSources.get(id)?.intensity??0)!==intensity)changes.add(id);
     const source={id,kind,position,direction:direction.normalize(),intensity,range,color,angle,penumbra};
     if(kind==='porch'||kind==='window-out')groundLights?.set(source);
     if(intensity>0)activeSources.set(id,source);
     else activeSources.delete(id);
   };
-  function refresh(b){
+  function refresh(b,changes){
     version++;
     const l=b.lighting,roomValue=new Map(),fixtureValue=new Map();
     for(const r of l.rooms)roomValue.set(r.id,[0,0,0]);
@@ -222,7 +224,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
       if(f.room){
         // 25–32 candela local light with inverse-square falloff, plus a
         // little room bounce. No uniform emissive floor/wall material.
-        setSource(f.id,'ceiling',position,vec(0,-1,0),on?(b.kind==='shop'?32:27):0,7,f.color,Math.PI*.44,.45);
+        setSource(changes,f.id,'ceiling',position,vec(0,-1,0),on?(b.kind==='shop'?32:27):0,7,f.color,Math.PI*.44,.45);
         const record=fallback.get(f.id);
         if(record){
           const i=record.offset,c=new THREE.Color(f.color);
@@ -234,7 +236,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
         const value=warm(power*.22/(b.kind==='shop'?2:1));fixtureValue.set(f.room,add(fixtureValue.get(f.room)??[0,0,0],value));
       }else{
         position.add(vec(b.front.x*.12,0,b.front.z*.12));
-        setSource(f.id,'porch',position,vec(b.front.x*.60,-1,b.front.z*.60),on?34:0,7,f.color,1.17,.6);
+        setSource(changes,f.id,'porch',position,vec(b.front.x*.60,-1,b.front.z*.60),on?34:0,7,f.color,1.17,.6);
         pool(f.id,warm(power*1.25));
       }
     }
@@ -258,8 +260,8 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
       // Transmitted light is represented by a modest source on the other
       // side, scaled by exactly the same open/closed transmission.
       const point=vec(actual.center.x,s.y,actual.center.z),normal=vec(s.nx,0,s.nz);
-      setSource(w.id+':out','window-out',point.clone().addScaledVector(normal,.26),vec(s.nx,-.52,s.nz),night?incident*t*14:0,8,0xffe3b9,.9,.72);
-      setSource(w.id+':in','window-in',point.clone().addScaledVector(normal,-.26),vec(-s.nx,-.48,-s.nz),incoming*t*(night?9:20),6,night?0xffd9a1:0xd8e9ff,1.03,.65);
+      setSource(changes,w.id+':out','window-out',point.clone().addScaledVector(normal,.26),vec(s.nx,-.52,s.nz),night?incident*t*14:0,8,0xffe3b9,.9,.72);
+      setSource(changes,w.id+':in','window-in',point.clone().addScaledVector(normal,-.26),vec(-s.nx,-.48,-s.nz),incoming*t*(night?9:20),6,night?0xffd9a1:0xd8e9ff,1.03,.65);
     }
     for(const r of l.rooms){
       const value=add(roomValue.get(r.id),fixtureValue.get(r.id)??[0,0,0]),i=zones.get(r.id)*4;
@@ -268,8 +270,20 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     texture.needsUpdate=true;sourceTexture.needsUpdate=true;
   }
   function attach(view){windows=view;for(const b of byBuilding.values())refresh(b);}
-  function set(id,on){const c=circuits.get(id);if(!c||typeof on!=='boolean'||c.on===on)return false;c.on=on;refresh(byBuilding.get(c.building));return true;}
-  function snapshot(on){const active=new Set(on);for(const c of circuits.values())c.on=active.has(c.id);for(const b of byBuilding.values())refresh(b);}
+  function set(id,on,eye,radius=0){
+    const c=circuits.get(id);
+    if(!c||typeof on!=='boolean'||c.on===on)return false;
+    const b=byBuilding.get(c.building);
+    // Only authoritative circuit events qualify. Evaluate the physical
+    // switch once, independent of camera mode, room, focus or viewing angle.
+    const near=radius>0&&eye&&b.lighting.switches.some(sw=>sw.circuit===id&&
+      (sw.position.x-eye.x)**2+(sw.local.y+baseY-eye.y)**2+(sw.position.z-eye.z)**2<=radius**2);
+    c.on=on;
+    refresh(b,near?(switchChanges??=new Set()):null);
+    return true;
+  }
+  function takeSwitchChanges(){const ids=switchChanges;switchChanges=null;return ids;}
+  function snapshot(on){switchChanges=null;const active=new Set(on);for(const c of circuits.values())c.on=active.has(c.id);for(const b of byBuilding.values())refresh(b);}
   function curtainSnapshot(ids){const active=new Set(ids);for(const [id,w] of windowState)w.closed=active.has(id);for(const b of byBuilding.values())refresh(b);}
   function curtain(id,closed){const w=windowState.get(id);if(w&&w.closed!==closed){w.closed=closed;refresh(w.b);}}
   function dayNight(enabled){night=enabled;if(pools)pools.visible=enabled;for(const b of byBuilding.values())refresh(b);}
@@ -282,5 +296,5 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     const s=switches.get(switchMesh.userData.lightIds[hit.instanceId]);return s?{id:s.id,on:circuits.get(s.circuit).on}:null;
   }
   function dispose(){for(const m of group.children){m.geometry.dispose();m.material.dispose();m.dispose?.();}texture.dispose();sourceTexture.dispose();group.removeFromParent();}
-  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,interiorAt,containsInterior,zoneAt,faceZone,unwrap,decorate,attach,set,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
+  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,containsInterior,zoneAt,faceZone,unwrap,decorate,attach,set,takeSwitchChanges,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
 }

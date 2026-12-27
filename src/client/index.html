@@ -57,6 +57,9 @@
     <p id="interiorTextureStatus" class="muted" role="status" hidden></p>
     <label class="field">Lighting quality <select id="lightQuality"><option value="high16" selected>High · 16 shadowed lights</option><option value="high">High · 8 shadowed lights</option><option value="balanced">Balanced · 4 shadowed lights</option><option value="distant">Distant only · low GPU</option></select></label>
     <p id="lightQualityStatus" class="muted" role="status"></p>
+    <div class="field"><label for="instantLightRadius">Instant light radius</label><output id="instantLightRadiusValue" for="instantLightRadius">12 m</output></div>
+    <input id="instantLightRadius" type="range" min="0" max="40" step="1" value="12" aria-describedby="instantLightRadiusHint">
+    <p id="instantLightRadiusHint" class="muted">Nearby switches skip the shadow fade. Set to 0 for normal fades.</p>
     <label class="check" id="homeShadowsRow" hidden><input id="homeShadows" type="checkbox" checked> Nearby sun shadows (daytime)</label>
     <p id="curtainTextureStatus" class="muted" role="status" hidden></p>
     <label class="check"><input id="followClock" type="checkbox" checked> Follow world day/night</label>

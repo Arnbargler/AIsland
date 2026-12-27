@@ -6,6 +6,20 @@ still uses seed 42, 1,000 residents, 500 homes, 100 shops, 500 cars and
 50 buses. The server now serves four additional client modules. Restart
 it after pulling, then hard-refresh the browser. No new packages are needed.
 
+## Porch and interior switches
+
+Start at night in a hallway with the porch and interior lights off.
+Keep **G → Local view → Instant light radius** at **12 m**. Turn the
+porch on and off while watching both the doorstep and the light coming
+through the front windows. Repeat with the interior lights on and check
+the kitchen shadows. Try again from outside the door. Keep the camera
+still for each switch and compare the next toggle at **0 m**. Return to
+12 m afterwards, since the browser remembers the setting.
+
+For an additional check, leave a light on and move across the radius.
+Walking and flying should still use smooth transitions. The setting
+affects the next nearby circuit change and never resets the world.
+
 ## What to try
 
 1. In **G**, enable night preview. Check the effective slot count under

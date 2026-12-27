@@ -45,6 +45,22 @@ const themes=createThemeSwitcher({install:applyVisualTheme,onStatus:(state,id,me
 }});
 $('visualTheme').onchange=()=>{desiredTheme=$('visualTheme').value;themes.select(desiredTheme);};
 
+const radiusControl=$('instantLightRadius'),radiusKey='aisland.instantLightRadius';
+try{
+  const saved=localStorage.getItem(radiusKey),metres=Number(saved);
+  if(saved?.trim()&&Number.isInteger(metres)&&metres>=Number(radiusControl.min)&&metres<=Number(radiusControl.max))radiusControl.value=String(metres);
+}catch{}
+let instantLightRadius;
+function readLightRadius(){
+  instantLightRadius=radiusControl.valueAsNumber;
+  const label=instantLightRadius+' m';
+  $('instantLightRadiusValue').value=label;
+  radiusControl.setAttribute('aria-valuetext',label);
+}
+readLightRadius();
+radiusControl.oninput=readLightRadius;
+radiusControl.onchange=()=>{try{localStorage.setItem(radiusKey,radiusControl.value);}catch{}};
+
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x324750);
 const localLights=makeLocalLights(),lightFocus=new THREE.Vector3();scene.add(localLights.group);
 let realShadowActive=false,lastSourceKey='',shadowPasses,actorShadows=null,staticShadows=null;
@@ -217,8 +233,8 @@ function updateHomeShadows(now){
     const key=Number($('night').checked)+':'+(buildingView?.lighting.version??0);
     if(key!==lastSourceKey){
       const lighting=buildingView?.lighting;
-      const interior=walk?lighting?.interiorAt(camera.position):null;
-      localLights.setSources([...(lighting?.activeSources.values()??[]),...($('night').checked?(streetView?.lightSources??[]):[])],interior?.lighting.fixtures);
+      localLights.setSources([...(lighting?.activeSources.values()??[]),...($('night').checked?(streetView?.lightSources??[]):[])],
+        lighting?.takeSwitchChanges(),instantLightRadius);
       lastSourceKey=key;
     }
     if(walk)lightFocus.copy(camera.position);
@@ -367,7 +383,11 @@ function connect(){
           if(m.revision===world?.revision){const state=buildingView?.windows.windows.get(m.windowId);curtainMessage(m.ok?(state?.closed?'Curtain closed':'Curtain opened'):(m.error||'Curtain change failed'));}
           break;
         case 'light-state':
-          if(m.revision===world?.revision&&m.sequence>lightSequence){lightSequence=m.sequence;for(const c of m.changes)buildingView?.setLight(c.id,c.on);}
+          if(m.revision===world?.revision&&m.sequence>lightSequence){
+            lightSequence=m.sequence;
+            const radius=$('lightQuality').value==='distant'?0:instantLightRadius;
+            for(const c of m.changes)buildingView?.setLight(c.id,c.on,camera.position,radius);
+          }
           break;
         case 'light-result':
           if(m.revision===world?.revision){const sw=buildingView?.lighting.switches.get(m.switchId),on=sw&&buildingView.lighting.circuits.get(sw.circuit)?.on;curtainMessage(m.ok?(sw?.role==='outside'?'Exterior':'Interior')+' lights '+(on?'on':'off'):(m.error||'Light change failed'));}
@@ -570,7 +590,7 @@ function updateUI(){
   const s=serverStats||{},t=transport||{},now=performance.now(),duration=(now-windowStart)/1000;
   local={windowSeconds:duration,visualTheme:themes.current?.theme.id??null,fps:frames/duration,visibility:document.visibilityState,vehicles:vehicleView?.count??0,renderMode:$('uncapped').checked?'uncapped-submission':'display-sync',night:$('night').checked,camera:{mode:walk?'first-person':'orbit',position:camera.position.toArray(),target:controls.target.toArray()},receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
     frame:summary(frameTimes),arrival:summary(arrivalTimes),age:summary(ageTimes),decode:summary(decodeTimes),
-    renderResolution:renderResolutionStats(),lighting:{...localLights.stats(),...daylight.stats(),...streetView?.groundLights.stats(),shadowPasses:shadowPasses.sample(),...buildingView?.lighting.lodStats(),maxTextures:renderer.capabilities.maxTextures,maxVaryings:renderer.capabilities.maxVaryings},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
+    renderResolution:renderResolutionStats(),lighting:{instantLightRadius,...localLights.stats(),...daylight.stats(),...streetView?.groundLights.stats(),shadowPasses:shadowPasses.sample(),...buildingView?.lighting.lodStats(),maxTextures:renderer.capabilities.maxTextures,maxVaryings:renderer.capabilities.maxVaryings},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
     instanceUploadBytes:(count+(vehicleView?.count??0)*7)*64,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
   $('population').textContent=haveFrame?count.toLocaleString():'—';$('vehicleCount').textContent=vehicleView?.count??0;$('tickrate').textContent=fmt(s.tickRate);$('received').textContent=fmt(local.receivedHz);$('fps').textContent=fmt(local.fps,0);
   $('stale').textContent=haveFrame&&now-lastArrival>250?'Stale snapshot · '+fmt(now-lastArrival,0)+' ms':'';
@@ -697,6 +717,7 @@ function updateUI(){
       ['Peak triangles per shadow map',shadow.peakTriangles.toLocaleString()],
       ['Shadow tiles / geometry MiB',(shadow.staticGeometry?.tiles??0)+' / '+fmt((shadow.staticGeometry?.bytes??0)/1048576)],
       ['Sun shadow strength',fmt(local.lighting.sunWeight*100,0)+'%'],
+      ['Instant light radius',local.lighting.instantLightRadius+' m'],
       ['Changed maps queued',local.lighting.dirtyShadows],['Light selection lead',fmt(local.lighting.motionLeadMeters)+' m'],
       ['Powered ground sources',local.lighting.groundPowered??0],
       ['Lighting quality',local.lighting.quality],['GPU lights / slots',local.lighting.active+' / '+local.lighting.slots],['Light handover / queued',local.lighting.retiring+' / '+local.lighting.pending],['Light selection',local.lighting.outdoor?'Exterior priority':'Normal'],['GPU texture units / varying vectors',local.lighting.maxTextures+' / '+local.lighting.maxVaryings],['GPU light range',local.lighting.range+' m'],['Approximate / powered ceiling lights',(local.lighting.approximateCeiling??0)+' / '+(local.lighting.poweredCeiling??0)],['Shadow map resolution',local.lighting.shadowMapSize+' px'],['Shadow refreshes (total)',local.lighting.shadowUpdates],['Camera triangles',local.triangles.toLocaleString()],['Instances',count],['GPU textures',local.textureCount],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
@@ -707,7 +728,7 @@ function updateUI(){
 }
 setInterval(updateUI,1000);
 $('export').onclick=()=>{
-  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{visualTheme:themes.current?.theme.id??null,markerScale,interpolation,antialias:$('aa').checked,homeShadows:$('homeShadows').checked,homeShadowsActive:sun.shadow.intensity>0,lightingQuality:$('lightQuality').value,localLightStats:{...localLights.stats(),...daylight.stats(),...streetView?.groundLights.stats(),...buildingView?.lighting.lodStats(),maxTextures:renderer.capabilities.maxTextures,maxVaryings:renderer.capabilities.maxVaryings},grid:$('grid').checked,night:$('night').checked,uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,hideRoofs:$('hideRoofs').checked,pixelRatio:renderer.getPixelRatio(),renderResolution:renderResolutionStats()},
+  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{visualTheme:themes.current?.theme.id??null,markerScale,interpolation,antialias:$('aa').checked,homeShadows:$('homeShadows').checked,homeShadowsActive:sun.shadow.intensity>0,lightingQuality:$('lightQuality').value,instantLightRadius,localLightStats:{...localLights.stats(),...daylight.stats(),...streetView?.groundLights.stats(),...buildingView?.lighting.lodStats(),maxTextures:renderer.capabilities.maxTextures,maxVaryings:renderer.capabilities.maxVaryings},grid:$('grid').checked,night:$('night').checked,uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,hideRoofs:$('hideRoofs').checked,pixelRatio:renderer.getPixelRatio(),renderResolution:renderResolutionStats()},
     browser:navigator.userAgent,server:serverStats,transport,client:local,windows:history};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='aisland-profile-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

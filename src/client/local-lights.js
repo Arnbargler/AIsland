@@ -80,12 +80,12 @@ export function makeLocalLights(){
   }
   let quality='high16',lastScan=-Infinity,version=-1,lastFocus=new THREE.Vector3(Infinity,0,0),lastPosition=new THREE.Vector3(Infinity,0,0),shadowUpdates=0;
   let sources=[],available=new Map(),desired=[],desiredIds=new Set(),lastOutdoor=false,dirty=true;
-  const switchedOn=new Set();
+  let switchEvent=null;
   function configure(next){
     if(!Object.hasOwn(LIGHT_QUALITY,next))next='high16';
     quality=next;const q=LIGHT_QUALITY[quality];
     for(const slot of slots){slot.light.dispose();group.remove(slot.light,slot.light.target);}
-    slots.length=0;coverage.clear();desired=[];desiredIds.clear();switchedOn.clear();lastOutdoor=false;
+    slots.length=0;coverage.clear();desired=[];desiredIds.clear();switchEvent=null;lastOutdoor=false;
     for(let i=0;i<q.count;i++){
       const light=new THREE.SpotLight(0xffffff,0,7,1.25,.55,2);
       light.name='nearby-light-'+i;light.castShadow=true;
@@ -96,14 +96,16 @@ export function makeLocalLights(){
     dirty=true;lastScan=-Infinity;version=-1;
   }
   configure(quality);
-  function setSources(next,indoorFixtures){
+  function setSources(next,changedIds,radius=0){
     const previous=available;
     sources=next;available=new Map(next.filter(s=>s.intensity>0).map(s=>[s.id,s]));dirty=true;
-    // The full powered set distinguishes a real switch-on from walking
-    // closer, changing a curtain, or reselecting a previously evicted light.
-    switchedOn.clear();
-    if(indoorFixtures)for(const {id} of indoorFixtures){
-      if(!previous.has(id)&&available.get(id)?.kind==='ceiling')switchedOn.add(id);
+    switchEvent=null;
+    if(radius>0&&changedIds?.size){
+      // Coalesce rapid toggles between frames. A net-zero power change
+      // should leave the original map and any ongoing fade alone.
+      const ids=new Set();
+      for(const id of changedIds)if(previous.get(id)?.intensity!==available.get(id)?.intensity)ids.add(id);
+      if(ids.size)switchEvent={ids,radius,previous};
     }
   }
   function invalidate(){dirty=true;for(const s of slots)if(s.id){s.lastShadow=-Infinity;s.shadowDirty=true;}}
@@ -138,8 +140,22 @@ export function makeLocalLights(){
       dist2(lead,lastLead)>1.5**2||(lead.lengthSq()===0&&lastLead.lengthSq()>0);
     let assign=dirty||version!==sourceVersion||outdoor!==lastOutdoor||moved&&now-lastScan>=200;
     if(assign){
+      const previousIds=desiredIds;
       desired=chooseSources(sources,position,focus,q.count,desiredIds,q,outdoor,lead);
       desiredIds=new Set(desired.map(s=>s.id));
+      if(switchEvent){
+        const {ids,radius,previous}=switchEvent;
+        // On switch-off restore nearby displaced lights immediately, up
+        // to the number of maps actually freed by that switch. Leave
+        // existing handovers and newly powered distant lights alone.
+        let freed=slots.filter(s=>ids.has(s.id)&&!available.has(s.id)).length;
+        for(const s of desired){
+          if(!freed)break;
+          if(!previousIds.has(s.id)&&previous.has(s.id)&&!ids.has(s.id)&&dist2(s.position,position)<=radius**2){
+            ids.add(s.id);freed--;
+          }
+        }
+      }
       for(const slot of slots)if(slot.source){
         const source=available.get(slot.id);
         // Actual switch-off / circuit changes remain immediate, unlike LOD.
@@ -155,19 +171,18 @@ export function makeLocalLights(){
     for(const slot of slots)if(slot.source&&slot.mixTo===0&&(blend(slot,now)<=0||position.y>=q.altitude||sourceDistance2(slot.source,position,focus)>=q.range**2)){
       clearSlot(slot);assign=true;
     }
-    // A switched ceiling should cast shadows on its first lit frame. Use
-    // free maps first, then reclaim only lights already leaving the pool.
-    // Their analytical fallback takes over in this same coverage update.
-    if(switchedOn.size){
+    // Finish the selected switch contributions on this frame. A window
+    // receiving both street and porch light may already own its map.
+    if(switchEvent){
       const retiring=slots.filter(s=>s.source&&s.mixTo===0).sort((a,b)=>
         blend(a,now)-blend(b,now)||sourceDistance2(b.source,position,focus)-sourceDistance2(a.source,position,focus));
-      for(const source of desired)if(switchedOn.has(source.id)){
-        const slot=slots.find(s=>s.id===null)??retiring.shift();
+      for(const source of desired)if(switchEvent.ids.has(source.id)){
+        const slot=slots.find(s=>s.id===source.id)??slots.find(s=>s.id===null)??retiring.shift();
         if(!slot)break;
-        applySource(slot,source,now);
+        if(slot.id!==source.id)applySource(slot,source,now);
         slot.mixFrom=slot.mixTo=1;
       }
-      switchedOn.clear();
+      switchEvent=null;
     }
     // The desired set can only gain a slot after a scan or a retirement.
     if(assign)for(const source of desired){

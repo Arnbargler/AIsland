@@ -157,16 +157,34 @@ one second before its slot is reused. The incoming light gets its depth
 map on assignment and fades up over one second. Reversing a fade starts
 from its current brightness.
 
-In first person, when an interior circuit turns on in the building
-containing the camera, its selected ceiling lights cast full shadows
-on the first lit frame. This includes other rooms on the same circuit,
-so turning from the hallway toward the kitchen needs no second update.
-The renderer uses free slots first, then replaces lights already leaving
-the selection, preferring the most faded and then the farthest. Those
-lights lose detailed shadows immediately. The slot limit and ordinary
-selection rules still apply. Power changes come from the server. Entering
-an already lit building, changing curtains and moving the camera keep
-the normal handover.
+### Instant light radius
+
+**G → Local view → Instant light radius** defaults to 12 m. Set it from
+0 to 40 m in one-metre steps. Zero disables the exception. The setting
+is local to this browser and persists across reloads when storage is
+available. B shows the radius and exports it in metres under
+`localGraphics.instantLightRadius` and `client.lighting.instantLightRadius`.
+
+When the server confirms a circuit change by a player or Sim, the client
+measures the 3D distance from the camera to the switch plate. This works
+in both camera modes, through a doorway and with roofs hidden. Crossing
+the boundary, moving the slider, changing curtains or previewing night
+does not trigger an instant handover.
+
+Within the radius, the selected sources affected by that switch get
+full shadow strength on the first lit frame. That includes light
+transmitted through glass in either direction. Existing maps are reused,
+then free slots, then slots already leaving the selection, preferring the
+most faded and then the farthest. Replaced lights lose their detailed
+shadows immediately. The normal ranking and slot limit still apply.
+
+Switch-off always removes the switched contribution immediately and
+preserves other light coming through the same windows. A nearby switch-off
+also restores newly selected, already powered lights within the radius,
+up to the number of maps it freed. Other replacements fade normally.
+Multiple changes before the next frame use the final power state.
+
+### Window transmission and room lighting
 
 Open glass at base opacity 16% transmits 84%; closed curtains at opacity
 90% transmit 10%, on either side. A powered local room fixture contributes
