@@ -8,13 +8,13 @@ import {compileSurfaceRelief,SURFACE_HEIGHT} from '../src/shared/surface-relief.
 
 const config={layout:'streets',size:500,seed:42,curvedRoads:true,irregularRoads:true};
 test('mixed homes keep roads, grocery placements and lot centres while fitting shuffled designs',()=>{
-  const cfg={...config,shops:6,homes:8,mediumHomes:6};
+  const cfg={...config,shops:6,homes:8,mediumHomes:8};
   const a=generateWorld(cfg).streets,base=generateWorld({...config,shops:6}).streets;
   assert.deepEqual(a,generateWorld(cfg).streets);
   assert.deepEqual(a.nodes,base.nodes);assert.deepEqual(a.edges,base.edges);
   assert.deepEqual(a.buildings.slice(0,6),base.buildings);
-  assert.equal(a.buildings.length,20);
-  assert.equal(new Set(a.buildings.map(b=>b.lot)).size,20);
+  assert.equal(a.buildings.length,22);
+  assert.equal(new Set(a.buildings.map(b=>b.lot)).size,22);
   const lots=new Map(base.lots.map(l=>[l.id,l]));
   for(const lot of a.lots){
     const original=lots.get(lot.id);
@@ -40,13 +40,13 @@ test('one broad plot is reserved for the widest house, narrow plots still fill a
   assert.throws(()=>selectHomePlacements(streets,1,[],null,null,rng(1),500),/home count/);
 });
 
-test('all three medium homes have one car-sized bay on the right driveway axis and off the entrance path',()=>{
-  const w=generateWorld({...config,mediumHomes:9});
+test('all four medium homes have one car-sized bay on the right driveway axis and off the entrance path',()=>{
+  const w=generateWorld({...config,mediumHomes:12});
   const g=compileWorld(JSON.parse(JSON.stringify(w))).streetGeometry;
   const relief=compileSurfaceRelief(g,w.bounds);
-  assert.equal(g.parking.length,9);assert.equal(g.driveways.length,9);
+  assert.equal(g.parking.length,12);assert.equal(g.driveways.length,12);
   assert.equal(g.parking.filter(s=>s.local.garage).length,6);
-  assert.equal(g.buildings.flatMap(b=>b.slots).filter(s=>s.role==='sleep').length,48);
+  assert.equal(g.buildings.flatMap(b=>b.slots).filter(s=>s.role==='sleep').length,60);
   for(const b of g.buildings){
     const recipe=BUILDING_CATALOG[b.recipe],lot=g.lots.find(l=>l.id===b.lot);
     const stall=g.parking.find(s=>s.building===b.id),d=g.driveways.find(d=>d.id===stall.driveway);

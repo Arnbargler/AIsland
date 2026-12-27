@@ -100,7 +100,7 @@ test('small local lights keep straddling triangles, ignore idle maps and clean u
 });
 
 test('ground cutaway omits upstairs furniture, window panes and walls from the same static shadow tiles',()=>{
-  const k=new Kernel({...DEFAULT_CONFIG,layout:'streets',size:500,count:1,homes:1,mediumHomes:3,shops:0,cars:0,buses:0});
+  const k=new Kernel({...DEFAULT_CONFIG,layout:'streets',size:500,count:1,homes:1,mediumHomes:4,shops:0,cars:0,buses:0});
   const view=makeBuildingView(k.world.streetGeometry.buildings,undefined,undefined,{themeManaged:true,baseY:BUILDING_BASE_Y});
   const shadow=makeShadowGeometry(view);
   try{

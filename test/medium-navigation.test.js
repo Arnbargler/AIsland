@@ -9,20 +9,30 @@ import {WALK_RADIUS,walkPoint} from '../src/shared/mobility.js';
 import {transformPoint} from '../src/shared/buildings.js';
 import {createWalkSpace} from '../src/client/walk-camera.js';
 
-const config={...DEFAULT_CONFIG,layout:'streets',size:500,count:1,mediumHomes:3,homes:0,shops:0,cars:0,buses:0};
-const expected={'juniper-v1':5,'canyon-v1':5,'driftwood-v1':6};
+const config={...DEFAULT_CONFIG,layout:'streets',size:500,count:1,mediumHomes:4,homes:0,shops:0,cars:0,buses:0};
+const expected={'juniper-v1':5,'canyon-v1':5,'driftwood-v1':6,'tern-v1':4};
 test('every medium bedroom has a reachable, independently claimable place for each sleeper',()=>{
   const k=new Kernel({...config,count:20,residents:true,life:true});
-  assert.equal(k.residents.stats().bedPositions,16);
+  assert.equal(k.residents.stats().bedPositions,20);
   for(const b of k.world.streetGeometry.buildings){
     const slots=k.life.homes.get(b.id);
     const beds=slots.filter(s=>s.role==='sleep');
     assert.equal(beds.length,expected[b.recipe]);
+    const occupancy=new Map();
     for(const bed of beds){
       assert.ok(!beds.some(other=>bed.conflicts.includes(other.id)));
       assert.equal(bed.level??0,b.storeys-1);
       const x=bed.position.x-b.origin.x,z=bed.position.z-b.origin.z;
-      assert.equal(roomAt(b,x*b.right.x+z*b.right.z,x*b.front.x+z*b.front.z,bed.level).use,'bedroom');
+      const room=roomAt(b,x*b.right.x+z*b.right.z,x*b.front.x+z*b.front.z,bed.level);
+      assert.equal(room.use,'bedroom');
+      occupancy.set(room.id,(occupancy.get(room.id)??0)+1);
+    }
+    if(b.recipe==='tern-v1'){
+      assert.deepEqual([...occupancy.values()].sort(),[1,1,2]);
+      for(const id of occupancy.keys()){
+        assert.ok(b.lighting.windows.some(w=>w.room===id));
+        assert.equal(b.lighting.circuits.filter(c=>c.room===id&&c.kind==='ceiling').length,1);
+      }
     }
     for(const s of slots){
       assert.equal(k.street.net.links[s.link].level,s.level,s.id);
@@ -33,7 +43,7 @@ test('every medium bedroom has a reachable, independently claimable place for ea
 for(const irregularRoads of [false,true])test('walk both ways to every medium home slot and switch, irregular='+irregularRoads,()=>{
   const k=new Kernel({...config,irregularRoads,curvedRoads:irregularRoads});
   const g=k.world.streetGeometry;
-  assert.equal(new Set(g.buildings.map(b=>b.recipe)).size,3);
+  assert.equal(new Set(g.buildings.map(b=>b.recipe)).size,4);
   let visits=0;
   for(const b of g.buildings){
     const lot=g.lots.find(l=>l.id===b.lot),p=lot.sidewalkPort;
@@ -104,13 +114,14 @@ test('multilevel snapshot and collision keep stacked Sims separate and vehicle o
   const clear=()=>k.grid.clear(0,k.x[0],k.z[0],k.x[0],k.z[0],k.x,k.z,2*WALK_RADIUS);
   assert.ok(clear());k.walkLink[1]=k.walkLink[0];assert.equal(clear(),false);
 });
+function place(k,i,{x,z},link){
+  k.x[i]=k.prevX[i]=x;k.z[i]=k.prevZ[i]=z;k.walkLink[i]=link;
+  k.street.assign(i,[{x,z,link}]);
+  k.active[i]=0;k.grid.move(i,x,z);
+}
 test('one sleeping partner leaves a walkable path to the other side of every double',()=>{
   const k=new Kernel({...config,count:2,pedestrianRecovery:true});
   const g=k.world.streetGeometry;
-  function place(i,{x,z},link){
-    k.x[i]=k.prevX[i]=x;k.z[i]=k.prevZ[i]=z;k.walkLink[i]=link;
-    k.active[i]=0;k.grid.move(i,x,z);
-  }
   for(const b of g.buildings){
     const lot=g.lots.find(l=>l.id===b.lot),port=lot.sidewalkPort;
     const approach=k.street.net.links.findIndex(l=>l.id===lot.id+':approach');
@@ -119,8 +130,8 @@ test('one sleeping partner leaves a walkable path to the other side of every dou
         l.building===b.id&&l.kind==='interior'&&walkPoint(l,s.position.x,s.position.z))}));
       for(const [i,bed] of seats.entries()){
         const other=seats[1-i];
-        place(1,other.position,other.link);
-        place(0,port,approach);
+        place(k,1,other.position,other.link);
+        place(k,0,port,approach);
         for(const target of [bed,{position:port,link:approach}]){
           const p=target.position,before=k.arrivals;
           assert.ok(k.street.plan(0,p.x,p.z,target.link));
@@ -128,6 +139,28 @@ test('one sleeping partner leaves a walkable path to the other side of every dou
           assert.equal(k.arrivals,before+1,b.recipe+' '+bed.id+' to '+(target.id??'street'));
         }
       }
+    }
+  }
+});
+
+test('Tern kitchen stays accessible with both sofa places occupied',()=>{
+  const k=new Kernel({...config,count:3,pedestrianRecovery:true});
+  const g=k.world.streetGeometry,b=g.buildings.find(b=>b.recipe==='tern-v1');
+  const lot=g.lots.find(l=>l.id===b.lot),port=lot.sidewalkPort;
+  const approach=k.street.net.links.findIndex(l=>l.id===lot.id+':approach');
+  const seats=b.slots.filter(s=>s.role==='sit');
+  assert.equal(seats.length,2);
+  for(const [i,{position:p,link}] of [{position:port,link:approach},...seats].entries()){
+    place(k,i,p,link);
+  }
+  const street={position:port,link:approach};
+  for(const role of ['fridge','cook']){
+    for(const {position:p,link} of [b.slots.find(s=>s.role===role),street]){
+      const before=k.arrivals;
+      assert.ok(k.street.plan(0,p.x,p.z,link));
+      for(let n=0;n<2000&&k.arrivals===before;n++)k.step();
+      assert.equal(k.arrivals,before+1,role+' via '+k.street.net.links[k.walkLink[0]].id);
+      assert.ok(k.verify());
     }
   }
 });

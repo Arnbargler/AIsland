@@ -1,6 +1,6 @@
 # Exterior doors
 
-Cedar, Sage, Twin Gables, Juniper, Canyon and Driftwood have a 1.10 m single door, hinged on the left as seen from the street. Clay has a 1.42 m pair. All residential doors swing inward. The grocer keeps its automatic outward-swinging 1.70 m pair. Include a working exterior door in every new design. Interior passages remain open.
+Cedar, Sage, Twin Gables, Juniper, Canyon, Driftwood and Tern have a 1.10 m single door, hinged on the left as seen from the street. Clay has a 1.42 m pair. All residential doors swing inward. The grocer keeps its automatic outward-swinging 1.70 m pair. Include a working exterior door in every new design. Interior passages remain open.
 
 ## Using a door
 

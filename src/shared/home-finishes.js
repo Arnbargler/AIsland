@@ -19,6 +19,9 @@ const contemporary={
   'saffron':{surface:'home-wood',color:0xe69923},
   'pine':{surface:'home-siding-photo',color:0x355840},
   'ocean-blue':{surface:'home-siding-photo',color:0x366284,horizontal:true},
+  'marine-teal':{surface:'home-siding-photo',color:0x25565d,horizontal:true},
+  'pale-ash':{surface:'home-siding-photo',color:0xe6ba86},
+  'apricot':{surface:'home-wood',color:0xee8b43},
   'persimmon':{surface:'home-wood',color:0xde621c},
   'pale-mint':{surface:'home-wood',color:0x96c6af},
   'marigold':{surface:'home-wood',color:0xf5ac19},
@@ -69,7 +72,8 @@ export const SMALL_HOME_PALETTES=freeze({
 export const MEDIUM_HOME_PALETTES=freeze({
   juniper:{...trim('limestone','pine','limestone','persimmon'),garage:'honey-oak'},
   canyon:{...trim('fired-brick','fired-brick','fired-brick','pale-mint'),garage:'honey-oak'},
-  driftwood:{...trim('ivory-render','ocean-blue','ivory-render','marigold'),garage:'paint-white'}
+  driftwood:{...trim('ivory-render','ocean-blue','ivory-render','marigold'),garage:'paint-white'},
+  tern:{...trim('pale-ash','marine-teal','pale-ash','apricot'),garage:'honey-oak'}
 });
 const paletteIds=Object.freeze(Object.keys(HOME_PALETTES));
 const roleIds=Object.freeze(Object.keys(HOME_PALETTES.traditional));

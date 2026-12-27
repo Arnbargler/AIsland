@@ -35,22 +35,26 @@ test('building sliders and exact counts stay in sync and show bed capacity befor
 });
 test('the home picker follows generated counts, keeps available selections and skips missing designs',()=>{
   const {ui,homeStyle}=controls();
-  assert.deepEqual(homeStyle.options.map(o=>o.textContent),['Cedar','Sage','Clay','Twin Gables','Juniper','Canyon','Driftwood']);
+  assert.deepEqual(homeStyle.options.map(o=>o.textContent),['Cedar','Sage','Clay','Twin Gables','Juniper','Canyon','Driftwood','Tern']);
   const homes=[2,2,3].map(i=>({recipe:SMALL_HOUSES[i].id}));
-  assert.deepEqual(ui.install({homes:3},homes),[['Cedar',0],['Sage',0],['Clay',2],['Twin Gables',1],['Juniper',0],['Canyon',0],['Driftwood',0]]);
-  assert.deepEqual(homeStyle.options.map(o=>o.disabled),[true,true,false,false,true,true,true]);
+  assert.deepEqual(ui.install({homes:3},homes),[['Cedar',0],['Sage',0],['Clay',2],['Twin Gables',1],['Juniper',0],['Canyon',0],['Driftwood',0],['Tern',0]]);
+  assert.deepEqual(homeStyle.options.map(o=>o.disabled),[true,true,false,false,true,true,true,true]);
   assert.equal(homeStyle.value,SMALL_HOUSES[2].id);
   homeStyle.value=SMALL_HOUSES[3].id;ui.install({homes:3},homes);
   assert.equal(homeStyle.value,SMALL_HOUSES[3].id);
   ui.install({mediumHomes:1},[{recipe:MEDIUM_HOUSES[1].id}]);
   assert.equal(homeStyle.value,MEDIUM_HOUSES[1].id);
+  const counts=ui.install({mediumHomes:2},[{recipe:'tern-v1'},{recipe:'tern-v1'}]);
+  assert.equal(homeStyle.value,'tern-v1');
+  assert.equal(homeStyle.options.find(o=>o.value==='tern-v1').textContent,'Tern (2)');
+  assert.equal(new Map(counts).get('Tern'),2);
   ui.install({homes:0},[]);assert.equal(homeStyle.value,'');
   assert.ok(homeStyle.options.every(o=>o.disabled));
 });
 test('medium house controls use a combined limit and clear stale errors after correction or reset',()=>{
   const {ui,homes,mediumHomes,mediumHomesValue,bedCapacity}=controls();
-  ui.install({homes:4,mediumHomes:3},[]);ui.update(true);
-  assert.equal(mediumHomesValue.value,'3');assert.match(bedCapacity.textContent,/^27–30 bed spaces/);
+  ui.install({homes:4,mediumHomes:4},[]);ui.update(true);
+  assert.equal(mediumHomesValue.value,'4');assert.match(bedCapacity.textContent,/^28–36 bed spaces/);
   mediumHomes.value='497';mediumHomes.oninput();
   assert.equal(mediumHomesValue.value,'497');assert.ok(!mediumHomesValue.validity.valid);
   assert.match(bedCapacity.textContent,/Reduce.*by 1/);

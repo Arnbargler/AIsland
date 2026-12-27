@@ -7,7 +7,8 @@ import {STOREY_HEIGHT,addStairParts} from './storeys.js';
 const designs=[
   ['juniper-v1','Juniper','juniper',5,2,juniper],
   ['canyon-v1','Canyon','canyon',5,1,canyon],
-  ['driftwood-v1','Driftwood','driftwood',6,2,driftwood]
+  ['driftwood-v1','Driftwood','driftwood',6,2,driftwood],
+  ['tern-v1','Tern','tern',4,2,tern]
 ];
 export const MEDIUM_HOUSES=Object.freeze(designs.map(([id,name,,beds,storeys])=>Object.freeze({id,name,beds,storeys})));
 export function mediumHouseRecipes(){
@@ -82,12 +83,12 @@ export function mediumHouseRecipes(){
           x+(rotation?b:a),y+(rotation?-a:b),(rotation+(j>0?2:0))%4);
       }
     }
-    function lounge(x,y,tvX,tvY=y){
+    function lounge(x,y,tvX,tvY=y,lamp){
       const {f}=ground,right=x<tvX;
       f('sofa','sofa-v2',x,y,right?1:3);
       f('coffee','coffee-table-v1',x+(right?1.63:-1.63),y,1);
       f('television','tv-console-v1',tvX,tvY,right?3:1);
-      f('floor-lamp','floor-lamp-v2',x,y-1.49,right?1:3);
+      f('floor-lamp','floor-lamp-v2',...(lamp??[x,y-1.49,right?1:3]));
     }
     layout({ground,upper,entry,stairs,parkingSpace,table,lounge});
     if(recipe.stairs)addStairParts(recipe);
@@ -204,4 +205,51 @@ function driftwood({ground,upper,stairs,entry,parkingSpace,table,lounge}){
   u.path(['west-door',4.39,4.18],['single-west',4.40,2.71],['primary-door',4.32,5.86],['primary-side',4.13,6.15],['primary-foot',4.13,7.64],['primary-turn',.64,7.64],
     ['east-door',6.12,4.18],['single-east',6.12,2.71],['double-door',6.12,5.86],['double-side',6.27,6.15],['double-foot',6.27,7.64],['double-turn',9.76,7.64],
     ['bath-door',8.9,4.18],['bath',8.9,2.65],['bath-tub',8.91,1.46]);
+}
+
+function tern({ground,upper,stairs,entry,parkingSpace,table,lounge}){
+  const {wall,f,room,path}=ground;
+  parkingSpace(-3.22,3.6,false);
+  stairs(5.04,5.04,4.78);
+  // Keep the living room open to the rear kitchen. The short return by
+  // the washer leaves a straight aisle between the sofa and the stairs.
+  wall('wc-side',3.26,.16,3.26,3.5);
+  wall('wc-west',3.26,3.5,3.77,3.5);wall('wc-east',4.88,3.5,5.04,3.5);
+  room('kitchen','kitchen','Kitchen',[0,0,3.26,3.5],[1.86,2.13],[3.175,2.41,-1,0],[2.43,2.35]);
+  room('wc','bath','WC and laundry',[3.26,0,5.04,3.5],[3.86,1.72],[3.58,3.415,0,-1],[4.24,2.89]);
+  room('hall','hall','Hall',[3.76,3.5,7.4,5.92],[4.97,4.63],[7.215,3.79,-1,0],[6.55,4.14]);
+  room('living','living','Living room',[0,3.5,3.76,5.92],[2.28,4.64],[.185,5.68,1,0],[.93,5.97]);
+  room('dining','kitchen','Dining',[0,5.92,3.76,8.8],[2.24,7.58],[.185,6.41,1,0],[.93,6.32]);
+  entry([3.76,5.92,7.4,8.8],[5.52,7.61]);
+  f('fridge','fridge-v1',.61,.54);f('kitchen','kitchen-counter-v2',2.08,.49);
+  f('wc-toilet','toilet-v2',3.78,.52);f('wc-sink','sink-v2',4.67,1.33,3);f('washer','washing-machine-v1',4.61,2.09,3);
+  f('coat','wardrobe-196-v1',6.94,7.08,3);
+  table(2.24,7.58);lounge(3.30,4.68,.38,4.68,[.40,3.55,1]);
+  path(['lobby',4.39,6.20],['wc-door',4.33,4.14],['wc',4.21,2.96],['wc-turn',3.80,2.96],['laundry',3.80,1.73],
+    // Enter the kitchen along the TV wall. The other side of the coffee
+    // table serves the two sofa seats and can be occupied for hours.
+    ['living-aisle',2.42,6.20],['dining-west',1.01,6.20],['tv-aisle',1.01,3.80],
+    ['kitchen-west',1.01,2.35],['kitchen',2.42,2.35],['sofa-side',2.42,4.52],
+    ['table-west',.93,7.58],['table-east',3.55,7.58]);
+  const u=upper;
+  u.wall('primary-front',.16,3.5,3.34,3.5);u.wall('primary-jamb',4.47,3.5,5.04,3.5);
+  u.wall('west-rear',.16,4.85,1.16,4.85);u.wall('west-jamb',2.26,4.85,2.76,4.85);
+  u.wall('east-jamb',3.88,4.85,5.14,4.85);u.wall('east-rear',6.25,4.85,7.24,4.85);
+  u.wall('bath-west',2.52,4.85,2.52,8.64);u.wall('bath-east',4.88,4.85,4.88,8.64);
+  u.room('primary','bedroom','Double bedroom',[0,0,5.04,3.5],[3.26,1.31],[3.10,3.415,0,-1],[3.69,2.79]);
+  u.room('landing','hall','Landing',[0,3.5,7.4,4.85],[2.49,4.14],[7.215,3.79,-1,0],[6.79,4.14]);
+  u.room('single-west','bedroom','West single bedroom',[0,4.85,2.52,8.8],[1.82,6.3],[2.375,4.935,0,1],[1.81,5.64]);
+  u.room('bath','bath','Upstairs bathroom',[2.52,4.85,4.88,8.8],[3.30,5.96],[4.10,4.935,0,1],[3.44,5.60]);
+  u.room('single-east','bedroom','East single bedroom',[4.88,4.85,7.4,8.8],[5.58,6.26],[5.02,4.935,0,1],[5.59,5.64]);
+  u.double('primary',1.90,1.12);u.f('wardrobe','wardrobe-196-v1',1.20,3.16,2);
+  u.f('desk','writing-desk-v1',4.65,.98,3);
+  // Place lamps at the foot of each single to keep the openings beside
+  // the pillows clear. Side-facing wardrobes leave both front windows free.
+  u.f('single-west','single-right-v1',.79,6.12);u.f('single-east','single-left-v1',6.61,6.12);
+  u.f('west-lamp','nightstand-v1',.79,7.38,1);u.f('east-lamp','nightstand-v1',6.61,7.38,3);
+  u.f('west-robe','wardrobe-90-v1',.46,8.13,1);u.f('east-robe','wardrobe-90-v1',6.94,8.13,3);
+  u.f('tub','bath-v2',3.7,8.23,2);u.f('toilet','toilet-v2',4.44,6.95,3);u.f('sink','sink-v2',4.43,5.83,3);
+  u.path(['east-door',5.61,4.17],['single-east',5.58,6.43],['primary-door',3.89,4.17],['primary',3.89,2.49],
+    ['primary-foot',3.21,2.49],['primary-turn',.62,2.49],['bath-door',3.35,4.17],['bath',3.35,6.38],['tub',3.70,7.32],
+    ['west-door',1.78,4.17],['single-west',1.82,6.43]);
 }

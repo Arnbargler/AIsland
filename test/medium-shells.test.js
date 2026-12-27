@@ -11,7 +11,8 @@ import {makeBuildingView} from '../src/client/building-view.js';
 const designs=[
   ['juniper-v1',8,8.8,2,'gable','pine','persimmon'],
   ['canyon-v1',14,10.2,1,'gable','fired-brick','pale-mint'],
-  ['driftwood-v1',10.4,8.8,2,'hip','ocean-blue','marigold']
+  ['driftwood-v1',10.4,8.8,2,'hip','ocean-blue','marigold'],
+  ['tern-v1',7.4,8.8,2,'gable','marine-teal','apricot']
 ];
 for(const [id,width,depth,storeys,roof,accent,door] of designs)test(id+' shell, apertures and floor cutaways',()=>{
   const r=BUILDING_CATALOG[id],lot={id:'lot',entrance:{x:0,z:1},sidewalkPort:{x:0,z:3},
@@ -38,6 +39,18 @@ for(const [id,width,depth,storeys,roof,accent,door] of designs)test(id+' shell, 
         .intersectObjects(meshes.filter(m=>m.visible),false)[0]?.point.y;
     };
     const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-5,x+' versus '+y);
+    if(id==='tern-v1'){
+      // One continuous slope, including above the downstairs dining window.
+      const front=b.windows.filter(w=>w.axis==='z'&&w.outward===1);
+      assert.deepEqual(front.map(w=>w.level??0),[0,1,1]);
+      assert.equal(parts.find(p=>p.wallSide==='front'&&!p.level).finish,'pale-ash');
+      assert.equal(parts.filter(p=>p.id==='garage-cap').length,0);
+      assert.equal(b.lighting.fixtures.filter(f=>f.sconce).length,1);
+      near(r.door.x+width/2,5.54);
+      const heights=[-3,0,3].map(x=>ray(x,r.height+1,-depth/2,-1));
+      assert.ok(heights[0]<heights[1]&&heights[1]<heights[2]);
+      near(heights[1],(heights[0]+heights[2])/2);
+    }
     // Uncovered stairs should have an unobstructed vertical path all
     // the way to the highest ceiling. Other rooms have individual slabs.
     for(const w of b.windows){

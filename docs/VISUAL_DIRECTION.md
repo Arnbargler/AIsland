@@ -37,6 +37,6 @@ Keep rendering costs comparable for plans of similar size and functional capacit
 
 ## Prior references
 
-The [original city concepts](assets/1950s-metropolis-concepts.png) and [grocery prototype](PHASE3_SHOP.md) document earlier design work. The shop remains in the mixed-city test. The former house recipes remain available for authored regression fixtures. Procedural homes use the four small and three medium contemporary designs.
+The [original city concepts](assets/1950s-metropolis-concepts.png) and [grocery prototype](PHASE3_SHOP.md) document earlier design work. The shop remains in the mixed-city test. The former house recipes remain available for authored regression fixtures. Procedural homes use four small and four medium contemporary designs.
 
 Keep designs original to AIsland. The browser uses Three.js and the server uses the shared headless layout compiler. See [Roadmap](ROADMAP.md), [Asset pipeline](ASSET_PIPELINE.md) and [World/editor](WORLD_EDITOR.md).

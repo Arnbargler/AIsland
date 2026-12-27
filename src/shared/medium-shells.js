@@ -9,14 +9,20 @@ const designs={
     left:[[3.27,4.75],[5.77,6.48]],right:[[.34,1.34,1.82,2.58],[4.44,5.56]],
     upper:{front:[[1.25,3.26,.74,2.29,[.42]],[5.11,7.03,.74,2.29,[.58]]],
       rear:[[.37,1.19],[4.12,4.89,1.54]],left:[[1.12,2.51]],right:[[.34,1.34,.46,1.97]]}},
-  canyon:{width:14,depth:10.2,entry:5.91,sconces:[4.96,6.92],garageX:1.8,canopy:[3.55,7.46,.72],
+  canyon:{width:14,depth:10.2,entry:5.91,sconces:[4.96,6.92],garageX:1.8,canopy:[3.55,7.46,.72],shed:{start:3.6,rise:1.36},
     front:[[8.14,12.83,.52,2.73,[.31,.69],true]],rear:[[.71,2.01],[5.43,6.93],[8.47,9.30,1.54],[12.84,13.64]],
     left:[[1.14,2.79]],right:[[1.17,2.87],[6.02,6.77],[9.13,9.76]]},
   driftwood:{width:10.4,depth:8.8,entry:5.19,sconces:[4.37,6.10],garageX:8.6,canopy:[0,6.93,.78],
     front:[[.70,3.68,.43,2.36,[.27,.73]]],rear:[[3.20,5.18,1.15],[7.31,8.2,1.54]],
     left:[[1.28,2.44,1.64,2.48],[4.24,5.16]],right:[[3.31,4.64,1.34]],
     upper:{front:[[1.18,3.85,.70,2.23],[6.75,9.28,.70,2.23]],
-      rear:[[3.11,4.49],[5.90,7.33],[8.67,9.53,1.54]],left:[[1.28,2.44],[5.43,6.68]],right:[[5.43,6.68]]}}
+      rear:[[3.11,4.49],[5.90,7.33],[8.67,9.53,1.54]],left:[[1.28,2.44],[5.43,6.68]],right:[[5.43,6.68]]}},
+  tern:{width:7.4,depth:8.8,entry:5.54,sconces:[6.59],canopy:[4.24,7.4,.84],shed:{start:0,rise:1.76},
+    front:[[.65,4.03,.58,2.38,[.23,.75]]],rear:[[1.05,2.51,1.15],[3.43,4.31,1.54]],
+    left:[[1.66,2.82,1.15],[6.84,7.88]],right:[[.39,1.58,2,2.64],[4.32,5.46]],
+    // Leave the two side-wall wardrobes behind solid corner piers.
+    upper:{front:[[.76,2.36,.62,2.29,[.26]],[5.04,6.64,.62,2.29,[.26]]],
+      rear:[[2.77,4.19]],left:[[1.15,2.38],[6.24,7.21]],right:[[.39,1.58,.46,1.97],[6.24,7.21]]}}
 };
 
 export function mediumShell(style){
@@ -52,12 +58,11 @@ export function mediumShell(style){
     height=base+1.33+roof.thickness;
     part('roof-main','roof',0,base,0,width,base+1.33,depth,{...roof,kind:'hip'});
   }else{
-    // A high, off-centre gable over Juniper. Canyon has a low flat cap
-    // above the garage and a roof rising towards the high living windows.
-    const mono=style==='canyon',a=mono?3.6:0,top=base+(mono?1.36:2.18);
+    // The shed roof can span the whole house or start at the garage wall.
+    const mono=!!d.shed,a=d.shed?.start??0,top=base+(d.shed?.rise??2.18);
     const pitch={axis:'z',mono,riseRight:mono,apex:mono?width/2:1.5};
     height=top+roof.thickness+(mono?.20*(top-base)/(width-a):0);
-    if(mono)part('garage-cap','roof',0,base,0,a,base+.22,depth,{roof:true,finishRole:'cover',projection:.3});
+    if(a>0)part('garage-cap','roof',0,base,0,a,base+.22,depth,{roof:true,finishRole:'cover',projection:.3});
     part('roof-main','roof',a,base,0,width,top,depth,{...roof,...pitch,kind:'gable'});
     for(const end of [-1,1])part('gable-'+end,'house-siding',a,base,0,width,top,depth,
       {...pitch,kind:'gable-end',end,roof:true,finishRole:'accent',...(d.upper?{level:1}:{})});
