@@ -81,6 +81,18 @@ export class StreetWalking {
     const dx=(b.x-a.x)/l.length,dz=(b.z-a.z)/l.length;
     const offset=Math.max(0,Math.min(.4,l.width/2-WALK_RADIUS-.02));return {link,x:b.x-dz*offset,z:b.z+dx*offset,node};
   }
+  roamingStep(link,x,z,dx,dz){
+    const l=this.net.links[link];
+    // x/z is the proposed centreline destination, not the actor position.
+    // The original 40 cm right-hand bias fits ordinary sidewalks but can
+    // exceed the centre-safe width of a junction throat or corner guide.
+    const offset=Math.max(0,Math.min(.4,l.width/2-WALK_RADIUS-.02));
+    const nx=x-dz*offset,nz=z+dx*offset;
+    if(walkPoint(l,nx,nz))return {link,x:nx,z:nz};
+    // The compiled shape, not just its nominal width, is authoritative.
+    if(walkPoint(l,x,z))return {link,x,z};
+    return null;
+  }
   choose(i,strict=false){
     const timing=this.k.timing;
     if(!timing?.inStep)return this.chooseUntimed(i,strict);
@@ -106,7 +118,9 @@ export class StreetWalking {
       else if(honorMemory)return false;
     }
     const finish=steps=>{
-      if(honorMemory&&memory?.avoidsGoal(k.id[i],null,steps.at(-1).x,steps.at(-1).z))return false;
+      const last=steps.at(-1);
+      if(!last||!walkPoint(n.links[last.link],last.x,last.z))return false;
+      if(honorMemory&&memory?.avoidsGoal(k.id[i],null,last.x,last.z))return false;
       return this.assign(i,steps,'roam');
     };
     for(let j=0;j<32;j++){
@@ -115,7 +129,9 @@ export class StreetWalking {
       const d=Math.max(0,Math.min(l.length,(b.x-x)*dx+(b.z-z)*dz));
       if(remain<d-.1){
         const back=d-remain;
-        steps.push({link,x:b.x-dx*back-dz*.4,z:b.z-dz*back+dx*.4});
+        const goal=this.roamingStep(link,b.x-dx*back,b.z-dz*back,dx,dz);
+        if(!goal)return false;
+        steps.push(goal);
         return finish(steps);
       }
       const choices=n.adj[at].filter(k=>k!==link&&!avoid?.(k,b,n.points[other(n.links[k],at)]));

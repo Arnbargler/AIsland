@@ -37,3 +37,7 @@ Expose planned path, current waypoint and alternatives, actual collider/traffic 
 ## Experimental free outdoor walking
 
 [Free outdoor walking](FREE_WALKING.md) adds a separate opt-in mode in which outdoor graph links are preferred routes rather than barriers. Paving is preferred, grass reduces speed to 80%, and unmarked asphalt is available when personal patience/risk preferences and actual vehicle clearance allow. Physical shells, lamps, people, vehicle bodies and protected indoor/doorway transitions remain hard constraints. The existing fair scheduler scores short held detours; the traffic controller responds to real pedestrians outside marked crossings. The legacy strict-strip mode remains available. See the linked document for authoritative current implementation and remaining limitations.
+
+## Geometry-aware roaming goals
+
+[Roaming destinations](ROAMING_DESTINATIONS.md) retain the existing right-hand target bias only within the compiled centre-safe width, validate the real shape, and fall back to the same centreline station when necessary. This is a route-construction correction; it neither limits free-walking detours nor modifies physical movement or required goals.
