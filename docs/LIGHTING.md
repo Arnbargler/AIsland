@@ -152,11 +152,21 @@ an already nearby source. A source retaining its place receives a 0.68
 multiplier on its distance score. Camera-driven rescans are limited to
 one per 200 ms. Circuit, curtain and context changes can trigger a rescan.
 
-Incoming sources get their first depth map immediately. Their contribution
-rises over one second. An outgoing powered lamp fades down for one second
-before its slot is reused. Reversing that fade starts from the current
-brightness. Physical switches still take effect immediately. A busy pool
-can still delay newly selected shadows. All 16 slots remain available.
+During normal camera movement, an outgoing powered lamp fades down for
+one second before its slot is reused. The incoming light gets its depth
+map on assignment and fades up over one second. Reversing a fade starts
+from its current brightness.
+
+In first person, when an interior circuit turns on in the building
+containing the camera, its selected ceiling lights cast full shadows
+on the first lit frame. This includes other rooms on the same circuit,
+so turning from the hallway toward the kitchen needs no second update.
+The renderer uses free slots first, then replaces lights already leaving
+the selection, preferring the most faded and then the farthest. Those
+lights lose detailed shadows immediately. The slot limit and ordinary
+selection rules still apply. Power changes come from the server. Entering
+an already lit building, changing curtains and moving the camera keep
+the normal handover.
 
 Open glass at base opacity 16% transmits 84%; closed curtains at opacity
 90% transmit 10%, on either side. A powered local room fixture contributes

@@ -228,6 +228,60 @@ test('still-powered evicted spot fades to fallback before its slot is reassigned
 const lamp=x=>({id:'lamp-'+x,kind:'street',position:v(x,4,0),direction:v(0,-1,0),
   intensity:84,range:15,color:0xffd18b,angle:1.22,penumbra:.64});
 
+test('switching on from the hall shadows the kitchen on the first frame, even with all 16 slots occupied',()=>{
+  const home=buildings.find(b=>b.kind==='home'),view=makeBuildingView([home],()=>{},undefined,{themeManaged:true});
+  const {lighting}=view,pool=makeLocalLights(),renderer={shadowMap:{}};
+  const inside=home.lighting.circuits.find(c=>c.role==='inside').id;
+  const ceilings=home.lighting.fixtures.filter(f=>f.model==='ceiling');
+  const p=v(home.origin.x-home.front.x*1.5,1.9,home.origin.z-home.front.z*1.5);
+  const street=Array.from({length:16},(_,i)=>lamp(p.x+20+i));
+  for(const s of street)s.position.z=p.z;
+  const frame=(t,walking=true)=>{
+    const fixtures=walking?lighting.interiorAt(p)?.lighting.fixtures:undefined;
+    pool.setSources([...lighting.activeSources.values(),...street],fixtures);
+    pool.update(t,p,p,renderer);lighting.setCoverage(pool.coverage);
+    const updated=pool.slots.filter(s=>s.light.shadow.needsUpdate).map(s=>s.id);
+    for(const s of pool.slots)s.light.shadow.needsUpdate=false;
+    return updated;
+  };
+  try{
+    view.night(true);view.hideRoofs(true);
+    assert.equal(lighting.interiorAt(p),home);
+    assert.ok(ceilings.some(f=>f.room.includes('kitchen')));
+    frame(0);frame(1000);assert.equal(pool.coverage.size,16);
+    view.setLight(inside,true);
+    assert.deepEqual(frame(1020).sort(),ceilings.map(f=>f.id).sort());
+    assert.ok(ceilings.every(f=>pool.coverage.get(f.id)===1));
+    assert.equal(lighting.lodStats().approximateCeiling,0);
+    assert.equal(pool.stats().active,16);
+    assert.ok(pool.stats().pending>0,'window lights still wait for a normal handover');
+    view.setCurtain(home.windows[0].id,!home.windows[0].closed);
+    assert.deepEqual(frame(1040),[],'rebuilding powered sources does not repeat the switch');
+    view.setLight(inside,false);frame(1050);
+    assert.ok(ceilings.every(f=>!pool.coverage.has(f.id)));
+    view.setLight(inside,true);frame(1060);
+    assert.ok(ceilings.every(f=>pool.coverage.get(f.id)===1));
+    view.setLight(inside,false);frame(1070);
+    view.setLight(inside,true);frame(1080,false);
+    assert.ok(ceilings.every(f=>!pool.coverage.has(f.id)),'orbit keeps the normal fade');
+  }finally{pool.dispose();view.dispose();}
+});
+
+test('free slots bypass the fade only for ceilings just powered in the occupied building',()=>{
+  const pool=makeLocalLights(),p=v(0,1.7,0),renderer={shadowMap:{}};
+  const ceiling={...lamp(1),id:'local',kind:'ceiling'},porch={...lamp(2),kind:'porch'},neighbor={...ceiling,id:'neighbor'};
+  const fixtures=[ceiling,porch];
+  try{
+    pool.setSources([]);pool.update(0,p,p,renderer);
+    pool.setSources([ceiling,porch,neighbor],fixtures);pool.update(10,p,p,renderer);
+    assert.deepEqual([...pool.coverage],[[ceiling.id,1]]);
+    pool.setSources([ceiling,porch,neighbor],[neighbor]);pool.update(510,p,p,renderer);
+    assert.equal(pool.coverage.get(ceiling.id),1);
+    assert.equal(pool.coverage.get(porch.id),.5);
+    assert.equal(pool.coverage.get(neighbor.id),.5,'entering an already lit building does not count as a switch');
+  }finally{pool.dispose();}
+});
+
 test('only affected shadow maps refresh, preserving dirty flags across the cooldown and frame budget',()=>{
   const pool=makeLocalLights(),p=v(0,1.7,0),renderer={shadowMap:{}};
   const render=(time,changed)=>{

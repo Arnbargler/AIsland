@@ -1,5 +1,7 @@
 # Handoff — 2026-12-27
 
+**[First-person switches](LIGHTING.md)** — In the first-person hallway test, switching on the interior lights now gives all six ceilings full shadows on the first lit frame. The browser check covered visible and hidden roofs with all 16 slots occupied. Lights already leaving the selection can lose their detailed shadows immediately. Normal walking and flying fades are unchanged. All 243 tests passed locally. A visual check on Thinker remains open.
+
 **[Lighting and shadow efficiency](LIGHTING_CHECKS.md)** — High · 16 stays the default. Matched exterior ground illumination, movement-based light selection, local static and actor shadow geometry, event-driven refreshes, a soft sun boundary and separate B shadow counts are in place. See [lighting](LIGHTING.md) for the Three.js hooks to recheck on upgrades. Local verification is complete. Thinker GPU performance and visually judging walk/fly transitions remain open.
 
 **[Pedestrian transfers and gridlock](GRIDLOCK.md)** — Intermediate targets must fit both walking guides. B counts skipped steering at zero-distance transfers, alternate grants and time since the last turn. V can follow whole chains, flag recurring vehicle loops and show simultaneous blockers on each legal turn. Wandering cars and buses can take a safe alternate at a blocked exit before committing. Seed-42 world and shops unchanged. Local five-minute replay passed sampled verification. Extended Colossus comparison remains open.

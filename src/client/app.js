@@ -216,7 +216,9 @@ function updateHomeShadows(now){
   if(real){
     const key=Number($('night').checked)+':'+(buildingView?.lighting.version??0);
     if(key!==lastSourceKey){
-      localLights.setSources([...(buildingView?.lighting.activeSources.values()??[]),...($('night').checked?(streetView?.lightSources??[]):[])]);
+      const lighting=buildingView?.lighting;
+      const interior=walk?lighting?.interiorAt(camera.position):null;
+      localLights.setSources([...(lighting?.activeSources.values()??[]),...($('night').checked?(streetView?.lightSources??[]):[])],interior?.lighting.fixtures);
       lastSourceKey=key;
     }
     if(walk)lightFocus.copy(camera.position);

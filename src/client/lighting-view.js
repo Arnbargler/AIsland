@@ -41,14 +41,15 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     }
   }
   // Local camera context, independent of simulation and look direction.
-  function containsInterior(p){
-    if(p.y<baseY||p.y>baseY+3.0)return false;
+  function interiorAt(p){
+    if(p.y<baseY||p.y>baseY+3.0)return;
     const candidates=interiorCells.get(cellKey(Math.floor(p.x/cell),Math.floor(p.z/cell)))??[];
-    return candidates.some(b=>{
+    return candidates.find(b=>{
       const dx=p.x-b.origin.x,dz=p.z-b.origin.z;
       return !!roomAt(b,dx*b.right.x+dz*b.right.z,dx*b.front.x+dz*b.front.z);
     });
   }
+  const containsInterior=p=>!!interiorAt(p);
   const height=Math.max(1,Math.ceil(index/MAX_WIDTH)),pixels=new Uint8Array(MAX_WIDTH*height*4),texture=new THREE.DataTexture(pixels,MAX_WIDTH,height);
   texture.magFilter=texture.minFilter=THREE.NearestFilter;texture.needsUpdate=true;
   // RGBA32F, two texels for each of two ceiling spots per room:
@@ -281,5 +282,5 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     const s=switches.get(switchMesh.userData.lightIds[hit.instanceId]);return s?{id:s.id,on:circuits.get(s.circuit).on}:null;
   }
   function dispose(){for(const m of group.children){m.geometry.dispose();m.material.dispose();m.dispose?.();}texture.dispose();sourceTexture.dispose();group.removeFromParent();}
-  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,containsInterior,zoneAt,faceZone,unwrap,decorate,attach,set,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
+  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,interiorAt,containsInterior,zoneAt,faceZone,unwrap,decorate,attach,set,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
 }

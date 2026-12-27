@@ -80,11 +80,12 @@ export function makeLocalLights(){
   }
   let quality='high16',lastScan=-Infinity,version=-1,lastFocus=new THREE.Vector3(Infinity,0,0),lastPosition=new THREE.Vector3(Infinity,0,0),shadowUpdates=0;
   let sources=[],available=new Map(),desired=[],desiredIds=new Set(),lastOutdoor=false,dirty=true;
+  const switchedOn=new Set();
   function configure(next){
     if(!Object.hasOwn(LIGHT_QUALITY,next))next='high16';
     quality=next;const q=LIGHT_QUALITY[quality];
     for(const slot of slots){slot.light.dispose();group.remove(slot.light,slot.light.target);}
-    slots.length=0;coverage.clear();desired=[];desiredIds.clear();lastOutdoor=false;
+    slots.length=0;coverage.clear();desired=[];desiredIds.clear();switchedOn.clear();lastOutdoor=false;
     for(let i=0;i<q.count;i++){
       const light=new THREE.SpotLight(0xffffff,0,7,1.25,.55,2);
       light.name='nearby-light-'+i;light.castShadow=true;
@@ -95,7 +96,16 @@ export function makeLocalLights(){
     dirty=true;lastScan=-Infinity;version=-1;
   }
   configure(quality);
-  function setSources(next){sources=next;available=new Map(next.filter(s=>s.intensity>0).map(s=>[s.id,s]));dirty=true;}
+  function setSources(next,indoorFixtures){
+    const previous=available;
+    sources=next;available=new Map(next.filter(s=>s.intensity>0).map(s=>[s.id,s]));dirty=true;
+    // The full powered set distinguishes a real switch-on from walking
+    // closer, changing a curtain, or reselecting a previously evicted light.
+    switchedOn.clear();
+    if(indoorFixtures)for(const {id} of indoorFixtures){
+      if(!previous.has(id)&&available.get(id)?.kind==='ceiling')switchedOn.add(id);
+    }
+  }
   function invalidate(){dirty=true;for(const s of slots)if(s.id){s.lastShadow=-Infinity;s.shadowDirty=true;}}
   function refreshShadow(slot,now){
     slot.light.shadow.needsUpdate=true;slot.shadowDirty=false;slot.lastShadow=now;shadowUpdates++;
@@ -144,6 +154,20 @@ export function makeLocalLights(){
     // A reselected retiring source reverses smoothly without a new map.
     for(const slot of slots)if(slot.source&&slot.mixTo===0&&(blend(slot,now)<=0||position.y>=q.altitude||sourceDistance2(slot.source,position,focus)>=q.range**2)){
       clearSlot(slot);assign=true;
+    }
+    // A switched ceiling should cast shadows on its first lit frame. Use
+    // free maps first, then reclaim only lights already leaving the pool.
+    // Their analytical fallback takes over in this same coverage update.
+    if(switchedOn.size){
+      const retiring=slots.filter(s=>s.source&&s.mixTo===0).sort((a,b)=>
+        blend(a,now)-blend(b,now)||sourceDistance2(b.source,position,focus)-sourceDistance2(a.source,position,focus));
+      for(const source of desired)if(switchedOn.has(source.id)){
+        const slot=slots.find(s=>s.id===null)??retiring.shift();
+        if(!slot)break;
+        applySource(slot,source,now);
+        slot.mixFrom=slot.mixTo=1;
+      }
+      switchedOn.clear();
     }
     // The desired set can only gain a slot after a scan or a retirement.
     if(assign)for(const source of desired){
