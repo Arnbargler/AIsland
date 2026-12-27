@@ -75,7 +75,7 @@ test('bounded real GPU spotlight pool uses stable assignments, inverse square at
     view.update(126,p,f,renderer);assert.equal(view.slots.filter(s=>s.light.shadow.needsUpdate).length,1,'staggered refresh');
     view.setSources(sources.slice(1));view.update(127,p,f,renderer);
     assert.ok(!view.slots.some(s=>s.id==='source-0'));
-    view.update(400,v(0,100,0),f,renderer);assert.equal(view.stats().active,0);assert.ok(view.slots.every(s=>s.light.intensity===0));
+    view.update(400,v(0,160,0),f,renderer);assert.equal(view.stats().active,0);assert.ok(view.slots.every(s=>s.light.intensity===0));
     view.configure('balanced');view.update(401,p,f,renderer);assert.equal(view.stats().active,4);assert.equal(view.stats().shadowMapSize,512);
     view.configure('distant');assert.equal(view.slots.length,0);assert.equal(LIGHT_QUALITY.distant.count,0);
   }finally{view.dispose();}
@@ -93,5 +93,65 @@ test('grocery floor and roof overhang outside the wall have no indoor bounce zon
         assert.equal(zones.getX(hit.face.a)>0,z<-0.4);
       }
     }
+  }finally{view.dispose();}
+});
+
+test('shadow quality reaches much further and gracefully hands off actual source power',()=>{
+  const v0=v(0,2.7,0),source={id:'remote-room',kind:'ceiling',position:v0,direction:v(0,-1,0),intensity:27,range:7,color:0xffedcb,angle:1.3,penumbra:.45};
+  const renderer={shadowMap:{needsUpdate:false}},view=makeLocalLights();
+  try{
+    const p=v(50,2.7,0);
+    assert.equal(chooseSources([source],p,p,8).length,1,'beyond old 36m limit');
+    view.setSources([source]);view.update(0,p,p,renderer);view.update(250,p,p,renderer);
+    assert.equal(view.coverage.get(source.id),1);
+    const q=v(72.5,2.7,0);view.update(500,q,q,renderer);
+    assert.ok(Math.abs(view.coverage.get(source.id)-.5)<1e-6);
+    assert.ok(Math.abs(view.slots[0].light.intensity-13.5)<1e-6);
+    const r=v(90,2.7,0);view.update(750,r,r,renderer);
+    assert.equal(view.coverage.has(source.id),false);assert.equal(view.slots[0].light.intensity,0);
+    view.configure('balanced');
+    assert.equal(chooseSources([source],v(55,2.7,0),v(55,2.7,0),4,new Set(),LIGHT_QUALITY.balanced).length,1);
+    view.configure('distant');assert.equal(view.coverage.size,0);
+  }finally{view.dispose();}
+});
+
+test('all lit rooms keep spatial direct light without a GPU slot, including both grocery fixtures',()=>{
+  const home=buildings.find(b=>b.kind==='home'),shop=buildings.find(b=>b.kind==='shop');
+  const view=makeBuildingView([home,shop],()=>{},undefined,{themeManaged:true});
+  try{
+    const {lighting}=view,inside=home.lighting.circuits.find(c=>c.role==='inside').id;
+    view.night(true);view.setLight(inside,true);
+    function records(b,r){
+      const zone=lighting.zoneAt(b,(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2);
+      const {width,data}=lighting.sourceTexture.image,x=zone%width,row=Math.floor(zone/width)*4;
+      return [0,1].map(slot=>{
+        const i=((row+2*slot)*width+x)*4;
+        return {position:Array.from(data.slice(i,i+3)),power:data[i+3],tint:Array.from(data.slice(i+width*4,i+width*4+4))};
+      });
+    }
+    const room=home.lighting.rooms[0],f=home.lighting.fixtures.find(f=>f.room===room.id),source=lighting.activeSources.get(f.id);
+    const full=records(home,room)[0];
+    assert.deepEqual(full.position,source.position.toArray().map(Math.fround));
+    assert.equal(full.power,27);assert.equal(full.tint[3],source.range);
+    assert.ok(full.tint.slice(0,3).every(c=>c>0&&c<=1));
+    const grocery=records(shop,shop.lighting.rooms[0]);assert.deepEqual(grocery.map(v=>v.power),[32,32]);assert.notDeepEqual(grocery[0].position,grocery[1].position);
+    const initial=lighting.lodStats();assert.equal(initial.approximateCeiling,initial.poweredCeiling);
+    lighting.setCoverage(new Map([[f.id,.4]]));assert.ok(Math.abs(records(home,room)[0].power-27*.6)<1e-5);
+    lighting.setCoverage(new Map([[f.id,1]]));assert.equal(records(home,room)[0].power,0);
+    assert.equal(lighting.lodStats().approximateCeiling,initial.poweredCeiling-1);
+    lighting.setCoverage(new Map());assert.equal(records(home,room)[0].power,27,'slot eviction restores full light instantly');
+    // External wash also remains present when its window is not selected.
+    const window=home.windows[0],pools=lighting.group.getObjectByName('building-light-pools'),attr=pools.geometry.getAttribute('residualLight');
+    const i=1; // porch then first window of first building
+    assert.equal(attr.getX(i),1);
+    lighting.setCoverage(new Map([[window.id+':out',.75]]));assert.equal(attr.getX(i),.25);
+    lighting.setCoverage(new Map());assert.equal(attr.getX(i),1);
+    lighting.setCoverage(new Map([[f.id,.4]]));view.setLight(inside,false);
+    assert.equal(records(home,room)[0].power,0);lighting.setCoverage(new Map());assert.equal(records(home,room)[0].power,0,'LOD never turns off circuit back on');
+    const mat=view.group.children.find(m=>m.userData.homeInterior).material,p={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
+    mat.onBeforeCompile(p);
+    assert.equal(p.uniforms.roomSources.value,lighting.sourceTexture);
+    assert.match(p.fragmentShader,/getDistanceAttenuation\(d,tint\.w,2\.0\)/);
+    assert.match(p.fragmentShader,/RE_Direct\(directLight,geometryPosition,geometryNormal/);
   }finally{view.dispose();}
 });

@@ -92,9 +92,10 @@ corrected separately:
   furniture, lots, and navigation are unchanged.
 - The old shader replaced normally shaded outgoing colour with a bright
   uniform RGB value. It now retains the Three.js direct-light BRDF, normal
-  maps and shadow tests. The small room-indexed texture only contributes a
+  maps and shadow tests. The small room-indexed bounce texture contributes a
   weak source-dependent indirect diffuse term and attenuates unoccluded
-  global sky/sun indoors. Only powered fixture lenses are emissive. ACES
+  global sky/sun indoors. A separate room-local spatial light lookup
+  supplies direct illumination when a shadowed ceiling source is unavailable. Only powered fixture lenses are emissive. ACES
   filmic tone mapping in street worlds keeps bright highlights from simply
   clipping to white.
 
@@ -113,13 +114,18 @@ Casters and receivers remain the existing merged/instanced geometry.
 shadow maps), Balanced (4 slots with 512² maps), or Distant only (no local
 spotlights). GPU limit checks clamp unsupported modes. Selection prioritizes
 camera/inspection-focus distance, with stable slot assignment and hysteresis;
-a local source is considered within 36 m, and the full-city overhead
-view above 75 m uses the distant representation. Switch, curtain, world,
+High considers sources within 85 m (full power up to 60 m, fading to zero
+at 85 m), Balanced within 60 m (full power up to 42 m). The former 36 m
+range and 75 m overhead cutoff caused visible transitions. High fades out
+between 100–120 m camera altitude; Balanced between 70–90 m. The distance
+score uses the closer of the camera and the slightly discounted orbit/
+inspection focus. This is an eligibility radius, not a guarantee that every
+source within it gets a shadow map. Switch, curtain, world,
 and day/night changes update source definitions; camera movements refresh
 selection at most every 200 ms. Switching a light does not rebuild a scene
 or change the shader light count; inactive slots carry zero intensity. A
-newly assigned source refreshes its shadow immediately, and moving-caster
-maps refresh periodically at 125 ms (High) or 250 ms (Balanced) with at most
+newly assigned source refreshes its shadow immediately and its shadowed
+contribution ramps in over 250 ms. Moving-caster maps refresh periodically at 125 ms (High) or 250 ms (Balanced) with at most
 one additional periodic local map refresh per render. This is a bounded GPU
 quality cost, not a new Colossus workload. Nearby sunlight shadows are an
 independent default-on daytime toggle, also bounded to the local region.
@@ -132,16 +138,39 @@ street/porch light and daylight contribute only when actually present.
 Transmitted window sources scale their intensity by the same opacity
 fraction. Clear panes show the lit room rather than a bright rectangle;
 fabric transmits a subdued tinted fraction from the opposite side. Curtains
-emit nothing by themselves. At longer distances the city retains inexpensive
-instanced ground washes and small pane cues; these washes fade out between
-20–38 m in real-light modes to avoid adding fake pools to real nearby
-illumination. Distant-only mode retains them. Day/night preview is visual
+emit nothing by themselves. A powered ceiling light remains illuminated in every room at any distance,
+including in Distant only or in a dense view where all the shadow slots are
+occupied. The client records the actual world position, linear source colour,
+cutoff range and remaining power of up to two ceiling fixtures per room in a
+nearest-filtered RGBA32F texture (two texels per fixture, four per room; one
+additional shared texture, no new mesh/draw call). Interior faces and furniture
+already carry the room index. The fragment shader evaluates the same downward
+spot cone, inverse-square attenuation and Three.js direct-light BRDF using the
+material normal. Outside faces have zone zero. This fallback is unshadowed
+within a room, not emissive texture brightening: furniture occlusion and shadows
+are less accurate, but the room does not switch off when its detailed light
+loses a slot. The existing room bounce remains independent.
+
+The actual GPU slot contributes weight w (0–1); the same ceiling's analytical
+source contributes 1−w. This tracks source IDs, not camera distance alone.
+A slot eviction immediately restores the full cheaper source, even nearby;
+a newly selected slot gradually replaces it. Only changed coverage records
+need updating. Switches still control real power, so an off source contributes
+zero at every LOD. The existing night window and porch ground washes use the
+same complementary weight instead of a fixed 20–38 m camera fade, so an
+unallocated nearby window retains its inexpensive outward spill. Pane cues
+remain tied to actual incident light and curtain transmission. Nearby window
+inward light retains its original shadowed spot and the room's existing
+incoming-light bounce. Only ceiling and porch/window-out sources have these
+new complementary representations; streetlight washes and the sun shadow
+policy were not redesigned. Future multi-fixture rooms can extend the
+two-ceiling-source lookup deliberately when desk/table/floor lamps are added. Day/night preview is visual
 only, not a change to civil time, preferences or circuit state.
 
 This is still direct lighting with an approximate indirect component, not
 ray-traced global illumination, spectral transmission, multiple inter-room
 bounces, area-light penumbras or exact projection of a rectangular window.
-A bounded pool can omit some nearby sources in a very dense view, and nearby
+A bounded pool can omit detailed shadows on some nearby sources in a very dense view, and nearby
 dynamic shadow maps update on a budget rather than at every uncapped
 submission. The intent is to tune GPU quality on Thinker rather than
 spend simulation resources on visual lighting.
@@ -151,7 +180,7 @@ spend simulation resources on visual lighting.
 B: active inside/outside circuits, lit/total fixtures, switch/circuit counts,
 player/Sim changes, successful trips/unavailable attempts, bedtime-off
 changes, relights by a different Sim, and preference-driven curtain changes.
-B / Browser additionally reports local graphics quality, active/allocated GPU light slots, shadow-map resolution and total requested shadow refreshes; these are included in exported JSON. Existing curtain and Life counters remain. N: home circuit states, day/night
+B / Browser additionally reports local graphics quality, active/allocated GPU light slots, eligibility range, approximate/powered ceiling fixture counts, shadow-map resolution and total requested shadow refreshes; these are included in exported JSON. Existing curtain and Life counters remain. N: home circuit states, day/night
 curtain and lighting preferences, last physical control action and existing
 activity/reason history; All Sims labels control trips. G Verify checks
 circuit and identity invariants. Inspection is read-only; stats are exported

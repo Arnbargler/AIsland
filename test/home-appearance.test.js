@@ -103,11 +103,11 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
         assert.ok(!shader.fragmentShader.includes('#include <color_fragment>'));
         assert.match(shader.vertexShader,/homeBrickShade = normal.y/);
         assert.equal(shader.uniforms.brickPigmentCoverage.value,tiles.get('home-brick').brickPigment.coverage);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2|room-light-v2');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2|room-light-v3');
       }else if(['home-siding-photo','home-shingles'].includes(m.name)){
         assert.match(shader.fragmentShader,/diffuseColor.rgb \*= mix\(homeTone, 1.0,/);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2|room-light-v2');
-      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1|room-light-v2');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2|room-light-v3');
+      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1|room-light-v3');
     }
     for(const mesh of home){
       const a=mesh.geometry.attributes;assert.equal(a.color.count,a.position.count);

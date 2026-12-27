@@ -160,7 +160,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
   // The one sign material gets readable distance LOD, while all eight
   // other atlas materials keep the original footprint-driven fade.
   const atlasMaterials=[...materials].filter(m=>m.map===texture);
-  const signMaterials=atlasMaterials.filter(m=>m.customProgramCacheKey()==='street-atlas-readable-v1|room-light-v2');
+  const signMaterials=atlasMaterials.filter(m=>m.customProgramCacheKey()==='street-atlas-readable-v1|room-light-v3');
   assert.equal(signMaterials.length,1);
   for(const m of atlasMaterials){
     const shader={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
@@ -172,7 +172,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
       assert.match(shader.fragmentShader,/min\(tileSafe, 2\.0\)/);
       assert.match(shader.fragmentShader,/smoothstep\(tileDetailRange\.x,tileDetailRange\.y,length\(vViewPosition\)\)/);
     }else{
-      assert.equal(m.customProgramCacheKey(),'street-atlas-v1|room-light-v2');
+      assert.equal(m.customProgramCacheKey(),'street-atlas-v1|room-light-v3');
       assert.equal(shader.uniforms.tileDetailRange,undefined);
       assert.match(shader.fragmentShader,/smoothstep\(tileSafe\*0\.5,tileSafe\*1\.5,footprint\)/);
     }
