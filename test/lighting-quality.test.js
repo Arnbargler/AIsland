@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
-import {makeLocalLights,chooseSources,LIGHT_QUALITY} from '../src/client/local-lights.js';
+import {makeLocalLights,chooseSources,LIGHT_QUALITY,supportsLightQuality,supportedLightQuality} from '../src/client/local-lights.js';
 import {lightTransmission} from '../src/shared/lighting.js';
 const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:1,count:1,cars:0,buses:0};
 const buildings=new Kernel(config).world.streetGeometry.buildings;
@@ -153,5 +153,29 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
     assert.equal(p.uniforms.roomSources.value,lighting.sourceTexture);
     assert.match(p.fragmentShader,/getDistanceAttenuation\(d,tint\.w,2\.0\)/);
     assert.match(p.fragmentShader,/RE_Direct\(directLight,geometryPosition,geometryNormal/);
+  }finally{view.dispose();}
+});
+
+test('16-slot GPU experiment preserves high-quality settings, respects shader limits and switches back cleanly',()=>{
+  const q=LIGHT_QUALITY.high16,h=LIGHT_QUALITY.high;
+  assert.equal(q.count,16);assert.equal(h.count,8);
+  for(const k of ['map','refresh','range','fadeStart','altitude'])assert.equal(q[k],h[k],k+' unchanged for comparable A/B tests');
+  const ample={maxTextures:32,maxVaryings:32},limited={maxTextures:16,maxVaryings:30},varyings={maxTextures:32,maxVaryings:24},low={maxTextures:8,maxVaryings:12};
+  assert.ok(supportsLightQuality('high16',ample));
+  assert.equal(supportedLightQuality('high16',limited),'high');
+  assert.equal(supportedLightQuality('high16',varyings),'high');
+  assert.equal(supportedLightQuality('high16',low),'balanced');
+  assert.equal(supportedLightQuality('high16',{maxTextures:4,maxVaryings:8}),'distant');
+  assert.equal(supportedLightQuality('high',ample),'high');
+  const view=makeLocalLights(),p=v(0,1.7,0),renderer={shadowMap:{needsUpdate:false}};
+  const sources=Array.from({length:24},(_,i)=>({id:'source-'+i,kind:'ceiling',position:v(i,2.7,0),direction:v(0,-1,0),intensity:27,range:7,color:0xffedcb,angle:1.3,penumbra:.45}));
+  try{
+    view.setSources(sources);view.configure('high16');view.update(0,p,p,renderer);view.update(300,p,p,renderer);
+    assert.equal(view.stats().active,16);assert.equal(view.stats().slots,16);assert.equal(view.group.children.length,32);
+    assert.equal(view.coverage.size,16);assert.ok([...view.coverage.values()].every(w=>w===1));
+    assert.ok(view.slots.every(s=>s.light.castShadow&&s.light.shadow.mapSize.x===1024&&s.light.intensity===27));
+    view.configure('high');assert.equal(view.coverage.size,0);assert.equal(view.group.children.length,16);
+    view.update(301,p,p,renderer);view.update(601,p,p,renderer);
+    assert.equal(view.stats().active,8);assert.equal(view.coverage.size,8);
   }finally{view.dispose();}
 });

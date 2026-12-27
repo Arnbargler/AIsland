@@ -2,7 +2,23 @@
 // Stable slots keep shader light/shadow counts constant while roaming.
 // Sources are client-only views of the authoritative circuits.
 import * as THREE from 'three';
-export const LIGHT_QUALITY=Object.freeze({high:{count:8,map:1024,refresh:125,range:85,fadeStart:60,altitude:120},balanced:{count:4,map:512,refresh:250,range:60,fadeStart:42,altitude:90},distant:{count:0,map:0,refresh:Infinity,range:0,fadeStart:0,altitude:0}});
+const HIGH={count:8,map:1024,refresh:125,range:85,fadeStart:60,altitude:120,minTextures:14,minVaryings:24};
+export const LIGHT_QUALITY=Object.freeze({
+  high16:{...HIGH,count:16,minTextures:22,minVaryings:28},
+  high:HIGH,
+  balanced:{count:4,map:512,refresh:250,range:60,fadeStart:42,altitude:90,minTextures:8,minVaryings:12},
+  distant:{count:0,map:0,refresh:Infinity,range:0,fadeStart:0,altitude:0,minTextures:0,minVaryings:0}
+});
+// Leave room for material/room lookup textures, the sun shadow, and
+// non-shadow varyings; never silently substitute unshadowed extra slots.
+export function supportsLightQuality(quality,caps){
+  const q=LIGHT_QUALITY[quality];
+  return !!q&&caps.maxTextures>=q.minTextures&&caps.maxVaryings>=q.minVaryings;
+}
+export function supportedLightQuality(requested,caps){
+  if(supportsLightQuality(requested,caps))return requested;
+  return ['high','balanced','distant'].find(q=>supportsLightQuality(q,caps))??'distant';
+}
 const dist2=(p,q)=>(p.x-q.x)**2+(p.y-q.y)**2+(p.z-q.z)**2;
 const sourceDistance2=(s,position,focus)=>Math.min(dist2(s.position,position),dist2(s.position,focus)*1.15);
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};

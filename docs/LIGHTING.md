@@ -111,8 +111,19 @@ fraction reintroduced by the corresponding directional window source.
 Casters and receivers remain the existing merged/instanced geometry.
 
 **G → Lighting quality** defaults to High (8 light slots with 1024² PCF
-shadow maps), Balanced (4 slots with 512² maps), or Distant only (no local
-spotlights). GPU limit checks clamp unsupported modes. Selection prioritizes
+shadow maps). High · 16 shadowed lights (GPU test) doubles that budget
+without changing its range, fade, resolution or refresh policy, enabling a
+direct local A/B comparison. Balanced (4 slots with 512² maps) and Distant
+only (no local spotlights) remain available. The 16-slot preset requires at
+least 22 fragment texture units and 28 varying vectors (conservative room
+for the 16 shadow samplers/coordinates, sun and material/room lookups).
+The browser disables unsupported options and shows its reported limits;
+if recreating the renderer makes the selected mode unavailable, it falls
+back to a supported lower mode. This is a local graphics setting, not a
+world restart. B reports the selected budget, active slots and GPU limits.
+The extra shadow maps can increase GPU cost substantially; the one-periodic-
+refresh-per-submission budget remains, so a larger pool may refresh each
+individual map less frequently at a capped frame rate. Selection prioritizes
 camera/inspection-focus distance, with stable slot assignment and hysteresis;
 High considers sources within 85 m (full power up to 60 m, fading to zero
 at 85 m), Balanced within 60 m (full power up to 42 m). The former 36 m

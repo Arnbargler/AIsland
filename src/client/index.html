@@ -55,7 +55,8 @@
     <p id="buildingTextureStatus" class="muted" role="status" hidden></p>
     <p id="homeTextureStatus" class="muted" role="status" hidden></p>
     <p id="interiorTextureStatus" class="muted" role="status" hidden></p>
-    <label class="field">Lighting quality <select id="lightQuality"><option value="high" selected>High · 8 shadowed lights</option><option value="balanced">Balanced · 4 shadowed lights</option><option value="distant">Distant only · low GPU</option></select></label>
+    <label class="field">Lighting quality <select id="lightQuality"><option value="high16">High · 16 shadowed lights (GPU test)</option><option value="high" selected>High · 8 shadowed lights</option><option value="balanced">Balanced · 4 shadowed lights</option><option value="distant">Distant only · low GPU</option></select></label>
+    <p id="lightQualityStatus" class="muted" role="status"></p>
     <label class="check" id="homeShadowsRow" hidden><input id="homeShadows" type="checkbox" checked> Nearby sun shadows (daytime)</label>
     <p id="curtainTextureStatus" class="muted" role="status" hidden></p>
     <label class="check"><input id="followClock" type="checkbox" checked> Follow world day/night</label>
