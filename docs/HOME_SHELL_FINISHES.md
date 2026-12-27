@@ -13,7 +13,7 @@ All four small and four medium plans can use every scheme in `HOME_EXTERIORS` in
 | Horizontal siding | Harvest, Estuary, Fern, Coastal |
 | Render or stone | Clay, Juniper, Driftwood, Dune, Lagoon |
 
-The shared compiler hashes the world seed and stable placement ID with a separate key for each decision. The default main scheme is an equal choice among the 20 rows. Frames, sills and fascia share a finish. Doors, exterior timber and garage panels draw from coordinated alternatives. Gable and hip roofs can use shingles or standing seams. Shed and flat roofs use the seam finishes. The flat roof surface is separate from the parapet, so brick stays on the vertical faces. Each [room chooses its window covering](WINDOWS_AND_CURTAINS.md) independently of the exterior.
+The shared compiler hashes the world seed and stable placement ID with a separate key for each decision. The default main scheme is an equal choice among the 20 rows. Frames, sills and fascia share a finish. Doors, exterior timber and garage panels draw from coordinated alternatives. Gable and hip roofs can use shingles or standing seams. Shed and flat roofs use the seam finishes. The flat roof surface is separate from the parapet, so brick stays on the vertical faces. Each [home or apartment unit gets one window covering style and colour](WINDOWS_AND_CURTAINS.md) independently of the exterior.
 
 Rebuilding the same definition repeats the choices. Previously unpinned homes get the new appearance on compilation. These choices consume no simulation or layout random numbers. They leave room finishes, furnishings, yard, navigation, collision, lighting, door behaviour and capacities alone.
 

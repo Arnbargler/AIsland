@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import {generateWorld,compileWorld} from '../src/shared/world.js';
-import {CURTAIN_ATLAS,CURTAIN_STYLES,assignHomeCoverings,coveringLabel,curtainRegion,windowHash} from '../src/shared/windows.js';
+import {CURTAIN_ATLAS,CURTAIN_STYLES,compileWindows,coveringLabel,curtainRegion,windowHash} from '../src/shared/windows.js';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {buildCurtainTextures} from '../tools/curtain-textures.js';
@@ -15,7 +15,6 @@ test('stable window IDs, initial state, shop fabrics, physical glass and regener
   assert.equal(buildings.length,12);
   const panes=buildings.flatMap(b=>b.windows);
   assert.equal(new Set(panes.map(w=>w.id)).size,panes.length);
-  assert.ok(new Set(panes.map(w=>w.style)).size>=4);
   assert.ok(panes.some(w=>w.closed));
   for(const b of buildings){
     assert.ok(b.windows.length>0);
@@ -42,33 +41,42 @@ test('stable window IDs, initial state, shop fabrics, physical glass and regener
   }
 });
 
-test('all eight homes coordinate coverings by room, independently of pane order or state',()=>{
+test('all eight home plans share one covering style and colour across every room and floor',()=>{
   const spec={...config,size:500,seed:42,homes:4,mediumHomes:4,shops:0};
   const homes=compileWorld(generateWorld(spec)).streetGeometry.buildings;
   assert.equal(new Set(homes.map(b=>b.recipe)).size,8);
+  assert.ok(homes.some(b=>b.windows.some(w=>w.closed)&&b.windows.some(w=>!w.closed)));
   for(const b of homes){
-    const replay=structuredClone(b);
-    replay.windows.reverse();replay.lighting.rooms.reverse();
-    assignHomeCoverings(replay,spec.seed);
-    assert.deepEqual(replay.windows.reverse(),b.windows);
-    const rooms=new Map(b.lighting.windows.map(w=>[w.id,b.lighting.rooms.find(r=>r.id===w.room)]));
-    const styles=new Set();
-    for(let seed=0;seed<32;seed++){
-      assignHomeCoverings(replay,seed);
-      const byRoom=new Map();
-      for(const w of replay.windows){
-        const room=rooms.get(w.id),type=coveringLabel(w.style);
-        if(byRoom.has(room.id))assert.equal(w.style,byRoom.get(room.id));
-        byRoom.set(room.id,w.style);
-        if(room.use==='bath'||room.use==='garage')assert.equal(type,'Horizontal blinds');
-        if(room.use==='kitchen')assert.notEqual(type,'Curtains');
-        styles.add(type);
-      }
-    }
-    assert.deepEqual(styles,new Set(['Curtains','Vertical blinds','Horizontal blinds']));
-    const withoutStyles=panes=>panes.map(({style,...w})=>w);
-    assert.deepEqual(withoutStyles(replay.windows),withoutStyles(b.windows));
+    assert.equal(new Set(b.windows.map(w=>w.unit)).size,1,b.recipe);
+    assert.equal(new Set(b.windows.map(w=>w.style)).size,1,b.recipe);
   }
+});
+
+test('units in one building select independent, repeatable coverings regardless of pane order',()=>{
+  const parts=['east','west','east','west'].map((unit,i)=>({
+    id:'pane-'+i,material:'glass',unit,minX:i,maxX:i+.75,minZ:-.1,maxZ:0
+  }));
+  const building={id:'apartments',kind:'home',origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1},parts};
+  const reverse={...building,parts:[...parts].reverse()};
+  const styles=new Set();
+  let different=false;
+  for(let seed=0;seed<128;seed++){
+    const panes=compileWindows(building,8,seed);
+    assert.deepEqual(compileWindows(reverse,8,seed).reverse(),panes);
+    const [a,b,c,d]=panes;
+    assert.notEqual(a.unit,b.unit);
+    assert.equal(a.style,c.style);
+    assert.equal(b.style,d.style);
+    if(a.style!==b.style)different=true;
+    for(const w of panes){
+      styles.add(CURTAIN_STYLES[w.style].id);
+      assert.equal(w.closed,windowHash(seed,w.id)%4===0);
+    }
+  }
+  assert.ok(different);
+  assert.deepEqual(styles,new Set(['ivory-linen','sage-stripe','slate-blue','buttercream',
+    'venetian-pearl','venetian-maple','venetian-walnut','venetian-oat',
+    'vertical-porcelain','vertical-flax','vertical-eucalyptus','vertical-sand']));
 });
 
 test('blind tiles have the correct slat direction and crop small panes within atlas gutters',()=>{
@@ -93,7 +101,13 @@ test('blind tiles have the correct slat direction and crop small panes within at
 });
 
 test('one two-triangle pane, shared shader, four flag changes, accurate ray pick and occlusion',async()=>{
-  const buildings=compileWorld(generateWorld(config)).streetGeometry.buildings;
+  const buildings=structuredClone(compileWorld(generateWorld(config)).streetGeometry.buildings);
+  // Exercise each shader family even if this small sample repeats a finish.
+  const homes=buildings.filter(b=>b.kind==='home');
+  for(const [i,id] of ['venetian-maple','vertical-flax','ivory-linen'].entries()){
+    const style=CURTAIN_STYLES.findIndex(s=>s.id===id);
+    for(const w of homes[i].windows)w.style=style;
+  }
   const curtainTexture=new THREE.Texture(),view=makeBuildingView(buildings,()=>{},async()=>({texture:new THREE.Texture(),tiles:new Map(),padding:16}),{curtainLoader:async()=>curtainTexture});
   try{
     await Promise.resolve();view.group.updateMatrixWorld(true);
@@ -111,7 +125,10 @@ test('one two-triangle pane, shared shader, four flag changes, accurate ray pick
       const match=w=>coveringLabel(w.style)===type;
       const b=buildings.find(b=>b.kind===kind&&b.windows.some(match));assert.ok(b,kind+' '+type);
       const w=b.windows.find(match),s=v.windows.get(w.id),old=s.closed,flags=s.attribute.array.slice();
+      const neighbours=b.windows.filter(p=>p.id!==w.id).map(p=>v.windows.get(p.id));
+      const previous=neighbours.map(p=>p.closed);
       assert.ok(v.set(w.id,!old));assert.equal(v.set(w.id,!old),false);
+      assert.deepEqual(neighbours.map(p=>p.closed),previous);
       assert.equal(s.attribute.array.filter((x,i)=>x!==flags[i]).length,4);
       const p=b.parts.find(p=>p.id===w.part),center=new THREE.Vector3(w.center.x,(p.minY+p.maxY)/2,w.center.z),n=w.axis==='x'?b.right:b.front;
       const outward=new THREE.Vector3(n.x*w.outward,0,n.z*w.outward);

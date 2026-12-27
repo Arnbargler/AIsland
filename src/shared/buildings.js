@@ -9,7 +9,7 @@ import {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES,houseRecipe} from './house
 export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
 import {DOOR_HALF_DEPTH} from './doors.js';
-import {compileWindows,assignHomeCoverings} from './windows.js';
+import {compileWindows} from './windows.js';
 import {compileHomeFinishes} from './home-finishes.js';
 import {compileLighting} from './lighting.js';
 // Renderer-independent, original modular building kit. Local X is across
@@ -162,7 +162,6 @@ export function compileBuildings(placements,lots,ids,seed=42){
       ...(recipe.style?{threshold:b.door.center,doorX:doorX+offset,setback:recipe.frontSetback}:{}),
       portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...(p.level?{level:p.level}:{}),...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};
     b.lighting=compileLighting(b,recipe);
-    if(b.kind==='home')assignHomeCoverings(b,seed);
     out.push(b);
   }
   return out.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);

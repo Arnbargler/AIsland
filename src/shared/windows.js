@@ -1,5 +1,5 @@
-// Keep the original fabric order for unit-wide shop curtains. Home rooms
-// choose from a quieter subset and the two new families of blinds.
+// Keep shop fabrics in their original atlas slots. Each residential unit
+// chooses one of the quieter fabrics or either family of blinds.
 const fabrics=[
   Object.freeze({id:'ivory-linen',color:0xd9c9a5,pattern:'linen'}),
   Object.freeze({id:'sage-stripe',color:0x929e78,pattern:'stripe'}),
@@ -26,27 +26,9 @@ export function coveringLabel(styleIndex){
   const {pattern}=CURTAIN_STYLES[styleIndex];
   return pattern==='horizontal'?'Horizontal blinds':pattern==='vertical'?'Vertical blinds':'Curtains';
 }
-const indices=match=>CURTAIN_STYLES.flatMap((s,i)=>match(s)?[i]:[]);
-const linen=indices(s=>['ivory-linen','sage-stripe','slate-blue','buttercream'].includes(s.id));
-const horizontal=indices(s=>s.pattern==='horizontal'),vertical=indices(s=>s.pattern==='vertical');
-const byUse={
-  living:[vertical,vertical,linen,horizontal],
-  bedroom:[linen,linen,horizontal,vertical],
-  kitchen:[horizontal,horizontal,vertical],
-  bath:[horizontal],garage:[horizontal],hall:[horizontal,vertical,linen]
-};
-// Reuse the light compiler's exact room assignment, including upper floors
-// and stairwell windows that share a single room. Keep pane state separate.
-export function assignHomeCoverings(building,seed){
-  const rooms=new Map(building.lighting.rooms.map(r=>[r.id,r]));
-  const panes=new Map(building.lighting.windows.map(w=>[w.id,rooms.get(w.room)]));
-  for(const w of building.windows){
-    const room=panes.get(w.id),choices=byUse[room.use]??byUse.hall;
-    const key=w.unit+':covering:'+room.room;
-    const family=choices[windowHash(seed,key)%choices.length];
-    w.style=family[windowHash(seed,key+':finish')%family.length];
-  }
-}
+const shopStyles=fabrics.map((_,i)=>i);
+const homeStyles=CURTAIN_STYLES.flatMap((s,i)=>
+  s.pattern==='horizontal'||s.pattern==='vertical'||['ivory-linen','sage-stripe','slate-blue','buttercream'].includes(s.id)?[i]:[]);
 export const GLASS_OPACITY=.16,CURTAIN_OPACITY=.90;
 // Separate visual seed; never consume the shared world/Sim movement RNG.
 export function windowHash(seed,id){
@@ -68,11 +50,15 @@ export function curtainRegion(style,widthMetres=Infinity,heightMetres=Infinity){
   return [u,vTop-dv,du,dv];
 }
 export function compileWindows(building,depth,seed){
+  const styles=building.kind==='home'?homeStyles:shopStyles;
   const transform=(x,z)=>({x:building.origin.x+building.right.x*x+building.front.x*z,z:building.origin.z+building.right.z*x+building.front.z*z});
   return building.parts.filter(p=>p.material==='glass').map(p=>{
     const x=(p.minX+p.maxX)/2,z=(p.minZ+p.maxZ)/2,thinX=p.maxX-p.minX<p.maxZ-p.minZ;
     const outward=thinX?(x<0?-1:1):(z< -depth/2?-1:1);
-    const axis=thinX?'x':'z',unit=building.id+':unit:'+(p.unit??'0'),style=windowHash(seed,unit)%fabrics.length,id=building.id+':window:'+p.id;
+    // Unit identity fixes both the type and colour across rooms and floors.
+    // Pane identity controls the independent open/closed state below.
+    const axis=thinX?'x':'z',unit=building.id+':unit:'+(p.unit??'0'),id=building.id+':window:'+p.id;
+    const style=styles[windowHash(seed,unit)%styles.length];
     // Interior face offset allows a reach probe to stop short of the
     // solid glass collision plane. No walk-link or physical shape changes.
     const innerX=thinX?(outward<0?p.maxX+.25:p.minX-.25):x,innerZ=thinX?z:(outward<0?p.maxZ+.25:p.minZ-.25);

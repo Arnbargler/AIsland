@@ -4,7 +4,7 @@ AIsland now uses one warm contemporary palette. The era picker has been removed.
 
 ## Shared materials
 
-All eight houses share [20 exterior schemes](HOME_SHELL_FINISHES.md) and [room-specific window coverings](WINDOWS_AND_CURTAINS.md). `src/shared/visual-themes.js` maps stable finish IDs to warm wood, fabric, paint and ceramic colours, plus coordinated curtains. Recipe-specific finishes without a colour override retain their authored tint. The server only needs the registered file names for the HTTP routes.
+All eight houses share [20 exterior schemes](HOME_SHELL_FINISHES.md) and [unit-wide window coverings](WINDOWS_AND_CURTAINS.md). `src/shared/visual-themes.js` maps stable finish IDs to warm wood, fabric, paint and ceramic colours, plus coordinated curtains. Recipe-specific finishes without a colour override retain their authored tint. The server only needs the registered file names for the HTTP routes.
 
 The shared source atlases in `assets/textures/{street,buildings,homes,interiors,curtains}` supply material locations and base surfaces, including photographed wood, brick, produce and refrigerated stock. They are also inputs to the offline generators and remain necessary. The separate 1980s pack and its generation branches have been retired.
 

@@ -8,25 +8,23 @@ any visible pane at any distance. No host token is required on the trusted LAN.
 
 ## Generation
 
-The residential palette includes the following options.
+All windows in a home or apartment unit share one type and colour, including
+windows on other floors. The world seed, building ID and unit ID determine the
+choice. Each unit draws independently, so neighbours can match. Adding a room,
+reordering panes or moving a window within the same unit keeps the selection.
 
-| Covering | Choices | Typical placement |
-|---|---|---|
-| Horizontal Venetian blinds | Pearl, maple, walnut, oat | Bathrooms, garages and most kitchens |
-| Vertical blinds | Porcelain, flax, eucalyptus, sand | Large living room windows and some kitchens |
-| Fabric curtains | Ivory linen, sage stripe, slate blue, buttercream | Especially bedrooms |
+| Covering | Choices |
+|---|---|
+| Horizontal Venetian blinds | Pearl, maple, walnut, oat |
+| Vertical blinds | Porcelain, flax, eucalyptus, sand |
+| Fabric curtains | Ivory linen, sage stripe, slate blue, buttercream |
 
-The compiler uses the room assignments from [building lighting](LIGHTING.md).
-This includes upper floors and shared stairwell windows. The world seed, unit
-ID and stable room ID determine the type and finish. The same house can have
-different coverings in different rooms. Shops retain the original eight
-fabric choices with one style per unit. Each home pane has a one-in-four chance
-of starting closed. Shop windows start open.
-
-The compiler still derives window IDs from the building and glass part IDs.
-A glass part can specify a unit. Without one, all windows belong to the
-building’s single unit. The visual hashes do not consume movement or world
-generation random numbers. No migration is needed for saved map definitions.
+Set the same `unit` on each glass part belonging to an apartment. A single
+house can omit it on all parts, which defaults to unit `0`. Shops keep the
+original eight fabrics. The compiler derives each pane ID from the building
+and glass part IDs. Each home pane has its own one-in-four chance of starting
+closed. Shop windows start open. The visual hashes do not consume movement or
+world generation random numbers. Saved map definitions need no migration.
 
 ## Rendering
 
@@ -80,7 +78,7 @@ inside or outside. Compare day and night and check that another client sees
 the same state. **B → Buildings** reports closed windows and changes made by
 players and Sims. **G → Verify** checks state invariants.
 
-The window and theme tests cover all eight plans, stable room assignments,
+The window and theme tests cover all eight plans, unit-wide matching,
 opening state, shop fabrics, regenerated pixels, slat direction and scale,
 pane geometry, shader flags, picking and Sim reach. Server tests exercise
 inline and worker synchronization, reconnects, resets and stale requests.
