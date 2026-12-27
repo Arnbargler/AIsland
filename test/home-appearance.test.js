@@ -103,11 +103,11 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
         assert.ok(!shader.fragmentShader.includes('#include <color_fragment>'));
         assert.match(shader.vertexShader,/homeBrickShade = normal.y/);
         assert.equal(shader.uniforms.brickPigmentCoverage.value,tiles.get('home-brick').brickPigment.coverage);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2|room-light-v1');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2|room-light-v2');
       }else if(['home-siding-photo','home-shingles'].includes(m.name)){
         assert.match(shader.fragmentShader,/diffuseColor.rgb \*= mix\(homeTone, 1.0,/);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2|room-light-v1');
-      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1|room-light-v1');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2|room-light-v2');
+      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1|room-light-v2');
     }
     for(const mesh of home){
       const a=mesh.geometry.attributes;assert.equal(a.color.count,a.position.count);
@@ -226,6 +226,6 @@ test('all five exterior palettes share wood/stone regional batches alongside bou
       assert.equal(found.size,choices.length,role+' colours are present in unchanged regional mesh layout');
     }
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
-    assert.equal(triangles,216044+64*10);assert.equal(meshes.length,252);
+    assert.equal(triangles,216044+64*12+50*16);assert.equal(meshes.length,252+new Set(buildings.filter(b=>b.kind==='home').map(b=>Math.floor(b.origin.x/256)+':'+Math.floor(b.origin.z/256))).size);
   }finally{view.dispose();}
 });

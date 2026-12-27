@@ -73,7 +73,7 @@ test('existing home faces are partitioned into outward shell and inward room mat
     faces.length=0;assert.ok(emitHomeInteriorFaces(b,parts.find(p=>p.id==='floor'),emit));
     assert.equal(faces.filter(f=>f.n[1]===1).length,6);
     assert.ok(faces.filter(f=>f.n[1]===1).every(f=>isInteriorMaterial(f.p.material)));
-    faces.length=0;emitHomeCeiling(b,emit);assert.equal(faces.length,b.rooms.length);assert.ok(faces.every(f=>f.n[1]===-1&&f.p.roof&&f.p.lightingRoom));
+    faces.length=0;emitHomeCeiling(b,emit);assert.equal(faces.length,b.rooms.length+5);const undersides=faces.filter(f=>f.n[1]===-1);assert.equal(undersides.length,b.rooms.length);assert.ok(undersides.every(f=>f.p.roof&&f.p.lightingRoom));assert.ok(faces.every(f=>f.p.roof));
     assert.equal(JSON.stringify(b),original);
   }
   for(const b of buildings.filter(b=>b.kind==='shop')){

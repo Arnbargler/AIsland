@@ -14,7 +14,7 @@ The renderer replaces each former opaque glass box (12 triangles) with one
 double-sided, two-triangle quad. Open curtains use tinted glass at 16% base
 opacity with a small angle-dependent reflection and glint. Closed curtains use
 the same quad, 90% opacity, and a fabric texture. No curtain rods, extra meshes,
-reflective camera, environment capture or shadow passes. All panes share one
+reflective camera or environment capture. The [higher-quality lighting system](LIGHTING.md) also makes panes cast opaque depth shadows and models the attenuated light on the other side as a real local source. All panes share one
 material and texture, batched in the same spatial regions as the buildings.
 Transparent depth writes are disabled; intersecting views through several panes
 can have approximate region-level blending order. Distant fabric detail fades

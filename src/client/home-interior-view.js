@@ -49,6 +49,13 @@ export function emitHomeInteriorFaces(b,p,emit){
       if(sign===out)face(emit,p,axis,sign);else splitRoomFace(b,p,axis,sign,emit);
       continue;
     }
+    // An end face on the outside perimeter belongs to the exterior,
+    // not a painted window reveal. Otherwise the recessed corner can
+    // appear as a luminous stripe even when the faces physically touch.
+    if(axis!=='y'){
+      const floor=b.parts.find(p=>p.id==='floor'),edge=sign>0?max(axis):min(axis);
+      if(Math.abs(p[edge]-floor[edge])<1e-7){face(emit,p,axis,sign);continue;}
+    }
     // Hidden top/bottom caps and the abutting ends of header/sill blocks
     // do not need a second material or more vertices.
     const exposed=axis==='y'?(sign>0?!!p.insideSill:p.id.includes('header')):p.id.includes('pier');
@@ -71,5 +78,16 @@ export function emitHomeInteriorFaces(b,p,emit){
 export function emitHomeCeiling(b,emit){
   if(b.kind!=='home')return;
   const roof=b.parts.find(p=>p.kind==='gable');
-  if(roof)for(const r of b.rooms)face(emit,{...r,minY:roof.minY-.001,maxY:roof.minY-.001,roof:true},'y',-1,{...paint,lightingRoom:r.id});
+  if(!roof)return;
+  // A continuous opaque ceiling cap slightly intersects the top of the
+  // walls. The room finishes stop inside the shell, never at the exterior
+  // eave. This also blocks rays into the one-sided decorative attic.
+  const inset=.20,y=roof.minY-.04,cap={minX:roof.minX+inset,maxX:roof.maxX-inset,minZ:roof.minZ+inset,maxZ:roof.maxZ-inset,minY:y,maxY:roof.minY+.015,roof:true};
+  for(const r of b.rooms){
+    const clipped={...r,minX:Math.max(r.minX,cap.minX),maxX:Math.min(r.maxX,cap.maxX),minZ:Math.max(r.minZ,cap.minZ),maxZ:Math.min(r.maxZ,cap.maxZ),minY:y,maxY:y,roof:true};
+    face(emit,clipped,'y',-1,{...paint,lightingRoom:r.id});
+  }
+  const upper={material:'interior-wall'};
+  face(emit,cap,'y',1,upper);
+  for(const axis of ['x','z'])for(const sign of [-1,1])face(emit,cap,axis,sign,upper);
 }

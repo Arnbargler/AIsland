@@ -73,44 +73,85 @@ same interaction system when shifts/business opening rules are implemented.
 In the old `--life=0` experiment the original opportunistic curtain-toggle
 arrival behaviour remains; household preferences require Life mode.
 
-## Rendering and resources
+## High-quality rendering and resource limits
 
-`src/client/lighting-view.js` is an intentionally approximate light model,
-not global illumination or shadow casting. Interior materials use a small
-RGBA8 data texture containing one colour per room; static shell faces carry
-room-zone indices and reusable furniture carries an instanced zone index.
-The ceiling has one underside quad per room rather than one per house.
-Global daylight is attenuated indoors, and light from the real circuit and
-windows provides the room's illumination. Exterior house shell materials
-keep existing shading. Texture packs preserve the zone shader wrapper and
-share all existing geometry and textures. Fixture models, switches and
-subtle exterior ground washes are four instanced batches, not a point light
-per fixture. Ceiling lights are hidden along with roof inspection. A light
-state change refreshes only its building; a curtain change refreshes its
-building; a day/night change refreshes all. There is no new per-frame
-resident/light search, shadow map, reflection capture, or dynamic point-light
-loop. Static street lamp influence is evaluated once at view creation.
+The initial flat room-brightness approximation was rejected after the first
+Colossus night screenshot. The client now uses actual light sources and
+depth-based shadows, with no server simulation changes. Two defects were
+corrected separately:
+
+- The original home exterior was recessed 45 mm. At corners it exposed
+  painted end faces, and at the roof/eave it exposed the illuminated edge
+  of the ceiling. Rendering closes the outer wall to the recipe perimeter,
+  keeps trim just proud of the wall, and assigns outside corner caps the
+  exterior material. The ceiling underside stops 20 cm inside the wall
+  perimeter, slightly overlapping the real inner wall; an opaque cap closes
+  the top and edge. Both roof axes are sealed. Shop ceiling/floor faces are
+  partitioned at the real inside wall so exposed eaves/thresholds are not
+  indoor-lit. These are render-only changes; collision, windows, door sizes,
+  furniture, lots, and navigation are unchanged.
+- The old shader replaced normally shaded outgoing colour with a bright
+  uniform RGB value. It now retains the Three.js direct-light BRDF, normal
+  maps and shadow tests. The small room-indexed texture only contributes a
+  weak source-dependent indirect diffuse term and attenuates unoccluded
+  global sky/sun indoors. Only powered fixture lenses are emissive. ACES
+  filmic tone mapping in street worlds keeps bright highlights from simply
+  clipping to white.
+
+`src/client/local-lights.js` manages a fixed pool of actual Three.js
+SpotLights with inverse-square falloff and soft penumbrae. Ceiling sources
+point down from the real fixture; porch and street sources light the actual
+nearby surfaces; modest inward/outward window sources represent transmitted
+daylight/electric light at the opening. Dynamic light reaches furniture,
+walls, floors, Sim markers, vehicles, roads, grass and other lit surfaces.
+Opaque shell/floor/roof/furniture cast and receive shadows; panes cast an
+opaque shadow to block unattenuated direct light, with the transmitted
+fraction reintroduced by the corresponding directional window source.
+Casters and receivers remain the existing merged/instanced geometry.
+
+**G → Lighting quality** defaults to High (8 light slots with 1024² PCF
+shadow maps), Balanced (4 slots with 512² maps), or Distant only (no local
+spotlights). GPU limit checks clamp unsupported modes. Selection prioritizes
+camera/inspection-focus distance, with stable slot assignment and hysteresis;
+a local source is considered within 36 m, and the full-city overhead
+view above 75 m uses the distant representation. Switch, curtain, world,
+and day/night changes update source definitions; camera movements refresh
+selection at most every 200 ms. Switching a light does not rebuild a scene
+or change the shader light count; inactive slots carry zero intensity. A
+newly assigned source refreshes its shadow immediately, and moving-caster
+maps refresh periodically at 125 ms (High) or 250 ms (Balanced) with at most
+one additional periodic local map refresh per render. This is a bounded GPU
+quality cost, not a new Colossus workload. Nearby sunlight shadows are an
+independent default-on daytime toggle, also bounded to the local region.
+The source-swapping/occlusion policy is deliberately adjustable.
 
 Open glass at base opacity 16% transmits 84%; closed curtains at opacity
-90% transmit 10%. Daylight, nearby street lamps and the unit's active
-exterior fixture provide incoming light; active room fixtures provide
-outgoing light. The pane shader uses independent incoming/outgoing values,
-and exterior wash intensity multiplies the room contribution by the actual
-curtain transmission. Curtains themselves emit nothing: an unlit house
-does not acquire a fake warm glow just because it is night. The source
-colours and powers are deliberately approximate and adjustable. Day/night
-preview affects rendering only, not the civil clock or Sim decisions.
-No accurate shadow/door-to-room light transport, reflected light, inter-building
-bounce, furniture cast shadows or illuminated individual Sim markers in this
-slice. Ground washes approximate local terrain elevation, not exact
-area-light projection. No additional art assets are needed.
+90% transmit 10%, on either side. A powered local room fixture contributes
+incident irradiance based on its distance from that pane. Nearby exterior
+street/porch light and daylight contribute only when actually present.
+Transmitted window sources scale their intensity by the same opacity
+fraction. Clear panes show the lit room rather than a bright rectangle;
+fabric transmits a subdued tinted fraction from the opposite side. Curtains
+emit nothing by themselves. At longer distances the city retains inexpensive
+instanced ground washes and small pane cues; these washes fade out between
+20–38 m in real-light modes to avoid adding fake pools to real nearby
+illumination. Distant-only mode retains them. Day/night preview is visual
+only, not a change to civil time, preferences or circuit state.
+
+This is still direct lighting with an approximate indirect component, not
+ray-traced global illumination, spectral transmission, multiple inter-room
+bounces, area-light penumbras or exact projection of a rectangular window.
+A bounded pool can omit some nearby sources in a very dense view, and nearby
+dynamic shadow maps update on a budget rather than at every uncapped
+submission. The intent is to tune GPU quality on Thinker rather than
+spend simulation resources on visual lighting.
 
 ## B / N and validation
 
 B: active inside/outside circuits, lit/total fixtures, switch/circuit counts,
 player/Sim changes, successful trips/unavailable attempts, bedtime-off
 changes, relights by a different Sim, and preference-driven curtain changes.
-Existing curtain and Life counters remain. N: home circuit states, day/night
+B / Browser additionally reports local graphics quality, active/allocated GPU light slots, shadow-map resolution and total requested shadow refreshes; these are included in exported JSON. Existing curtain and Life counters remain. N: home circuit states, day/night
 curtain and lighting preferences, last physical control action and existing
 activity/reason history; All Sims labels control trips. G Verify checks
 circuit and identity invariants. Inspection is read-only; stats are exported

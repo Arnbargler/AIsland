@@ -135,12 +135,15 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
     const r={minX:p.x-radius,maxX:p.x+radius,minZ:p.z-radius,maxZ:p.z+radius};
     for(const part of relief.clipRect(r))if(!part.walkOffset)top(poolBatch,part,.012,q=>[(q.x-r.minX)/(radius*2),(q.z-r.minZ)/(radius*2)]);
   }
-  const poolMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,blending:THREE.AdditiveBlending,
-    vertexShader:'varying vec2 p; void main(){p=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader:'varying vec2 p; void main(){float a=max(0.0,1.0-length(p));gl_FragColor=vec4(1.0,0.69,0.30,a*a*0.26);}'});poolMat.name='lamp-pools';
+  const useLocal={value:1};
+  const poolMat=new THREE.ShaderMaterial({uniforms:{useLocal},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,blending:THREE.AdditiveBlending,
+    vertexShader:'varying vec2 p; varying float lightDistance; void main(){p=uv*2.0-1.0;vec4 world=modelMatrix*vec4(position,1.0);lightDistance=distance(cameraPosition,world.xyz);gl_Position=projectionMatrix*viewMatrix*world;}',
+    fragmentShader:'uniform float useLocal; varying float lightDistance; varying vec2 p; void main(){float a=max(0.0,1.0-length(p));float fade=mix(1.0,smoothstep(20.0,38.0,lightDistance),useLocal);gl_FragColor=vec4(1.0,0.69,0.30,a*a*0.26*fade);}'});poolMat.name='lamp-pools';
   const pools=meshOf(poolBatch,poolMat);group.add(pools);
   const dotsG=new THREE.BufferGeometry();dotsG.setAttribute('position',new THREE.Float32BufferAttribute(c.lamps.flatMap(p=>[p.x,lampY+4.13,p.z]),3));
   const dots=new THREE.Points(dotsG,new THREE.PointsMaterial({color:0xffd18b,size:1.6,sizeAttenuation:false}));group.add(dots);
+  const lightSources=c.lamps.map(p=>({id:p.id,kind:'street',position:new THREE.Vector3(p.x,lampY+4.07,p.z),direction:new THREE.Vector3(0,-1,0),intensity:84,range:12,color:0xffd18b,angle:1.22,penumbra:.64}));
+  function realShadows(enabled){for(const m of group.children)if(m.isMesh&&m.material.isMeshLambertMaterial)m.receiveShadow=enabled;}
   function night(enabled){light.emissiveIntensity=enabled?1.7:0;pools.visible=enabled;dots.visible=enabled;}
   night(false);
   function lines(positions,color){
@@ -169,5 +172,5 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,atlas,id);onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
   function dispose(){disposed=true;const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme};
+  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme,lightSources,realShadows,localQuality:enabled=>{useLocal.value=Number(enabled);}};
 }

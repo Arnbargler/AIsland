@@ -25,14 +25,28 @@ export function homeAppearance(b){
   const {minX:x0,maxX:x1,minZ:z0,maxZ:z1,minY:h,maxY:ridge,axis}=roof,
     alongZ=axis==='z',over=.24,half=(alongZ?x1-x0:z1-z0)/2,drop=(ridge-h)*over/half;
   const roles=b.appearance.roles,windowsByPart=new Map(b.windows.map(w=>[w.part,w]));
-  const parts=b.parts.map(p=>{
+  const parts=b.parts.map(original=>{
+    // The old 45 mm recess ran through the entire wall, including its
+    // corner/end and eave junction. Close the render envelope at the
+    // actual recipe perimeter. The inner face and collision stay put.
+    let p=original;
+    if(p.wallSide){
+      const edge={front:['maxZ',z1],back:['minZ',z0],left:['minX',x0],right:['maxX',x1]}[p.wallSide];
+      p={...p,[edge[0]]:edge[1]};
+    }
+    // Frames, shutters and door trim need a tiny proud face after sealing
+    // the outer wall; keep their inner bounds and opening widths unchanged.
+    if(p.finishRole&&p.kind==='box'&&p.maxZ===z1)p={...p,maxZ:z1+.012};
+    else if(p.finishRole&&p.kind==='box'&&p.minZ===z0)p={...p,minZ:z0-.012};
+    else if(p.finishRole&&p.kind==='box'&&p.minX===x0)p={...p,minX:x0-.012};
+    else if(p.finishRole&&p.kind==='box'&&p.maxX===x1)p={...p,maxX:x1+.012};
     if(p.finishRole){
       const finish=p.windowPart?windowsByPart.get(p.windowPart).finish[p.finishRole]:roles[p.finishRole];
       return {...p,...surfaceProps(finish)};
     }
     const material=HOME_SURFACES[p.material];if(!material)return p;
     const finishRole=SHELL_ROLE[p.material],surface=finishRole?surfaceProps(b.appearance.shell[finishRole]):{material};
-    return p===roof?{...p,...surface,minX:x0-over,maxX:x1+over,minZ:z0-over,maxZ:z1+over,minY:h-drop,homeRoof:true}:{...p,...surface};
+    return original===roof?{...p,...surface,minX:x0-over,maxX:x1+over,minZ:z0-over,maxZ:z1+over,minY:h-drop,homeRoof:true}:{...p,...surface};
   });
   const box=(id,material,minX,minY,minZ,maxX,maxY,maxZ,roof=false)=>parts.push({id:'decor-'+id,kind:'box',...surfaceProps(material),minX,minY,minZ,maxX,maxY,maxZ,roof,solid:false});
   // Shared outward-facing band/trim: coordinates in metres, consistent on

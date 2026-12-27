@@ -17,7 +17,7 @@ export function makeWindowView(buildings,{onStatus=()=>{},loader=loadCurtainAtla
   const fallback=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);fallback.needsUpdate=true;
   const atlas={value:fallback},ready={value:0};
   const material=new THREE.MeshPhongMaterial({name:'transparent-window-curtain',color:0x91bbc9,transparent:true,opacity:GLASS_OPACITY,
-    depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,shininess:80,specular:0x353f47,emissive:0x000000,emissiveIntensity:0});
+    depthWrite:false,side:THREE.DoubleSide,shadowSide:THREE.DoubleSide,forceSinglePass:true,shininess:80,specular:0x353f47,emissive:0x000000,emissiveIntensity:0});
   material.onBeforeCompile=shader=>{
     shader.uniforms.curtainAtlas=atlas;shader.uniforms.curtainAtlasReady=ready;
     shader.vertexShader=`attribute float curtainClosed;
@@ -64,10 +64,15 @@ if (closedCurtain > 0.5) {
   float glint = exp(-glintDistance * glintDistance);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.86, 0.94), 0.18 * edgeReflection + 0.06 * glint);
   diffuseColor.a = ${GLASS_OPACITY.toFixed(2)} + 0.17 * edgeReflection + 0.04 * glint;
-}`).replace('#include <opaque_fragment>',`outgoingLight += (gl_FrontFacing ? vPaneInside : vPaneOutside) * mix(${(1-GLASS_OPACITY).toFixed(2)}, ${(1-CURTAIN_OPACITY).toFixed(2)}, step(0.5,vCurtainClosed));
+}`).replace('#include <opaque_fragment>',`// A closed textile transmits a little of the opposite-side source,
+  // tinted by the textile. Clear panes show the actual lit room, with
+  // only a subtle distance cue, never a flat bright rectangle.
+  vec3 transmitted=(gl_FrontFacing ? vPaneInside : vPaneOutside) * mix(${(1-GLASS_OPACITY).toFixed(2)}, ${(1-CURTAIN_OPACITY).toFixed(2)}, step(0.5,vCurtainClosed));
+  float paneDistanceFade=smoothstep(18.0,45.0,length(vViewPosition));
+  outgoingLight += transmitted * mix(0.04+0.28*paneDistanceFade,0.48,step(0.5,vCurtainClosed)) * mix(vec3(1.0),diffuseColor.rgb,step(0.5,vCurtainClosed));
 #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey=()=> 'aisland-window-curtain-v2';
+  material.customProgramCacheKey=()=> 'aisland-window-curtain-v3';
   let disposed=false;
   for(const b of buildings){
     const key=Math.floor(b.origin.x/regionSize)+':'+Math.floor(b.origin.z/regionSize),parts=new Map(b.parts.map(p=>[p.id,p]));

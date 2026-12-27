@@ -4,7 +4,7 @@ import {themeTint} from '../shared/visual-themes.js';
 import {FURNITURE_FINISHES} from '../shared/furniture-finishes.js';
 import {FURNITURE_MATERIALS,FURNITURE_TEXTURES} from '../shared/furniture.js';
 import {makeAtlasLoader,atlasMaterial} from './street-view.js';
-import {makeLightingView} from './lighting-view.js';
+import {makeLightingView,shopInteriorBounds} from './lighting-view.js';
 import {makeWindowView} from './window-view.js';
 import {homeAppearance,HOME_COLORS,HOME_TEXTURE_IDS,isHomeMaterial} from './home-appearance.js';
 import {INTERIOR_SURFACES} from '../shared/home-interiors.js';
@@ -108,8 +108,16 @@ function addPart(batch,b,p){
   quad(batch,b,[[d,c,e],[a,c,e],[a,f,e],[d,f,e]],[0,0,-1],xy);
   quad(batch,b,[[d,c,g],[d,c,e],[d,f,e],[d,f,g]],[1,0,0],zy);
   quad(batch,b,[[a,c,e],[a,c,g],[a,f,g],[a,f,e]],[-1,0,0],zy);
-  quad(batch,b,[[a,f,g],[d,f,g],[d,f,e],[a,f,e]],[0,1,0],xz);
-  quad(batch,b,[[a,c,e],[d,c,e],[d,c,g],[a,c,g]],[0,-1,0],xz);
+  function horizontal(y,sign,split){
+    const r=split&&b.kind==='shop'&&shopInteriorBounds(b);
+    const rectangles=r?[[a,r.minX,e,g],[r.maxX,d,e,g],[r.minX,r.maxX,e,r.minZ],[r.minX,r.maxX,r.maxZ,g],[r.minX,r.maxX,r.minZ,r.maxZ]]:[[a,d,e,g]];
+    for(const [x0,x1,z0,z1] of rectangles)if(x1>x0&&z1>z0){
+      const points=sign>0?[[x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0]]:[[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]];
+      quad(batch,b,points,[0,sign,0],xz);
+    }
+  }
+  horizontal(f,1,p.id==='floor');
+  horizontal(c,-1,p.id==='roof-slab');
 }
 export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas,options={}){
   const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],homeMeshes=[],furnitureBatches=new Map(),furnitureInstances=new Map(),tintMeshes=[],tintInstances=[],baseColors=new Map();
@@ -240,10 +248,11 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     windows.applyVisualTheme(pack);
     onStatus('loaded');options.onHomeStatus?.('loaded');options.onInteriorStatus?.('loaded');
   }
+  function realShadows(enabled){for(const m of [...opaque,...windows.meshes]){m.castShadow=m.receiveShadow=enabled;m.material.shadowSide=THREE.DoubleSide;}}
   function homeShadows(enabled){for(const mesh of homeMeshes)mesh.castShadow=mesh.receiveShadow=enabled;}
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;lighting.hideRoofs(hidden);}
   function night(enabled){lighting.dayNight(enabled);}
   function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
-  return {group,furnitureInstances,windows,lighting,hideRoofs,homeShadows,night,dispose,applyVisualTheme,
+  return {group,furnitureInstances,windows,lighting,hideRoofs,homeShadows,realShadows,night,dispose,applyVisualTheme,
     pickWindow:ray=>windows.pick(ray,opaque),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,opaque),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }
