@@ -3,18 +3,29 @@
 Keep **High · 16 shadowed lights** and the same theme, anti-aliasing,
 drawing buffer and display sync setting across runs. The default city
 still uses seed 42, 1,000 residents, 500 homes, 100 shops, 500 cars and
-50 buses. The server now serves four additional client modules. Restart
-it after pulling, then hard-refresh the browser. No new packages are needed.
+50 buses. Restart the server after pulling, then hard-refresh the
+browser. No new packages are needed.
 
 ## Porch and interior switches
 
-Start at night in a hallway with the porch and interior lights off.
-Keep **G → Local view → Instant light radius** at **12 m**. Turn the
-porch on and off while watching both the doorstep and the light coming
-through the front windows. Repeat with the interior lights on and check
-the kitchen shadows. Try again from outside the door. Keep the camera
-still for each switch and compare the next toggle at **0 m**. Return to
-12 m afterwards, since the browser remembers the setting.
+Keep **G → Local view → Instant light radius** at **12 m**. A previous
+40 m experiment will still be saved in that browser. Use night preview
+for a visual check. Sims need actual evening on the server clock.
+
+1. At the front door, try the two pairs of switches. Facing the door
+   from inside, the pair on your left controls the kitchen/dining area
+   and porch. The pair on your right controls the hall and living room.
+   Flip the porch while watching the doorstep and front windows.
+2. Leave the kitchen ceiling off. Click the globe on the dining table.
+   Try the ceiling and globe together, then switch either one off.
+   Look for spill from the remaining light on the table and at the window.
+3. Click the floor lamp by the sofa, the bedside lamp and the green
+   desk lamp. Check the bathroom and both bedroom wall plates. From
+   close up, selected shadows should appear as the lights come on.
+4. Compare with **0 m** at the same position, then restore **12 m**.
+   Watch **B → Browser** for approximate and powered lamps, shadow
+   slots and handovers. **N** lists all 11 circuits for a resident's
+   new home. Watch for a two-game-minute bedside pause in the evening.
 
 For an additional check, leave a light on and move across the radius.
 Walking and flying should still use smooth transitions. The setting
@@ -48,7 +59,37 @@ Camera calls and triangles describe the last frame. For rates, divide
 map in the window. GPU timings and displayed FPS require measurement
 on the target machine.
 
-## Local checks on 2026-12-27
+## Room lighting checks on 2026-12-27
+
+Node.js 24 passed all 253 tests with
+`node --test --test-concurrency=4 test/*.test.js`. The route tests
+walked to every control and back in six homes. Tests also covered
+double beds, both house designs, occupancy changes, player overrides,
+window transmission, shadow handover and reconnects in both server modes.
+
+All 5,700 switches registered in the default city. The same 600 buildings
+kept their IDs, lots and recipes. An evening run from 20:00 to 20:28
+passed clearance and identity checks every 600 ticks. Two residents
+used bedroom lamps and switched them off for sleep. In a separate
+12-resident run over 50 game hours, limiting automatic switch-on to
+activity destinations reduced control trips from 405 to 364. The
+number of lights on at the end went from 18 to five.
+
+Headless Chromium with SwiftShader clicked all eleven controls on and
+off in a generated home connected to a worker server. Each click changed
+only its own circuit. The desk and dining lamps lit their surfaces with
+the ceiling lights off. The High preset stayed at 16 slots with the
+radius at 12 m. These checks do not measure Thinker's GPU performance.
+
+In a frozen full-city night replay, the first-person camera looked
+from the hall into the kitchen with the porch on and roofs visible.
+All 16 slots were occupied. The kitchen switch refreshed four maps on
+the first frame, one for the ceiling and three for the windows. No
+maps were queued. The first 384 × 216 frame and the frame 2.05 seconds
+later matched pixel for pixel. Turning off the kitchen light released
+its four maps and the other five ceiling lights stayed off throughout.
+
+## Earlier lighting and shadow checks on 2026-12-27
 
 Node.js 24 passed all 241 tests with
 `node --test --test-concurrency=4 test/*.test.js`. Additional browser

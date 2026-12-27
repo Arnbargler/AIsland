@@ -103,11 +103,11 @@ test('home material shaders share colour/normal maps; trim, glazing, grocery bas
         assert.ok(!shader.fragmentShader.includes('#include <color_fragment>'));
         assert.match(shader.vertexShader,/homeBrickShade = normal.y/);
         assert.equal(shader.uniforms.brickPigmentCoverage.value,tiles.get('home-brick').brickPigment.coverage);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2|room-light-v3');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-brick-v2|room-light-v4');
       }else if(['home-siding-photo','home-shingles'].includes(m.name)){
         assert.match(shader.fragmentShader,/diffuseColor.rgb \*= mix\(homeTone, 1.0,/);
-        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2|room-light-v3');
-      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1|room-light-v3');
+        assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-shell-v2|room-light-v4');
+      }else assert.equal(m.customProgramCacheKey(),'aisland-home-atlas-normal-v1|room-light-v4');
     }
     for(const mesh of home){
       const a=mesh.geometry.attributes;assert.equal(a.color.count,a.position.count);
@@ -226,6 +226,11 @@ test('all five exterior palettes share wood/stone regional batches alongside bou
       assert.equal(found.size,choices.length,role+' colours are present in unchanged regional mesh layout');
     }
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
-    assert.equal(triangles,216044+64*12+50*16);assert.equal(meshes.length,252+new Set(buildings.filter(b=>b.kind==='home').map(b=>Math.floor(b.origin.x/256)+':'+Math.floor(b.origin.z/256))).size);
+    // The three new lamp supports use 11 boxes and four material batches
+    // per region (wood and metal nightstand, desk, floor base). The lamps
+    // themselves are instanced separately in the lighting group.
+    const regions=new Set(buildings.filter(b=>b.kind==='home').map(b=>Math.floor(b.origin.x/256)+':'+Math.floor(b.origin.z/256))).size;
+    assert.equal(triangles,216044+64*12+50*16+64*11*12);
+    assert.equal(meshes.length,252+regions*(1+4));
   }finally{view.dispose();}
 });

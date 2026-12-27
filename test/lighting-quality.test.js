@@ -43,9 +43,9 @@ test('light state creates actual spatial sources, curtain transmission scales bo
   const b=buildings.find(b=>b.kind==='home'),l=b.lighting,w=b.windows[0];
   const view=makeBuildingView([b],()=>{},undefined,{themeManaged:true});
   try{
-    const {lighting}=view,inside=l.circuits.find(c=>c.role==='inside').id,outside=l.circuits.find(c=>c.role==='outside').id;
+    const {lighting}=view,inside=l.circuits.filter(c=>c.kind==='ceiling'),outside=l.circuits.find(c=>c.role==='outside').id;
     view.night(true);assert.equal(lighting.activeSources.size,0);
-    view.setLight(inside,true);
+    for(const c of inside)view.setLight(c.id,true);
     const fixtures=[...lighting.activeSources.values()].filter(s=>s.kind==='ceiling');
     assert.equal(fixtures.length,l.rooms.length);assert.ok(fixtures.every(s=>s.intensity>0&&s.direction.y===-1&&s.position.y>2.5&&s.range>5));
     view.setCurtain(w.id,false);const open=lighting.activeSources.get(w.id+':out').intensity;
@@ -58,7 +58,8 @@ test('light state creates actual spatial sources, curtain transmission scales bo
     const mat=view.group.children.find(m=>m.userData.homeInterior).material,p={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};mat.onBeforeCompile(p);
     assert.match(p.fragmentShader,/getSpotLightInfo/);assert.match(p.fragmentShader,/getShadow\( spotShadowMap/);
     assert.match(p.fragmentShader,/irradiance=irradiance\*0\.045\+bounce/);assert.doesNotMatch(p.fragmentShader,/outgoingLight=outgoingLight/);
-    view.setLight(inside,false);assert.ok(![...lighting.activeSources.values()].some(s=>s.kind==='ceiling'||s.kind==='window-out'));
+    for(const c of inside)view.setLight(c.id,false);
+    assert.ok(![...lighting.activeSources.values()].some(s=>s.kind==='ceiling'||s.kind==='window-out'));
   }finally{view.dispose();}
 });
 test('bounded real GPU spotlight pool uses stable assignments, inverse square attenuation, shadow refreshes and off states',()=>{
@@ -119,7 +120,7 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
   const home=buildings.find(b=>b.kind==='home'),shop=buildings.find(b=>b.kind==='shop');
   const view=makeBuildingView([home,shop],()=>{},undefined,{themeManaged:true});
   try{
-    const {lighting}=view,inside=home.lighting.circuits.find(c=>c.role==='inside').id;
+    const {lighting}=view,room=home.lighting.rooms[0],f=home.lighting.fixtures.find(f=>f.model==='ceiling'&&f.room===room.id),inside=f.circuit;
     view.night(true);view.setLight(inside,true);
     function records(b,r){
       const zone=lighting.zoneAt(b,(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2);
@@ -129,7 +130,7 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
         return {position:Array.from(data.slice(i,i+3)),power:data[i+3],tint:Array.from(data.slice(i+width*4,i+width*4+4))};
       });
     }
-    const room=home.lighting.rooms[0],f=home.lighting.fixtures.find(f=>f.room===room.id),source=lighting.activeSources.get(f.id);
+    const source=lighting.activeSources.get(f.id);
     assert.equal(lighting.containsInterior(v(f.position.x,1.7,f.position.z)),true);
     assert.equal(lighting.containsInterior(v(f.position.x,10,f.position.z)),false);
     const full=records(home,room)[0];
@@ -143,7 +144,7 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
     assert.equal(lighting.lodStats().approximateCeiling,initial.poweredCeiling-1);
     lighting.setCoverage(new Map());assert.equal(records(home,room)[0].power,27,'slot eviction restores full light instantly');
     // External wash also remains present when its window is not selected.
-    const window=home.windows[0],pools=lighting.group.getObjectByName('building-light-pools');
+    const window=home.lighting.windows.find(w=>w.room===room.id),pools=lighting.group.getObjectByName('building-light-pools');
     const range=lighting.groundWashes.ranges.get(window.id+':out'),i=range.start;assert.ok(range.count>=4);
     const colors=pools.geometry.getAttribute('washColor'),bounce=colors.getX(i);
     lighting.setCoverage(new Map([[window.id+':out',.75]]));assert.equal(colors.getX(i),bounce);
@@ -228,11 +229,18 @@ test('still-powered evicted spot fades to fallback before its slot is reassigned
 const lamp=x=>({id:'lamp-'+x,kind:'street',position:v(x,4,0),direction:v(0,-1,0),
   intensity:84,range:15,color:0xffd18b,angle:1.22,penumbra:.64});
 
-test('switching on from the hall shadows the kitchen on the first frame, even with all 16 slots occupied',()=>{
+test('small lamps rank below the wider light pools at equal distance, and can win a nearby slot',()=>{
+  const p=v(0,1.7,0);
+  const sources=['lamp','ceiling','window-out','street'].map(kind=>({...lamp(1),kind,id:kind}));
+  assert.deepEqual(chooseSources(sources,p,p,3).map(s=>s.kind),['ceiling','street','window-out']);
+  assert.equal(chooseSources([sources[0],lamp(25)],p,p,1)[0].kind,'lamp');
+});
+
+test('switching on from the hall shadows only the kitchen on the first frame, even with all 16 slots occupied',()=>{
   const home=buildings.find(b=>b.kind==='home'),view=makeBuildingView([home],()=>{},undefined,{themeManaged:true});
   const {lighting}=view,pool=makeLocalLights(),renderer={shadowMap:{}};
-  const inside=home.lighting.circuits.find(c=>c.role==='inside').id;
   const ceilings=home.lighting.fixtures.filter(f=>f.model==='ceiling');
+  const kitchen=ceilings.find(f=>f.room.includes('kitchen')),inside=kitchen.circuit;
   const p=v(home.origin.x-home.front.x*1.5,1.9,home.origin.z-home.front.z*1.5);
   const street=Array.from({length:16},(_,i)=>lamp(p.x+20+i));
   for(const s of street)s.position.z=p.z;
@@ -245,20 +253,25 @@ test('switching on from the hall shadows the kitchen on the first frame, even wi
   };
   try{
     view.night(true);view.hideRoofs(true);
-    assert.ok(ceilings.some(f=>f.room.includes('kitchen')));
     frame(0);frame(1000);assert.equal(pool.coverage.size,16);
     view.setLight(inside,true,p,12);
     const updated=frame(1020);
-    assert.ok(ceilings.every(f=>updated.includes(f.id)&&pool.coverage.get(f.id)===1));
+    const windows=home.lighting.windows.filter(w=>w.room===kitchen.room);
+    assert.equal(windows.length,3);
+    assert.deepEqual(updated.sort(),[kitchen.id,...windows.map(w=>w.id+':out')].sort());
+    assert.equal(pool.coverage.get(kitchen.id),1);
+    assert.ok(ceilings.every(f=>f===kitchen||!pool.coverage.has(f.id)));
     assert.equal(lighting.lodStats().approximateCeiling,0);
     assert.equal(pool.stats().active,16);
     assert.ok(home.windows.some(w=>pool.coverage.get(w.id+':out')===1),'light through glass follows the same circuit');
-    view.setCurtain(home.windows[0].id,!home.windows[0].closed);
+    const pane=home.windows.find(w=>w.id===windows[0].id);
+    view.setCurtain(pane.id,!pane.closed);
     assert.equal(lighting.takeSwitchChanges(),null);
     assert.deepEqual(frame(1040),[],'rebuilding powered sources does not repeat the switch');
     view.setLight(inside,false,p,12);frame(1050);
     assert.ok(ceilings.every(f=>!pool.coverage.has(f.id)));
-    view.setLight(inside,true,p,12);frame(1060);
+    for(const f of ceilings)view.setLight(f.circuit,true,p,12);
+    frame(1060);
     assert.ok(ceilings.every(f=>pool.coverage.get(f.id)===1));
   }finally{pool.dispose();view.dispose();}
 });

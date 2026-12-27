@@ -32,6 +32,22 @@ export const FURNITURE_CATALOG=freeze({
       box('pillow-right','bed-pillow',.10,.56,-.83,.70,.67,-.43),
       box('headboard','furniture-wood',-.8,.34,-.95,.8,.96,-.87)],
     slots:[slot('sleep-left','sleep',-.4,1.85,0,-1),slot('sleep-right','sleep',.4,1.85,0,-1)]},
+  // The lamp and its pull switch share the support pose. The existing
+  // furniture envelope supplies collision even for a freestanding lamp.
+  'nightstand-v1':{id:'nightstand-v1',movable:true,width:.46,depth:.4,
+    parts:[box('plinth','furniture-wood',-.18,.018,-.16,.18,.09,.16),
+      box('case','furniture-wood',-.21,.09,-.18,.21,.56,.17),
+      box('pull','register-metal',-.045,.43,.17,.045,.46,.195),
+      box('top','furniture-wood',-.23,.56,-.2,.23,.60,.2)],
+    lamp:{model:'bedside',x:-.03,z:.01,control:[-.12,.17],approach:[0,1.03]},slots:[]},
+  'reading-desk-v1':{id:'reading-desk-v1',movable:true,width:1.02,depth:.46,
+    parts:[box('top','furniture-wood',-.51,.67,-.23,.51,.72,.23),
+      box('apron','furniture-wood',-.46,.53,-.19,.46,.67,-.15),
+      ...[-.45,.45].flatMap(x=>[-.17,.17].map(z=>box('leg-'+x+'-'+z,'furniture-wood',x-.03,.018,z-.03,x+.03,.67,z+.03)))],
+    lamp:{model:'desk',x:-.33,z:.03,control:[-.49,.12],approach:[-1.35,0]},slots:[]},
+  'floor-lamp-v1':{id:'floor-lamp-v1',movable:true,width:.32,depth:.32,
+    parts:[box('top','furniture-wood',-.16,.018,-.16,.16,.05,.16)],
+    lamp:{model:'floor',x:0,z:0,approach:[.47,-1.04]},slots:[]},
   'sofa-v1':{id:'sofa-v1',movable:true,width:1.8,depth:.8,
     parts:[box('base','upholstery',-.9,.08,-.4,.9,.44,.4),box('back','upholstery',-.9,.44,-.4,.9,.92,-.22),
       box('arm-l','upholstery',-.9,.44,-.22,-.73,.67,.4),box('arm-r','upholstery',.73,.44,-.22,.9,.67,.4)],
@@ -51,7 +67,7 @@ export const FURNITURE_CATALOG=freeze({
   'dining-table-v1':{id:'dining-table-v1',movable:true,width:1.4,depth:.75,
     parts:[box('top','furniture-wood',-.7,.72,-.375,.7,.79,.375),
       ...[-.57,.57].flatMap(x=>[-.25,.25].map(z=>box('leg-'+x+'-'+z,'furniture-wood',x-.055,.02,z-.055,x+.055,.72,z+.055)))],
-    slots:[slot('use','eat',0,1.35,0,-1)]},
+    lamp:{model:'table',x:.31,z:.04,approach:[0,1.35]},slots:[slot('use','eat',0,1.35,0,-1)]},
   'bath-v1':{id:'bath-v1',movable:true,width:1.6,depth:.7,
     parts:[box('base','porcelain',-.8,.02,-.35,.8,.48,.35),box('basin','cooler-interior',-.68,.48,-.23,.68,.485,.23)],
     slots:[slot('use','bathe',0,1.25,0,-1)]},
@@ -127,7 +143,11 @@ export function compileFurniture(placements,building,seed=42){
     // Instance pose and model remain independent from the building shell. Later
     // live movement will update the authoritative pose and revalidate access.
     const appearance=compileFurnitureFinishes(building,p,model.parts,seed);
-    out.push({id:uid,placement:p.id,model:model.id,stock:p.stock??null,movable:model.movable,...pose,bounds,slots,
+    const mount=model.lamp;
+    const lamp=mount&&{model:mount.model,baseY:model.parts.find(part=>part.id==='top').maxY,
+      position:transform(pose,mount.x,mount.z),control:transform(pose,...(mount.control??[mount.x,mount.z])),
+      approach:transform(pose,...mount.approach)};
+    out.push({id:uid,placement:p.id,model:model.id,stock:p.stock??null,movable:model.movable,...pose,bounds,slots,...(lamp?{lamp}:{}),
       parts:model.parts.map(part=>part.material==='stock'?{...part,material:p.stock}:part),...(appearance?{appearance}:{})});
   }
   return out.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);

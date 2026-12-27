@@ -86,7 +86,13 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         ['Remembered destinations',(r.movementRecovery?.memory?.goals??[]).map(g=>(g.slot??point(g))+' · '+g.remainingSeconds.toFixed(1)+' s').join(' | ')||'—']]:[])]);
     $('residentLightingPanel').hidden=!r.lighting;
     if(r.lighting){const l=r.lighting,p=l.preferences,a=l.lastAction;
-      rows('residentLighting',[['Home',l.home??'—'],...(l.circuits??[]).map(c=>[(c.role==='inside'?'Interior':'Exterior')+' lights',c.on?'On':'Off']),['Exterior after dark',p.outdoorOn?'On':'Off'],['Awake after dark',p.bright?'Lights on':'Prefers dim'],['Before bed','Turn interior lights off'],['Curtains by day',p.curtainsClosed?'Closed':'Open'],['Curtains at night',p.curtainsNightClosed?'Closed':'Open'],['Last control',a?a.reason+' · '+(a.on?'On/closed':'Off/open')+' · '+(a.changed?'Changed':'Unchanged')+' · tick '+a.tick:'—']]);
+      const action=a&&[a.label,a.reason,a.changed?(a.kind==='curtain'?(a.on?'Closed':'Opened'):(a.on?'On':'Off')):'Skipped',
+        'tick '+a.tick].filter(Boolean).join(' · ');
+      rows('residentLighting',[
+        ['Home',l.home??'—'],...(l.circuits??[]).map(c=>[c.label??c.id,c.on?'On':'Off']),
+        ['Exterior after dark',p.outdoorOn?'On':'Off'],['Awake after dark',p.bright?'Lights on':'Prefers dim'],
+        ['Curtains by day',p.curtainsClosed?'Closed':'Open'],['Curtains at night',p.curtainsNightClosed?'Closed':'Open'],
+        ['Last control',action??'—']]);
     }
     $('residentNeedsPanel').hidden=!r.life;
     if(r.life){const l=r.life,gameTime=v=>v===null?'—':Math.ceil(v/60)+' game min';

@@ -38,15 +38,18 @@ test('shared residential floor plan, real parking, compact and flexible authored
   }
 });
 
-test('every residential furniture use position can be reached from street and back on both house designs',()=>{
+test('every furniture and light control position can be reached from the street and back on both house designs',()=>{
   const k=new Kernel({...config,count:1,homes:6});
   const c=k.world.streetGeometry;
-  // Cover the actual generated orientation mix, all furniture slots.
+  let visits=0;
   for(const b of c.buildings){
     const lot=c.lots.find(l=>l.id===b.lot),p=lot.sidewalkPort,approach=k.street.net.links.findIndex(l=>l.id===lot.id+':approach');
     k.x[0]=k.prevX[0]=p.x;k.z[0]=k.prevZ[0]=p.z;k.walkLink[0]=approach;k.grid.move(0,p.x,p.z);
     assert.equal(k.setTarget(k.id[0],...Object.values(transformPoint(b,-1.04,-3.3))),false);
-    for(const slot of b.slots)for(const target of [slot.position,p]){
+    const controls=k.lighting.slots.get(b.id).filter(s=>s.device==='switch');
+    assert.equal(controls.length,11);
+    visits+=b.slots.length+controls.length;
+    for(const slot of [...b.slots,...controls])for(const target of [slot.position,p]){
       const prior=k.arrivals;assert.ok(k.setTarget(k.id[0],target.x,target.z),slot.id);
       for(let i=0;i<2600&&k.arrivals===prior;i++){
         k.step();
@@ -55,15 +58,45 @@ test('every residential furniture use position can be reached from street and ba
         for(const wall of b.walls)assert.ok(!inRect({minX:wall.minX-WALK_RADIUS,maxX:wall.maxX+WALK_RADIUS,minZ:wall.minZ-WALK_RADIUS,maxZ:wall.maxZ+WALK_RADIUS},k.x[0],k.z[0]),slot.id+' wall '+wall.id);
       }
       assert.equal(k.arrivals,prior+1,slot.id);assert.ok(Math.hypot(k.x[0]-target.x,k.z[0]-target.z)<.16,slot.id);assert.ok(k.verify());
+      if(slot.device==='switch'&&target===slot.position)assert.ok(k.lighting.setBySim(0,slot.id,true),slot.id);
     }
   }
-  const stats=k.stats().buildings;assert.equal(stats.homeEntries,60);assert.equal(stats.homeExits,60);assert.equal(stats.bedSlots,12);
+  const stats=k.stats().buildings;assert.equal(stats.homeEntries,visits);assert.equal(stats.homeExits,visits);assert.equal(stats.bedSlots,12);
+});
+
+test('rotated homes mount lamps on furniture and keep them within reach from both double-bed slots',()=>{
+  const cfg={...config,count:1,homes:12,size:400},w=generateWorld(cfg);
+  for(const b of w.streets.buildings)for(const f of b.furniture)if(f.model==='bed-v1')f.model='double-bed-v1';
+  const k=new Kernel(cfg,w),buildings=k.world.streetGeometry.buildings;
+  assert.equal(new Set(buildings.map(b=>[b.front.x,b.front.z].join(','))).size,4);
+  for(const b of buildings){
+    const {unit,circuits,fixtures,switches}=b.lighting;
+    assert.equal(new Set(circuits.map(c=>c.id)).size,11);
+    assert.ok(circuits.every(c=>c.unit===unit&&!c.initial));
+    assert.equal(new Set(circuits.filter(c=>c.kind==='ceiling').map(c=>c.room)).size,6);
+    const lamps=fixtures.filter(f=>f.support);
+    assert.deepEqual(lamps.map(f=>f.model).sort(),['bedside','desk','floor','table']);
+    for(const lamp of lamps){
+      const support=b.furniture.find(f=>f.id===lamp.support),sw=switches.find(s=>s.fixture===lamp.id);
+      assert.equal(sw.circuit,lamp.circuit);assert.equal(sw.support,support.id);
+      assert.equal(support.parts.find(p=>p.id==='top').maxY,lamp.baseY);
+      assert.ok(inRect(support.bounds,lamp.position.x,lamp.position.z));
+      assert.ok(k.lighting.slots.get(b.id).some(s=>s.id===sw.id));
+    }
+    const beds=b.slots.filter(s=>s.role==='sleep');
+    assert.equal(beds.length,4);
+    for(const bed of beds){
+      const room=unit+':room:'+bed.furniture.slice(b.id.length+1);
+      const sw=switches.find(s=>s.kind==='lamp'&&s.room===room);
+      assert.ok(k.lighting.reach(b,bed.position,sw.position,sw.support),bed.id);
+    }
+  }
 });
 
 test('home roof geometry batched, hide roofs preserves furniture, two roof axes',()=>{
   const buildings=compileWorld(generateWorld(config)).streetGeometry.buildings,texture=new THREE.Texture();
   const view=makeBuildingView(buildings,()=>{},async()=>({texture,tiles:new Map(),padding:8}));
-  assert.equal(view.furnitureInstances.size,66);
+  assert.equal(view.furnitureInstances.size,buildings.length*14);
   for(const mesh of view.group.children.filter(m=>m.isMesh)){
     const {position,normal}=mesh.geometry.attributes;assert.ok(position.count>0);
     assert.ok([...normal.array].every(Number.isFinite));assert.ok([...position.array].every(Number.isFinite));

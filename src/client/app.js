@@ -114,12 +114,12 @@ const follower=createSimFollower(id=>{
   residentInspector.syncFollow();dirty=true;
 });
 $('stopFollowing').onclick=()=>follower.stop();
-const orbitHelp='Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click window/switch: curtains/lights';
+const orbitHelp='Drag orbit · Right-drag pan · Scroll zoom · WASD move · Q/E elevation · Click a window, switch or lamp';
 const mouseLook=createWalkMouseLook(document,$('viewport'),{
   onChange:()=>{keys.clear();walkDrag=null;clickStart=null;syncWalkUI();},
   onLook:(dx,dy)=>{if(walk){walk.look(dx,dy);applyWalkPose();}}
 });
-const walkHelp=()=>mouseLook.locked()?'WASD walk · Shift run · Mouse look · Click to interact · Esc free cursor · F orbit':
+const walkHelp=()=>mouseLook.locked()?'WASD walk · Shift run · Mouse look · Click a window, switch or lamp · Esc free cursor · F orbit':
   mouseLook.mode()==='fallback'?'WASD walk · Shift run · Drag to look (capture unavailable) · F orbit':
   'WASD walk · Shift run · Click scene to capture mouse · F orbit';
 function applyWalkPose(){
@@ -390,7 +390,10 @@ function connect(){
           }
           break;
         case 'light-result':
-          if(m.revision===world?.revision){const sw=buildingView?.lighting.switches.get(m.switchId),on=sw&&buildingView.lighting.circuits.get(sw.circuit)?.on;curtainMessage(m.ok?(sw?.role==='outside'?'Exterior':'Interior')+' lights '+(on?'on':'off'):(m.error||'Light change failed'));}
+          if(m.revision===world?.revision){
+            const sw=buildingView?.lighting.switches.get(m.switchId),c=sw&&buildingView.lighting.circuits.get(sw.circuit);
+            curtainMessage(m.ok?(c?.label??'Light')+' · '+(c?.on?'On':'Off'):(m.error||'Light change failed'));
+          }
           break;
         case 'traffic-inspection':inspector.receive(m);break;
         case 'resident-inspection':case 'resident-roster':residentInspector.receive(m);break;
@@ -629,7 +632,16 @@ function updateUI(){
         ...(w?[['Worst step tick',w.tick],['Worst elapsed / CPU / non-CPU',fmt(w.wallMs,2)+' / '+fmt(w.cpuMs,2)+' / '+fmt(w.nonCpuMs,2)+' ms'],
           ['Worst pedestrian / vehicle',fmt(w.phases.pedestrians,2)+' / '+fmt(w.phases.vehicles,2)+' ms'],['Worst candidates / blocked',w.candidates+' / '+w.blockedNow]]:[])]);
     }
-    $('lightingPanel').hidden=!s.lighting;if(s.lighting){const l=s.lighting;rows('lightingStats',[['Interior / exterior circuits on',l.insideOn+' / '+l.outsideOn],['Lit / total fixtures',l.litFixtures+' / '+l.fixtures],['Switches / circuits',l.switches+' / '+l.circuits],['Switch changes (player / Sim)',l.playerChanges+' / '+l.simChanges],['Control trips / unavailable',l.controlTrips+' / '+l.controlFailures],['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim curtain operations',l.curtainOperations]]);}
+    $('lightingPanel').hidden=!s.lighting;
+    if(s.lighting){
+      const l=s.lighting;
+      rows('lightingStats',[
+        ['Interior / exterior circuits on',l.insideOn+' / '+l.outsideOn],['Lamps on',l.lampOn??0],
+        ['Lit / total fixtures',l.litFixtures+' / '+l.fixtures],['Switches / circuits',l.switches+' / '+l.circuits],
+        ['Switch changes (player / Sim)',l.playerChanges+' / '+l.simChanges],['Control trips / unavailable',l.controlTrips+' / '+l.controlFailures],
+        ['Bedtime lamp uses',l.bedroomLampUses??0],['Switch-offs stopped at arrival',l.protectedOff??0],
+        ['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim curtain operations',l.curtainOperations]]);
+    }
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[['Home bed positions',b.bedSlots],['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / closed curtains',s.curtains.windows+' / '+s.curtains.closed],['Curtain changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;
     if(s.residents){const r=s.residents;rows('rosterStats',[
@@ -720,6 +732,7 @@ function updateUI(){
       ['Instant light radius',local.lighting.instantLightRadius+' m'],
       ['Changed maps queued',local.lighting.dirtyShadows],['Light selection lead',fmt(local.lighting.motionLeadMeters)+' m'],
       ['Powered ground sources',local.lighting.groundPowered??0],
+      ['Approximate / powered lamps',(local.lighting.approximateLamps??0)+' / '+(local.lighting.poweredLamps??0)],
       ['Lighting quality',local.lighting.quality],['GPU lights / slots',local.lighting.active+' / '+local.lighting.slots],['Light handover / queued',local.lighting.retiring+' / '+local.lighting.pending],['Light selection',local.lighting.outdoor?'Exterior priority':'Normal'],['GPU texture units / varying vectors',local.lighting.maxTextures+' / '+local.lighting.maxVaryings],['GPU light range',local.lighting.range+' m'],['Approximate / powered ceiling lights',(local.lighting.approximateCeiling??0)+' / '+(local.lighting.poweredCeiling??0)],['Shadow map resolution',local.lighting.shadowMapSize+' px'],['Shadow refreshes (total)',local.lighting.shadowUpdates],['Camera triangles',local.triangles.toLocaleString()],['Instances',count],['GPU textures',local.textureCount],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
   }
   history.push({timestamp:new Date().toISOString(),server:s,transport:t,client:local});

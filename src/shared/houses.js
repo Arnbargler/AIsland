@@ -75,12 +75,25 @@ export function houseRecipe(id){
     ['bed-hall',0,-7.45],['bed-left',-2.5,-7.45],['bed-right',2.5,-7.45]
   ].map(([id,x,z])=>({id,x,z}));
   const links=[['inside','living'],['inside','kitchen'],['inside','dining-hall'],['dining-hall','dining'],['dining-hall','bath-hall'],['bath-hall','bath'],['bath-hall','bed-hall'],['bed-hall','bed-left'],['bed-hall','bed-right']].map(([a,b])=>[a,b,1.6]);
-  return {id,kind:'home',rooms:HOME_ROOMS,width,depth,height:h+rise,fit:HOME_FIT,frontSetback:5.5,door:{x:0,clearWidth:1.7,clearHeight:2.28},
+  // Plate centres sit 25 mm proud of the finished wall. Approach points
+  // stay on the compiled pedestrian graph in both house orientations.
+  const lightControls=[
+    {room:'hall',label:'Hall',x:-1.01,z:-.245,approach:[0,-1.15]},
+    {room:'living',label:'Living room',x:-1.24,z:-.245,approach:[-1.50,-1.55]},
+    {room:'kitchen-dining',label:'Kitchen and dining',x:1.24,z:-.245,approach:[1.50,-1.55]},
+    {room:'bath',label:'Bathroom',x:-1.35,z:-3.145,approach:[-1.45,-4.45]},
+    {room:'bed-left',label:'Left bedroom',x:-1.35,z:-6.305,approach:[-1.45,-7.45]},
+    {room:'bed-right',label:'Right bedroom',x:1.35,z:-6.305,approach:[1.45,-7.45]}
+  ];
+  return {id,kind:'home',rooms:HOME_ROOMS,lightControls,width,depth,height:h+rise,fit:HOME_FIT,frontSetback:5.5,door:{x:0,clearWidth:1.7,clearHeight:2.28},
     parking:[{id:'driveway',minX:1.2,maxX:4.1,minZ:.15,maxZ:5.35}],
     navigation:{outside:1.15,inside:-1.55,back:-7.45,portalWidth:1.6,nodes,links},
     furniture:[
       {id:'bed-left',model:'bed-v1',x:-2.5,z:-9.3,rotation:0},
       {id:'bed-right',model:'bed-v1',x:2.5,z:-9.3,rotation:0},
+      {id:'nightstand',model:'nightstand-v1',x:-1.43,z:-8.48,rotation:0},
+      {id:'reading-desk',model:'reading-desk-v1',x:1.43,z:-8.8,rotation:1},
+      {id:'floor-lamp',model:'floor-lamp-v1',x:-2.52,z:-.51,rotation:0},
       {id:'sofa',model:'sofa-v1',x:-3.37,z:-1.55,rotation:1},
       {id:'kitchen',model:'kitchen-counter-v1',x:3.35,z:-1.55,rotation:3},
       {id:'fridge',model:'fridge-v1',x:3.4,z:-3.55,rotation:3},

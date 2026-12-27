@@ -42,7 +42,9 @@ export function chooseSources(sources,position,focus,limit,previous=new Set(),qu
     if(!(s.intensity>0))continue;
     const d=sourceDistance2(s,position,focus);
     if(d>=quality.range**2)continue;
-    const weight=s.kind==='ceiling'?.78:s.kind==='window-in'||s.kind==='window-out'?1.15:1;
+    // A small shaded lamp keeps its room-local light without a map. At
+    // equal distance give a wider ceiling or window pool the shadow first.
+    const weight=s.kind==='ceiling'?.78:s.kind==='lamp'?1.65:s.kind==='window-in'||s.kind==='window-out'?1.15:1;
     // A source currently at the eye/target is never ranked farther than
     // 1.5 times its actual distance, even at maximum pan speed.
     const ranked=ahead?Math.min(d*1.5**2,sourceDistance2(s,eye,target)):d;

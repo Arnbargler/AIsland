@@ -301,17 +301,27 @@ for(const mode of ['inline','worker'])test(mode+' light switches use authoritati
   try{
     a=eventClient(url);b=eventClient(url);await until(()=>a.frames.length&&b.frames.length);
     const world=a.messages.find(m=>m.type==='world'),{compileWorld}=await import('../src/shared/world.js');
-    const home=compileWorld(world.definition).streetGeometry.buildings.find(b=>b.kind==='home'),sw=home.lighting.switches[0];
+    const home=compileWorld(world.definition).streetGeometry.buildings.find(b=>b.kind==='home');
+    const sw=home.lighting.switches.find(s=>s.kind==='ceiling'),lamp=home.lighting.switches.find(s=>s.kind==='lamp');
+    assert.ok(lamp&&sw&&lamp.circuit!==sw.circuit);
     const send=(client,revision,switchId,on)=>client.ws.send(JSON.stringify({type:'set-light',revision,switchId,on}));
     assert.ok(!world.lighting.on.includes(sw.circuit));
     send(a,1,sw.id,true);
     const event=client=>client.messages.find(m=>m.type==='light-state'&&m.changes.some(d=>d.id===sw.circuit&&d.on));
     await until(()=>event(a)&&event(b)&&a.messages.some(m=>m.type==='light-result'&&m.ok));assert.deepEqual(event(a),event(b));
-    c=eventClient(url);await until(()=>c.frames.length);assert.ok(c.messages.find(m=>m.type==='world').lighting.on.includes(sw.circuit));
-    send(b,1,'invalid',true);await until(()=>b.messages.some(m=>m.type==='light-result'&&!m.ok));
+    send(b,1,lamp.id,true);
+    const lampEvent=client=>client.messages.find(m=>m.type==='light-state'&&m.changes.some(d=>d.id===lamp.circuit&&d.on));
+    await until(()=>lampEvent(a)&&lampEvent(b)&&b.messages.some(m=>m.type==='light-result'&&m.ok));
+    assert.deepEqual(lampEvent(a),lampEvent(b));
+    assert.deepEqual(lampEvent(a).changes,[{id:lamp.circuit,on:true}]);
+    c=eventClient(url);await until(()=>c.frames.length);
+    const on=c.messages.find(m=>m.type==='world').lighting.on;
+    assert.deepEqual(home.lighting.circuits.filter(c=>on.includes(c.id)).map(c=>c.id).sort(),[sw.circuit,lamp.circuit].sort());
+    send(c,1,'invalid',true);await until(()=>c.messages.some(m=>m.type==='light-result'&&!m.ok));
     for(const asset of ['/shared/lighting.js','/lighting-view.js'])assert.equal((await fetch('http://127.0.0.1:'+service.address.port+asset)).status,200);
     assert.ok((await service.command('reset',{config})).ok);await until(()=>a.frames.some(f=>f.revision===2));
-    assert.ok(!a.messages.find(m=>m.type==='world'&&m.definition.revision===2).lighting.on.includes(sw.circuit));
+    const reset=a.messages.find(m=>m.type==='world'&&m.definition.revision===2).lighting.on;
+    assert.ok(!home.lighting.circuits.some(c=>reset.includes(c.id)));
     send(c,1,sw.id,true);await until(()=>c.messages.some(m=>m.type==='light-result'&&!m.ok&&m.revision===1));
     assert.ok((await service.command('verify')).ok);
   }finally{a?.ws.terminate();b?.ws.terminate();c?.ws.terminate();await service.close();}

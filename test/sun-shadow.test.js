@@ -90,7 +90,7 @@ test('sun edge composes with the room shader, replaced street atlas hooks and sh
   assert.match(shader.fragmentShader,/islandSunEdge\(vDirectionalShadowCoord/);
   assert.match(shader.fragmentShader,/directionalLightShadow.shadowIntensity > 0.0/);
   assert.match(shader.fragmentShader,/receiveShadow \) \? getShadow\( spotShadowMap/);
-  assert.match(mat.customProgramCacheKey(),/room-light-v3\|sun-edge-v1$/);
+  assert.match(mat.customProgramCacheKey(),/room-light-v4\|sun-edge-v1$/);
   room.unwrap(mat);
   atlasMaterial(mat,{tiles:new Map([['grass',{}]]),padding:16},'grass');
   view.decorate(g);shader=compile(mat);

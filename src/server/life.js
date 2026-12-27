@@ -99,11 +99,14 @@ export class Life{
     if(isDomestic(a)||a?.partner||a?.phase==='travel'&&a.kind==='work'||a&&a.phase!=='moving'&&a.kind!=='work'){this.retry(r);return;}
     const options=this.options(r,p,need),home=p.home&&k.residents.homes.get(p.home.unitId)?.building;
     const here=home&&k.street.net.links[k.walkLink[i]]?.building===home;
-    // One physical control trip at most before resuming ordinary needs.
-    // A bedtime visit is not continuously enforced against a roommate.
+    // At most one switch on the way out and one control at the
+    // destination. A completed visit must not spawn more errands.
     const skip=r.skipControls;r.skipControls=false;
-    if(home&&(here||options.length)&&k.lighting&&(!skip||options[0]?.kind==='sleep')){
-      const option=k.lighting.option(r.id,home,options[0]?.kind??'awake');
+    if(home&&(here||options.length)&&k.lighting&&(!skip||skip==='leaving'&&options.length)){
+      const next=options.find(({s})=>this.a.available(i,s));
+      const leaving=!k.active[i]||p.jobId&&k.config.activities&&a?.kind!=='work';
+      const kind=next?.kind??(leaving?'departure':'awake');
+      const option=(next||!options.length)&&k.lighting.option(r.id,home,kind,next?.s,skip==='leaving');
       if(option){
         const started=this.travel(i,r,option.slot,'control',option.reason);
         k.lighting.attempted(r.id,option,started);
@@ -140,15 +143,7 @@ export class Life{
     // satisfying domestic needs. Real shifts/attendance come later.
     if(p.jobId&&k.config.activities&&a?.kind!=='work'&&!options.length){
       const job=k.residents.jobs.get(p.jobId),s=this.a.venues.get(job.building)?.slots.find(s=>s.id===job.slot);
-      if(s){
-        const option=here&&k.lighting?.option(r.id,home,'departure');
-        if(option&&!skip){
-          const started=this.travel(i,r,option.slot,'control',option.reason);
-          k.lighting.attempted(r.id,option,started);
-          if(started){r.control=option;return;}
-        }
-        if(this.travel(i,r,s,'work','Return to assigned test job'))return;
-      }
+      if(s&&this.travel(i,r,s,'work','Return to assigned test job'))return;
     }
     r.retry=!p.home?'No assigned home':options.length?'Use position busy, remembered or unreachable':KEYS.some(key=>need[key]<25)?'Low need but no matching available action':'No urgent available need';
     if(!k.active[i]&&a?.kind!=='work')k.street.choose(i);
@@ -158,12 +153,7 @@ export class Life{
     if(!isDomestic(a))return false;
     const r=this.people.get(a.id);if(!r)return false;
     if(a.kind==='control'){
-      this.settle(r);this.a.stop(i,a);
-      if(r.control){
-        const changed=this.k.lighting.perform(i,r.control);
-        this.a.note(a,changed?'operated control':'control unchanged',r.control.reason+' · '+a.slot.id);
-      }
-      this.a.endVisit(a,false);r.control=null;r.skipControls=true;this.schedule(r,1);return true;
+      this.settle(r);this.a.stop(i,a);this.operate(i,r,a);return true;
     }
     this.settle(r);a.phase='using';this.a.stop(i,a);r.actionStart=this.k.clock.elapsed;
     const t=this.k.residents.traits(a.id);
@@ -173,10 +163,23 @@ export class Life{
     this.counters.started[a.kind]=(this.counters.started[a.kind]??0)+1;
     this.a.note(a,'using '+a.kind,a.slot.furniture);return true;
   }
+  operate(i,r,a){
+    const option=r.control,l=this.k.lighting,changed=l.perform(i,option);
+    this.a.note(a,changed?'operated control':'control unchanged',option.reason+' · '+option.slot.id);
+    if(changed&&option.bedtime&&(option.on||option.next)){
+      // Wind down at the lamp for two civil minutes. The standing spot
+      // remains claimed. On completion recheck reach, company and power.
+      a.phase='using';r.reason='Settling down by bedside lamp';
+      r.control=option.next??{...option,on:false,reason:'Before bed',version:l.circuits.get(a.slot.circuit).version};
+      this.completions.set(r.id,this.k.clock.elapsed+120);
+      return;
+    }
+    this.a.endVisit(a,false);r.control=null;r.skipControls=option.leaving?'leaving':true;this.schedule(r,1);
+  }
   finish(r){
     const a=this.action(r.id),i=this.k.slots.get(r.id);if(!isDomestic(a)||a.phase!=='using'||i===undefined)return;
     this.settle(r);const kind=a.kind;
-    if(kind==='sleep'){const lights=this.k.lighting?.person(r.id);if(lights)lights.bedAttempt=false;}
+    if(kind==='control'){this.operate(i,r,a);return;}
     if(kind==='retrieve')r.meal=1;
     if(kind==='prepare')r.meal=2;
     if(kind==='eat'){r.meal=0;this.counters.meals++;}

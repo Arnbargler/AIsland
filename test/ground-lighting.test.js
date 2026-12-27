@@ -46,7 +46,8 @@ test('exterior light uses actual window transmission, colour and inverse coverag
   const grid=makeGroundLighting(world.bounds),u=capture(grid);
   const view=makeBuildingView([home],()=>{},undefined,{themeManaged:true,groundLights:grid});
   try{
-    const inside=home.lighting.circuits.find(c=>c.role==='inside'),w=home.windows[0],id=w.id+':out';
+    const w=home.windows[0],id=w.id+':out',room=home.lighting.windows.find(pane=>pane.id===w.id).room;
+    const inside=home.lighting.circuits.find(c=>c.kind==='ceiling'&&c.room===room);
     view.night(true);view.setCurtain(w.id,false);view.setLight(inside.id,true);
     const open=view.lighting.activeSources.get(id);
     grid.setCoverage(new Map());
