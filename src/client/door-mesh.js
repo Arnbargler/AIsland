@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {DOOR_THICKNESS,doorLeafPose} from '../shared/doors.js';
+import {DOOR_THICKNESS,doorHinges,doorLeafPose,doorLeafWidth} from '../shared/doors.js';
 import {FLOOR_THICKNESS} from '../shared/surface-relief.js';
 import {HOME_FINISHES} from '../shared/home-finishes.js';
 import {visualTheme,themeTint} from '../shared/visual-themes.js';
@@ -66,8 +66,13 @@ function leafMaterial(lighting){
 }
 
 export function makeDoorMesh(buildings,lighting){
-  const count=buildings.length*2;
-  if(!count)return {meshes:[],setOpen(){},flush(){},dispose(){}};
+  // Pack only the actual leaves. A ray hit identifies a leaf, while
+  // animation and network updates address the building's whole entrance.
+  const first=new Uint32Array(buildings.length);
+  let count=0;
+  buildings.forEach(({door},i)=>{first[i]=count;count+=doorHinges(door).length;});
+  const owner=new Uint32Array(count),buildingIndex=instanceId=>owner[instanceId];
+  if(!count)return {meshes:[],buildingIndex,setOpen(){},flush(){},dispose(){}};
   const geometry=leafGeometry(),material=leafMaterial(lighting);
   const mesh=new THREE.InstancedMesh(geometry,material,count),matrix=new THREE.Matrix4();
   mesh.name='exterior-doors';
@@ -76,19 +81,19 @@ export function makeDoorMesh(buildings,lighting){
   const theme=visualTheme(),color=new THREE.Color(),bounds=new THREE.Box3();
   let dirty=false;
   function setOpen(index,fraction){
-    const b=buildings[index],{width,height}=b.door,first=2*index;
-    for(let i=0;i<2;i++){
-      const side=i?1:-1,{x,z,yaw}=doorLeafPose(b,side,fraction);
+    const b=buildings[index],{height}=b.door,sides=doorHinges(b.door);
+    // Overlap only the meeting seam of a pair by 0.2 mm when closed.
+    // Rounding hinge positions to Float32 can leave a click-through gap.
+    const reach=doorLeafWidth(b.door)+(sides.length===2 ? .0001*(1-fraction) : 0);
+    for(let i=0;i<sides.length;i++){
+      const side=sides[i],{x,z,yaw}=doorLeafPose(b,side,fraction);
       // Turn the right leaf through an extra half turn instead of
       // reflecting its matrix, so both normals and picking stay correct.
-      // Overlap the center seam by 0.2 mm when closed. Rounding
-      // separate hinge translations to Float32 can otherwise let an
-      // exactly centred click slip between two leaves on a rotated lot.
-      const reach=width/2+.0001*(1-fraction),c=-side*Math.cos(yaw),s=-side*Math.sin(yaw);
+      const c=-side*Math.cos(yaw),s=-side*Math.sin(yaw);
       matrix.set(c*reach,0,s,x, 0,height-FLOOR_THICKNESS,0,FLOOR_THICKNESS, -s*reach,0,c,z, 0,0,0,1);
-      mesh.setMatrixAt(first+i,matrix);
+      mesh.setMatrixAt(first[index]+i,matrix);
     }
-    mesh.instanceMatrix.addUpdateRange(first*16,32);
+    mesh.instanceMatrix.addUpdateRange(first[index]*16,sides.length*16);
     dirty=true;
   }
   function flush(){
@@ -97,17 +102,20 @@ export function makeDoorMesh(buildings,lighting){
   buildings.forEach((b,i)=>{
     const {center,width,height}=b.door,id=b.appearance?.roles.door;
     color.setHex(id?themeTint(theme,id,HOME_FINISHES[id].color):theme.materialColors['shop-green']);
-    mesh.setColorAt(2*i,color);mesh.setColorAt(2*i+1,color);
-    boards[2*i]=boards[2*i+1]=b.kind==='shop'?1:id==='honey-oak'?-6:id==='deep-teal'?5:4;
-    if(lighting){
-      const dx=center.x-b.origin.x,dz=center.z-b.origin.z;
-      const room=lighting.zoneAt(b,dx*b.right.x+dz*b.right.z,dx*b.front.x+dz*b.front.z-.1);
-      zones[2*i]=-room;zones[2*i+1]=room;
+    const sides=doorHinges(b.door),dx=center.x-b.origin.x,dz=center.z-b.origin.z;
+    const room=lighting?.zoneAt(b,dx*b.right.x+dz*b.right.z,dx*b.front.x+dz*b.front.z-.1)??0;
+    const grooves=b.kind==='shop'?1:id==='honey-oak'?(sides.length===1?-9:-6):id==='deep-teal'?5:4;
+    for(let j=0;j<sides.length;j++){
+      const leaf=first[i]+j;
+      owner[leaf]=i;
+      mesh.setColorAt(leaf,color);
+      boards[leaf]=grooves;
+      zones[leaf]=sides[j]*room;
     }
-    // Enclose the entire arc, including intermediate poses, once.
-    const extent=width+.1;
+    // A fully open single leaf reaches further than half the opening.
+    const extent=Math.hypot(width/2,doorLeafWidth(b.door))+.1;
     bounds.expandByPoint(new THREE.Vector3(center.x-extent,0,center.z-extent));
-    bounds.expandByPoint(new THREE.Vector3(center.x+extent,height,center.z+extent));
+    bounds.expandByPoint(new THREE.Vector3(center.x+extent,height+.001,center.z+extent));
     setOpen(i,0);
   });
   geometry.setAttribute('boards',new THREE.InstancedBufferAttribute(boards,1));
@@ -117,5 +125,5 @@ export function makeDoorMesh(buildings,lighting){
   mesh.instanceMatrix.clearUpdateRanges();
   flush();
   function dispose(){mesh.removeFromParent();mesh.dispose();geometry.dispose();material.dispose();}
-  return {meshes:[mesh],setOpen,flush,dispose};
+  return {meshes:[mesh],buildingIndex,setOpen,flush,dispose};
 }

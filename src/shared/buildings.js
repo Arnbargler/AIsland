@@ -57,7 +57,7 @@ function mainStreet(furnished=false){
   parts.push({id:'sign-face',kind:'sign',material:'grocer-sign',minX:-2.35,maxX:2.35,minY:2.61,maxY:3.21,minZ:-.011,maxZ:-.011,solid:false,roof:false});
   box('roof-slab','roof',-4,3.3,-depth,4,3.43,0,false,true);
   box('front-roof-trim','cream-stone',-4,3.22,-.18,4,3.3,0,false,true);
-  return {id:furnished?SHOP_RECIPE:LEGACY_SHOP_RECIPE,width:8,depth,height:3.43,door:{x:0,clearWidth:1.7,clearHeight:2.36},
+  return {id:furnished?SHOP_RECIPE:LEGACY_SHOP_RECIPE,width:8,depth,height:3.43,door:{x:0,leaves:2,clearWidth:1.7,clearHeight:2.36},
     // The square end pockets overlap. The 1.6 m corridor has .05 m
     // clearance beyond the agent radius on either side of the aperture.
     frontSetback:furnished?5.5:2,
@@ -139,9 +139,9 @@ export function compileBuildings(placements,lots,ids,seed=42){
     const n=recipe.navigation;
     // Every recipe supplies its exterior opening. Reuse the same threshold
     // for the leaves, access sensors, sidewalk spur and navigation portal.
-    const {x:doorX,z:doorZ=0,clearWidth:width,clearHeight:height}=recipe.door;
-    if(![doorX,doorZ,width,height].every(Number.isFinite)||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
-    b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height};
+    const {x:doorX,z:doorZ=0,clearWidth:width,clearHeight:height,leaves=1}=recipe.door;
+    if(![1,2].includes(leaves)||![doorX,doorZ,width,height].every(Number.isFinite)||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
+    b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height,leaves};
     b.navigation={outside:transformPoint(b,doorX,n.outside),inside:transformPoint(b,doorX,n.inside),back:transformPoint(b,doorX,n.back),
       ...(recipe.style?{threshold:b.door.center,doorX,setback:recipe.frontSetback}:{}),
       portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};

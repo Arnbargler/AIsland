@@ -5,7 +5,7 @@ import {WebSocket} from 'ws';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {createService} from '../src/server/index.js';
 import {compileWorld} from '../src/shared/world.js';
-import {crossesDoor,DOOR_SWING_SECONDS} from '../src/shared/doors.js';
+import {crossesDoor,doorLeafWidth,DOOR_SWING_SECONDS} from '../src/shared/doors.js';
 import {WALK_RADIUS} from '../src/shared/mobility.js';
 
 const config={...DEFAULT_CONFIG,layout:'streets',homes:4,shops:1,count:1,size:500,cars:0,buses:0};
@@ -45,7 +45,7 @@ for(const hz of [30,120])test('exterior doors give full swing lead on entry and 
           else {assert.equal(closedAt,null);closedAt=k.tick;}
         }
         const z=depth(k,b);
-        if(z>=-WALK_RADIUS&&z<=b.door.width/2+WALK_RADIUS){
+        if(z>=-WALK_RADIUS&&z<=doorLeafWidth(b.door)+WALK_RADIUS){
           assert.ok(openAt!==null&&k.tick-openAt>=hz*DOOR_SWING_SECONDS,b.recipe);
           assert.equal(closedAt,null);
           assert.ok(!crossesDoor(b,1,k.prevX[0],k.prevZ[0],k.x[0],k.z[0],WALK_RADIUS),b.recipe);
@@ -74,7 +74,14 @@ test('release waits for every body, including a stationary second Sim in the swi
   assert.deepEqual(k.doors.stats(),{total:1,open:1,held:0});
   stand(0,-1.1);wait(2);
   assert.equal(k.doors.stats().open,1);
+  // In the single-door layout this lies beyond half the aperture, but
+  // within a Sim radius of the long leaf during its swing.
+  assert.equal(b.door.leaves,1);
   stand(1,1.15);wait(1.1);
+  assert.equal(k.doors.stats().open,1);
+  const away=k.world.streetGeometry.lots.find(l=>l.id===b.lot).sidewalkPort;
+  place(k,1,away,b.lot+':approach');
+  assert.ok(k.setTarget(2,away.x,away.z));k.active[1]=0;wait(1.1);
   assert.equal(k.doors.stats().open,0);
   k.doors.set(id,true);wait(3);
   assert.deepEqual(k.doors.stats(),{total:1,open:1,held:1});

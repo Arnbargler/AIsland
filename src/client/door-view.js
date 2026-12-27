@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {crossesDoor,DOOR_SWING_SECONDS} from '../shared/doors.js';
+import {crossesDoor,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth} from '../shared/doors.js';
 import {WALK_RADIUS} from './walk-camera.js';
 import {makeDoorMesh} from './door-mesh.js';
 
@@ -71,7 +71,7 @@ export function makeDoorView(buildings,lighting){
       const side=dx*right.x+dz*right.z;
       if(Math.abs(side)>door.width/2+.12)continue;
       const lead=.3+Math.abs(velocity)*(DOOR_SWING_SECONDS+.08);
-      if(Math.abs(d)>lead+(d>0?door.width/2:0))continue;
+      if(Math.abs(d)>lead+(d>0?doorLeafWidth(door):0))continue;
       s.assist=.85;active.add(s);
     }
   }
@@ -84,7 +84,7 @@ export function makeDoorView(buildings,lighting){
       if(observer&&t!==s.t){
         const {front,right,door}=s.b,dx=observer.x-door.center.x,dz=observer.z-door.center.z;
         const d=dx*front.x+dz*front.z;
-        if(d>=-.32&&d<=door.width/2+.32&&Math.abs(dx*right.x+dz*right.z)<=door.width/2+.32){
+        if(d>=-.32&&d<=doorLeafWidth(door)+.32&&Math.abs(dx*right.x+dz*right.z)<=door.width/2+.32){
           // A stationary observer must never be trapped in a moving leaf.
           // Keep the whole aperture clear on closing. When opening, probe
           // the short arc between frames too (a dropped frame can span it).
@@ -112,7 +112,7 @@ export function makeDoorView(buildings,lighting){
     if(!hit)return null;
     raycaster.far=Math.max(0,hit.distance-.002);
     if(raycaster.intersectObjects(blockers.filter(m=>m.visible),false).length)return null;
-    const s=states[hit.instanceId>>1];
+    const s=states[batch.buildingIndex(hit.instanceId)];
     return {id:s.id,held:s.held};
   }
   function shadows(enabled){
@@ -121,7 +121,10 @@ export function makeDoorView(buildings,lighting){
       m.material.shadowSide=THREE.DoubleSide;
     }
   }
-  return {group,meshes,shadowBatches:meshes.map(m=>({root:m,parts:[m],radius:1,trackVersion:true})),
+  // Shadows are culled from the hinge position. A single panel reaches
+  // farther from that pivot than either half of a paired door.
+  const radius=entries.reduce((r,b)=>Math.max(r,doorLeafWidth(b.door)+DOOR_HALF_DEPTH),0);
+  return {group,meshes,shadowBatches:meshes.map(m=>({root:m,parts:[m],radius,trackVersion:true})),
     snapshot,apply,pick,blocked,approach,update,shadows,state:id=>byId.get(id),
     get obstructed(){return obstructed;},
     dispose(){batch.dispose();group.removeFromParent();}};

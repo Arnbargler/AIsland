@@ -41,7 +41,7 @@ For a [lighting comparison on Thinker](docs/LIGHTING_CHECKS.md), keep High · 16
 
 **G → Headlights and brake lights** controls [vehicle lighting](docs/VEHICLE_LIGHTING.md). Try Night preview and compare Off, Fixtures only and Full. The default 30 m low beams illuminate pavement, traffic, pedestrians and lower walls. Both cars and buses have brake lights that work in daylight. Vehicle lights use **zero** of the 16 local shadow slots. **B → Vehicle lighting · browser** reports beam and fixture counts, obstruction, memory and CPU timing.
 
-[Exterior doors](docs/EXTERIOR_DOORS.md) open for Sims and for a walking first-person observer. Click a door panel to hold it open for everyone. Click again to release. **B** shows the shared door counts. Interior doorways stay open.
+[Exterior doors](docs/EXTERIOR_DOORS.md) open for Sims and for a walking first-person observer. Cedar, Sage and Twin Gables have single doors. Clay and the grocer have double doors. Click a door panel to hold it open for everyone. Click again to release. **B** shows the shared door counts. Interior doorways stay open.
 
 Use wall switches for each room and the porch. Click the floor lamp and three bedside lamps independently. The writing desk is unlit. Sims choose lights for the rooms they use, can forget to turn them off and consider sleeping or awake housemates. **N** shows a resident's home circuits and last control action. **B** counts lamps, bedtime use and shadow coverage. [Try the switches on Thinker](docs/LIGHTING_CHECKS.md#porch-and-interior-switches).
 

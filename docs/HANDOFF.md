@@ -10,9 +10,9 @@ Local checks covered street-to-furniture and switch trips, sleeping pairs, tilte
 
 ### Door and lamp checks
 
-Walk to a door in F or click a panel in either camera mode to hold it open for all viewers. Click again to release. The server handles Sim approaches and checks for occupants before closing. Door meshes share one instanced draw and use moving shadow geometry. Keep High · 16 and 12 m. A default city now has 600 exterior door pairs and 6,500 home lighting controls, plus 200 shop controls.
+Walk to a door in F or click a panel in either camera mode to hold it open for all viewers. Click again to release. The server handles Sim approaches and checks for occupants before closing. Door meshes share one instanced draw and use moving shadow geometry. Keep High · 16 and 12 m. Cedar, Sage and Twin Gables use single doors. Clay and the grocer keep pairs. The default city has 375 singles and 225 pairs (825 panels), 6,500 home lighting controls and 200 shop controls. Automatic approaches still account for the outward swing. The user is considering requiring a deliberate action within reach of a house door.
 
-All 320 automated tests passed. A local 3,600-tick default run recorded 11 crossings, 22 door changes and no failed routes or stalled transfers. The shortest lead from the opening signal to a crossing was 70 ticks. A separate 120-walker A/B run with 29 crossings matched movement with and without door tracking. Software Chromium exercised clicks and releases on all five designs with the 16-light setting. Verify GPU performance and walking feel on Thinker.
+All 320 automated tests passed. A local 3,600-tick seed-42 run with the mixed door styles housed 1,000 residents and recorded 11 entries, no exits, no failed plans and no stalled transfers. Automated walking and sprinting checks covered both directions on all five designs. Software Chromium exercised clicks and releases on all five with the 16-light setting. Verify GPU performance and walking feel on Thinker.
 
 ## Earlier milestones
 

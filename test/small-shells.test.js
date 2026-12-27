@@ -42,11 +42,14 @@ for(const {id,name} of SMALL_HOUSES)test(name+' shell, glazing, entry clearance 
       const eye=new THREE.Vector3(w.center.x+t.x*.20,(p.minY+p.maxY)/2,w.center.z+t.z*.20).addScaledVector(outward,1);
       assert.equal(view.pickWindow(new THREE.Ray(eye,outward.negate()))?.id,w.id);
     }
-    // Probe the actual meshes on both sides of the 1.42 m opening.
-    for(const offset of [-.70,0,.70]){
+    // The brush of a ray on either side of the jamb distinguishes a
+    // resized opening from a narrower slab hung in the previous hole.
+    assert.equal(door.clearWidth,b.style==='clay'?1.42:1.10);
+    const edge=door.clearWidth/2;
+    for(const offset of [-edge-.02,-edge+.01,0,edge-.01,edge+.02]){
       const {x,z}=transformPoint(b,door.x+offset,1);
       const ray=new THREE.Raycaster(new THREE.Vector3(x,1.6,z),new THREE.Vector3(-b.front.x,0,-b.front.z),0,1.6-door.z);
-      assert.equal(ray.intersectObjects(meshes(),false).length,0);
+      assert.equal(ray.intersectObjects(meshes(),false).length===0,Math.abs(offset)<edge);
     }
     const roomRays=b.rooms.map(r=>{
       const {x,z}=transformPoint(b,(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2);

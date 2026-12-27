@@ -13,7 +13,7 @@ const designs={
   sage:{width:7.6,depth:12.2,entry:1.7,sconces:[.68,2.73],
     front:[[3.85,6.98,.46,2.36,[.25,.75]]],rear:[[1.18,2.83,1.03],[3.68,7.06,.36,2.4]],
     left:[[5.43,6.64,1.58,2.3],[8.82,10.74]],right:[[1.06,2.93],[5.83,7.15]]},
-  clay:{width:10.4,depth:10.4,entry:4.44,sconces:[5.47],recess:[3.44,6.52,8.50],
+  clay:{width:10.4,depth:10.4,entry:4.44,paired:true,sconces:[5.47],recess:[3.44,6.52,8.50],
     front:[[1.09,3.22,.15,2.54,[.72]],[7.59,9.86,.73,2.16,[.3,.7]]],rear:[[5.44,6.46,1.57,2.31],[7.7,9.44,1.14]],
     left:[[1.18,3.09],[6.24,9,.32,2.4]],right:[[3.37,5.45],[7.03,8.29]]},
   twin:{width:11.2,depth:8.6,entry:4.70,sconces:[3.90,5.50],recess:[3.80,5.60,7.68],
@@ -24,7 +24,8 @@ export function smallShell(style){
   const d=designs[style],{width,depth,entry,recess}=d,parts=[];
   const X=x=>x-width/2,Z=z=>z-depth;
   const entryZ=recess?.[2]??depth;
-  const door={x:X(entry),z:Z(entryZ),clearWidth:1.42,clearHeight:2.34};
+  const door={x:X(entry),z:Z(entryZ),leaves:d.paired?2:1,clearWidth:d.paired?1.42:1.10,clearHeight:2.34};
+  const jambWidth=.09,halfOpening=door.clearWidth/2+jambWidth;
   const porchLights=d.sconces.map(x=>[X(x),door.z+.131]);
   function part(id,material,x,y,z,u,v,w,props={}){
     parts.push({id,kind:'box',material,minX:X(x),minY:y,minZ:Z(z),maxX:X(u),maxY:v,maxZ:Z(w),solid:false,roof:false,...props});
@@ -48,8 +49,8 @@ export function smallShell(style){
       if(doorway){
         const h=door.clearHeight,jamb={finishRole:'door',solid:true};
         // A real aperture. Painted reveals end at the edge of the clear path.
-        box('front-door-left','house-trim',a,0,a+.09,h,jamb);
-        box('front-door-right','house-trim',b-.09,0,b,h,jamb);
+        box('front-door-left','house-trim',a,0,a+jambWidth,h,jamb);
+        box('front-door-right','house-trim',b-jambWidth,0,b,h,jamb);
         box('front-door-cap','house-trim',a,h,b,h+.11,{finishRole:'door'});
         wall('front-door-header',a,h+.11,b,H,{solid:false});
       }else{
@@ -77,7 +78,7 @@ export function smallShell(style){
   }
   const windows=name=>(d[name]??[]).map(([a,b,low=.83,high=2.24,bars=b-a>2?[.5]:[],transom=false],i)=>
     ({a,b,low,high,bars,transom,key:name+'-'+i}));
-  const entrance={key:'door',a:entry-.8,b:entry+.8,doorway:true};
+  const entrance={key:'door',a:entry-halfOpening,b:entry+halfOpening,doorway:true};
   const front=windows('front');
   if(recess){
     const [a,b,z]=recess;

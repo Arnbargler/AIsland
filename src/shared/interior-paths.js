@@ -3,6 +3,7 @@
 // through path has to visit a sleeping Sim to get to the other bedside.
 import {compileFurniture} from './furniture.js';
 import {corridor,overlap,contains,expanded} from './planar.js';
+import {DOOR_HALF_DEPTH} from './doors.js';
 import {WALK_RADIUS} from './mobility.js';
 
 export function interiorPaths(recipe,spine){
@@ -47,5 +48,5 @@ export function interiorPaths(recipe,spine){
   }
   // Approach remains outside the full shell bounds, including on a recessed
   // porch. One continuous doorway link spans the recess to the real threshold.
-  return {outside:1.15,inside:inside.z,back:inside.z,portalWidth:1.34,nodes,links};
+  return {outside:1.15,inside:inside.z,back:inside.z,portalWidth:door.clearWidth-2*DOOR_HALF_DEPTH,nodes,links};
 }

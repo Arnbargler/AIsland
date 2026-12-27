@@ -1,5 +1,5 @@
 import {WALK_RADIUS} from '../shared/mobility.js';
-import {DOOR_SWING_SECONDS,DOOR_PIVOT_Z,DOOR_THICKNESS} from '../shared/doors.js';
+import {DOOR_SWING_SECONDS,DOOR_PIVOT_Z,DOOR_THICKNESS,doorLeafWidth} from '../shared/doors.js';
 
 const margin=WALK_RADIUS+DOOR_THICKNESS+DOOR_PIVOT_Z;
 
@@ -13,7 +13,7 @@ export class Doors {
     const buildings=new Map();
     for(const b of k.world.streetGeometry.buildings){
       const {id,center,width}=b.door;
-      const d={id,center,front:b.front,right:b.right,reach:width/2+margin,portal:-1,
+      const d={id,center,front:b.front,right:b.right,side:width/2+margin,reach:doorLeafWidth(b.door)+margin,portal:-1,
         open:false,held:false,closeAt:0};
       this.doors.set(id,d);buildings.set(b.id,d);
     }
@@ -33,7 +33,7 @@ export class Doors {
   needsClearance(d,i,x,z){
     const dx=x-d.center.x,dz=z-d.center.z,k=this.k;
     const depth=dx*d.front.x+dz*d.front.z;
-    if(Math.abs(dx*d.right.x+dz*d.right.z)>d.reach)return false;
+    if(Math.abs(dx*d.right.x+dz*d.right.z)>d.side)return false;
     if(depth>=-margin&&depth<=d.reach)return true;
     // Allow a little lead for the tick, wire and client interpolation.
     const lead=k.speed[i]*(DOOR_SWING_SECONDS+.13);
