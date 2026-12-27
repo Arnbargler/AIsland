@@ -23,6 +23,22 @@ Use data-oriented component stores (structure-of-arrays for hot data). Proposed 
 
 Use an explicit component/interest membership query for movers, occupants, players, animals and traffic instead of a growing hierarchy of actor subclasses. Coordinates are metres, Y up; maintain precision needed for simulation, quantize **only** the wire/render representation where measured error is acceptable. See [world schema](WORLD_EDITOR.md) for durable authored IDs.
 
+## Browser graphics target
+
+The user-approved display target is **1920×1080 at a sustained 60 displayed FPS
+on Thinker** (not a claim that every scene already achieves it). Higher-resolution
+displays are not a production target. The browser's drawing buffer is limited
+to 1920×1080, preserving the CSS viewport aspect ratio; the actual device
+pixel ratio is respected below the cap, and scaled down as necessary above
+it. `resizeRenderBuffer` in `src/client/render-loop.js` applies this on renderer
+creation, recreation and browser resize. Camera projection and pointer/UI
+coordinates remain in the responsive viewport; the cap does not change
+simulation, transport, texture resolution, shadow-map resolution, lighting
+distance or refresh policy. B stats/JSON include actual buffer and viewport
+dimensions and effective/native pixel ratios for repeatable GPU comparisons.
+Uncapped rendering remains a submission-throughput experiment, not a
+guarantee of displayed frame rate.
+
 ## Clocks and update model
 
 **Implemented:** [civil clock and domestic needs](RESIDENT_LIFE.md) now advance integer civil time at each fixed step, expose live clock-rate controls and use bounded civil decision/completion deadlines without modifying motion cadence. Resident needs settle lazily, and existing activity claim ownership executes physical furniture interactions. The remaining clock/worker proposals below are later extensions.

@@ -4,6 +4,9 @@ A browser-first living island simulation, built from a clean slate with Node.js 
 
 AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a town; this project is our opportunity to design the engine, world and assets together. The [original project](https://github.com/Arnbargler/AIworld) remains the playable prototype and historical reference. **No old implementation code, models or textures are being imported.** The user expressly authorized reuse of the old name lists only.
 
+
+**Graphics target:** 1920×1080 at a sustained 60 FPS on Thinker. The browser preserves viewport aspect ratio and native device pixels up to a hard 1920×1080 drawing-buffer cap; uncapped submission remains available for benchmarks. B reports the actual drawing-buffer size. Shadow-map quality is independent of this cap.
+
 ## Phase 1 complete — moving-entity testbed
 
 The first original implementation is runnable: a deterministic authoritative Node.js simulation, minimal authored flat map, swept collision and local avoidance, binary full snapshots, and a Three.js browser viewer. It starts with **1,000 independently moving entities**; 5,000 and 10,000 are stress presets. No old code or assets were imported.

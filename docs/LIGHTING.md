@@ -121,6 +121,11 @@ The browser disables unsupported options and shows its reported limits;
 if recreating the renderer makes the selected mode unavailable, it falls
 back to a supported lower mode. This is a local graphics setting, not a
 world restart. B reports the selected budget, active slots and GPU limits.
+For A/B testing, keep the camera, night/day, antialiasing, drawing-buffer
+dimensions and active circuits consistent. The graphics target is 1920×1080
+at a sustained 60 displayed FPS; the client caps the drawing buffer at
+1920×1080 independently of shadow-map resolution. B records the actual
+dimensions. Uncapped render submissions are not displayed frames.
 The extra shadow maps can increase GPU cost substantially; the one-periodic-
 refresh-per-submission budget remains, so a larger pool may refresh each
 individual map less frequently at a capped frame rate. Selection prioritizes
