@@ -83,5 +83,7 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
   function dispose(){
     if(disposed)return;disposed=true;group.traverse(o=>{if(o.isInstancedMesh){o.dispose();o.geometry.dispose();o.material.dispose();}});outline.geometry.dispose();outline.material.dispose();group.removeFromParent();
   }
-  return {group,capture,render,dispose,pick,select(id){selected=id;if(!id)outline.visible=false;},pose(id){return displayed.find(p=>p.id===id);},get count(){return count;}};
+  const shadowBatches=batches.map(b=>({root:b.body,wheels:b.wheels,parts:[b.body,b.glass,b.roof,b.wheels],
+    radius:Math.hypot(Math.max(b.profile.rear,b.profile.front),b.profile.width/2)}));
+  return {group,shadowBatches,capture,render,dispose,pick,select(id){selected=id;if(!id)outline.visible=false;},pose(id){return displayed.find(p=>p.id===id);},get count(){return count;}};
 }

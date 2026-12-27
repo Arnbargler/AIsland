@@ -13,7 +13,7 @@ export function shopInteriorBounds(b){
   const left=b.parts.find(p=>p.id==='left-wall'),right=b.parts.find(p=>p.id==='right-wall'),back=b.parts.find(p=>p.id==='back-wall'),front=b.parts.find(p=>p.minZ===-.4&&p.material==='wall-brick'&&p.id!=='left-wall'&&p.id!=='right-wall');
   const bounds=left&&right&&back&&front?{minX:left.maxX,maxX:right.minX,minZ:back.maxZ,maxZ:front.minZ}:null;shopBounds.set(b,bounds);return bounds;
 }
-export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
+export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights=null}={}){
   const group=new THREE.Group(),activeSources=new Map(),circuits=new Map(),byBuilding=new Map(),switches=new Map(),zones=new Map(),windowState=new Map();
   let night=false,windows=null,index=1,version=0;
   const interiorCells=new Map(),cell=32;
@@ -190,7 +190,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
       if(value)coverage.set(id,value);else coverage.delete(id);
       const record=fallback.get(id);if(record)residualPower(id,record);
     }
-    groundWashes?.setCoverage(next);
+
   }
   function lodStats(){
     let powered=0,approximate=0;
@@ -201,7 +201,9 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
   // sources are assigned to a GPU spotlight pool by local-lights.js.
   const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
   const setSource=(id,kind,position,direction,intensity,range,color,angle,penumbra=.55)=>{
-    if(intensity>0)activeSources.set(id,{id,kind,position,direction:direction.normalize(),intensity,range,color,angle,penumbra});
+    const source={id,kind,position,direction:direction.normalize(),intensity,range,color,angle,penumbra};
+    if(kind==='porch'||kind==='window-out')groundLights?.set(source);
+    if(intensity>0)activeSources.set(id,source);
     else activeSources.delete(id);
   };
   function refresh(b){

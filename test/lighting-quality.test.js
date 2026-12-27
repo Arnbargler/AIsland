@@ -72,7 +72,7 @@ test('bounded real GPU spotlight pool uses stable assignments, inverse square at
     for(const s of view.slots)s.light.shadow.needsUpdate=false;
     renderer.shadowMap.needsUpdate=false;view.update(10,p,f,renderer);
     assert.deepEqual(view.slots.map(s=>s.id),ids);assert.equal(renderer.shadowMap.needsUpdate,false);
-    view.update(126,p,f,renderer);assert.equal(view.slots.filter(s=>s.light.shadow.needsUpdate).length,1,'staggered refresh');
+    view.update(126,p,f,renderer);assert.equal(view.stats().shadowUpdates,8,'clean maps do not expire');
     view.setSources(sources.slice(1));view.update(127,p,f,renderer);
     assert.ok(!view.slots.some(s=>s.id==='source-0'));
     view.update(400,v(0,180,0),f,renderer);assert.equal(view.stats().active,0);assert.ok(view.slots.every(s=>s.light.intensity===0));
@@ -143,12 +143,11 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
     assert.equal(lighting.lodStats().approximateCeiling,initial.poweredCeiling-1);
     lighting.setCoverage(new Map());assert.equal(records(home,room)[0].power,27,'slot eviction restores full light instantly');
     // External wash also remains present when its window is not selected.
-    const window=home.windows[0],pools=lighting.group.getObjectByName('building-light-pools'),attr=pools.geometry.getAttribute('residualLight');
+    const window=home.windows[0],pools=lighting.group.getObjectByName('building-light-pools');
     const range=lighting.groundWashes.ranges.get(window.id+':out'),i=range.start;assert.ok(range.count>=4);
-    assert.equal(attr.getX(i),1);
-    lighting.setCoverage(new Map([[window.id+':out',.75]]));assert.equal(attr.getX(i),.25);
-    lighting.setCoverage(new Map());assert.equal(attr.getX(i),1);
-    const colors=pools.geometry.getAttribute('washColor');
+    const colors=pools.geometry.getAttribute('washColor'),bounce=colors.getX(i);
+    lighting.setCoverage(new Map([[window.id+':out',.75]]));assert.equal(colors.getX(i),bounce);
+    lighting.setCoverage(new Map());assert.equal(colors.getX(i),bounce);
     view.setCurtain(window.id,false);const open=colors.getX(i);
     assert.ok(open>0);assert.equal(lighting.activeSources.get(window.id+':out').range,8);
     view.setCurtain(window.id,true);assert.ok(Math.abs(colors.getX(i)/open-lightTransmission(true)/lightTransmission(false))<1e-6);
@@ -224,4 +223,82 @@ test('still-powered evicted spot fades to fallback before its slot is reassigned
     assert.ok(!view.slots.some(s=>s.id==='b0'));assert.equal(view.coverage.has('b0'),false);
     assert.equal(view.slots.length,4);
   }finally{view.dispose();}
+});
+
+const lamp=x=>({id:'lamp-'+x,kind:'street',position:v(x,4,0),direction:v(0,-1,0),
+  intensity:84,range:15,color:0xffd18b,angle:1.22,penumbra:.64});
+
+test('only affected shadow maps refresh, preserving dirty flags across the cooldown and frame budget',()=>{
+  const pool=makeLocalLights(),p=v(0,1.7,0),renderer={shadowMap:{}};
+  const render=(time,changed)=>{
+    renderer.shadowMap.needsUpdate=false;
+    pool.update(time,p,p,renderer,0,true,changed);
+    const pending=pool.slots.filter(s=>s.light.shadow.needsUpdate);
+    assert.equal(renderer.shadowMap.needsUpdate,pending.length>0);
+    for(const s of pending)s.light.shadow.needsUpdate=false;
+    return pending.map(s=>s.id);
+  };
+  try{
+    pool.setSources([lamp(0),lamp(10),lamp(40)]);
+    assert.equal(render(0).length,3);
+    assert.deepEqual(render(10,(x,z,radius)=>Math.hypot(x-4,z)<=radius),[]);
+    assert.equal(pool.stats().dirtyShadows,2);
+    assert.deepEqual(render(124),[]);
+    assert.deepEqual(render(125),['lamp-0']);
+    assert.deepEqual(render(126),['lamp-10']);
+    assert.equal(pool.stats().dirtyShadows,0);
+    assert.deepEqual(render(800),[]);
+    assert.deepEqual(render(1000,()=>false),[]);
+    // New source descriptors and photometric changes keep the current depth.
+    pool.setSources([{...lamp(0),intensity:19,color:0xff0000,penumbra:.5},lamp(10),lamp(40)]);
+    assert.deepEqual(render(1010),[]);
+    assert.equal(pool.slots[0].light.intensity,19);
+    assert.equal(pool.slots[0].light.color.getHex(),0xff0000);
+    pool.setSources([lamp(0),{...lamp(10),position:v(10,6,0)},lamp(40)]);
+    assert.deepEqual(render(1020),['lamp-10']);
+    pool.invalidate();assert.equal(render(1021).length,1);
+    assert.equal(pool.stats().dirtyShadows,2);
+    pool.setSources([]);assert.deepEqual(render(1022),[]);assert.equal(pool.stats().dirtyShadows,0);
+  }finally{pool.dispose();}
+});
+
+test('translation preselects lights in the direction of travel and settles after stopping',()=>{
+  const pool=makeLocalLights(),renderer={shadowMap:{}};
+  const move=(t,x,focus=x)=>pool.update(t,v(x,1.7,0),v(focus,1.7,0),renderer,0,true);
+  try{
+    pool.configure('balanced');
+    const sources=[-15,-5,5,15,25,35].map(lamp);
+    pool.setSources(sources);move(0,0);move(1000,0);
+    for(let i=1;i<=14;i++)move(1000+i*50,i*.3);
+    // The rear lamp would still be assigned by the normal distance ranking.
+    const here=v(4.2,1.7,0),previous=new Set(sources.slice(0,4).map(s=>s.id));
+    assert.ok(chooseSources(sources,here,here,4,previous,LIGHT_QUALITY.balanced,true).some(s=>s.id==='lamp--15'));
+    assert.ok(pool.stats().motionLeadMeters>8);
+    assert.ok(pool.slots.some(s=>s.id==='lamp--15'&&s.mixTo===0));
+    for(let i=15;i<=30;i++)move(1000+i*50,i*.3);
+    assert.ok(pool.slots.some(s=>s.id==='lamp-25'&&s.mixTo===1));
+    assert.equal(pool.slots.length,4);
+    for(let i=1;i<=70;i++)move(2500+i*50,9);
+    const stable=pool.stats();assert.equal(stable.motionLeadMeters,0);
+    assert.equal(stable.pending,0);assert.equal(stable.retiring,0);
+    for(let i=1;i<=20;i++)move(6000+i*50,9+(i%2)*.001);
+    assert.deepEqual(pool.stats(),stable);
+  }finally{pool.dispose();}
+});
+
+test('motion prediction ignores orbit, large jumps and paused frames, and respects current range',()=>{
+  const pool=makeLocalLights(),renderer={shadowMap:{}};
+  const move=(t,x,f)=>pool.update(t,v(x,10,0),v(f,0,0),renderer,0,true);
+  try{
+    pool.setSources([lamp(0),lamp(215)]);
+    move(0,0,5);
+    for(let i=1;i<=20;i++)move(i*50,i*.3,5);
+    assert.equal(pool.stats().motionLeadMeters,0);
+    for(let i=1;i<=20;i++)move(1000+i*50,6+i*3,5+i*3);
+    assert.ok(pool.stats().motionLeadMeters>20&&pool.stats().motionLeadMeters<=30);
+    assert.ok(!pool.slots.some(s=>s.id==='lamp-215'),'forecast cannot activate out-of-range lamps');
+    move(2050,250,249);assert.equal(pool.stats().motionLeadMeters,0);
+    move(2100,251,250);assert.ok(pool.stats().motionLeadMeters>0);
+    move(3600,252,251);assert.equal(pool.stats().motionLeadMeters,0);
+  }finally{pool.dispose();}
 });

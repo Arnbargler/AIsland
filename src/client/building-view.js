@@ -253,6 +253,6 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;lighting.hideRoofs(hidden);}
   function night(enabled){lighting.dayNight(enabled);}
   function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
-  return {group,furnitureInstances,windows,lighting,hideRoofs,homeShadows,realShadows,night,dispose,applyVisualTheme,
+  return {group,roofs,furnitureInstances,windows,lighting,hideRoofs,homeShadows,realShadows,night,dispose,applyVisualTheme,
     pickWindow:ray=>windows.pick(ray,opaque),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,opaque),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }
