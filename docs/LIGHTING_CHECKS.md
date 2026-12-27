@@ -6,6 +6,12 @@ still uses seed 42, 1,000 residents, 500 homes, 100 shops, 500 cars and
 50 buses. Restart the server after pulling, then hard-refresh the
 browser. No new packages are needed. Start with [the sun, twilight and star checks](DAYLIGHT.md#checks-on-thinker).
 
+## Vehicle lighting
+
+For a matched **Off / Fixtures only / Full** comparison use the
+[vehicle test route and B fields](VEHICLE_LIGHTING.md#checking-the-result-on-thinker).
+Keep vehicle lighting fixed when comparing other effects against a baseline.
+
 ## Porch and interior switches
 
 Keep **G → Local view → Instant light radius** at **12 m**. A previous

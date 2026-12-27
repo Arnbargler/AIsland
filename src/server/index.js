@@ -23,6 +23,8 @@ const MAX_QUEUED_BYTES=256*1024,MAX_WORLD_BYTES=4*1024*1024;
 export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregularRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true});
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
+  ['/vehicle-light-controls.js','src/client/vehicle-light-controls.js'],['/vehicle-lamps.js','src/client/vehicle-lamps.js'],
+  ['/headlights.js','src/client/headlights.js'],['/beam-geometry.js','src/client/beam-geometry.js'],
   ['/ground-lighting.js','src/client/ground-lighting.js'],['/sun-shadow.js','src/client/sun-shadow.js'],
   ['/shared/daylight.js','src/shared/daylight.js'],['/sky.js','src/client/sky.js'],['/solar-cycle.js','src/client/solar-cycle.js'],
   ['/shadow-geometry.js','src/client/shadow-geometry.js'],['/shadow-passes.js','src/client/shadow-passes.js'],

@@ -131,7 +131,8 @@ maps) as requested after the Thinker benchmark. High · 8 retains the same
 range, fade, resolution and refresh policy for direct comparisons. Balanced (4 slots with 512² maps) and Distant
 only (no local spotlights) remain available. The 16-slot preset requires at
 least 22 fragment texture units and 28 varying vectors (conservative room
-for the 16 shadow samplers/coordinates, sun and material/room lookups).
+for the 16 shadow samplers/coordinates, sun, material and room lookups,
+and the shared [vehicle beam texture](VEHICLE_LIGHTING.md)).
 The browser disables unsupported options and shows its reported limits;
 if recreating the renderer makes the selected mode unavailable, it falls
 back to a supported lower mode. This is a local graphics setting, not a

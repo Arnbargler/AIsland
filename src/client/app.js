@@ -11,6 +11,8 @@ import {makeBuildingView} from '/building-view.js';
 import {makeLocalLights,supportsLightQuality,supportedLightQuality,LIGHT_QUALITY} from '/local-lights.js';
 import {createRenderLoop,resizeRenderBuffer} from '/render-loop.js';
 import {makeVehicleView} from '/vehicle-view.js';
+import {makeHeadlights} from '/headlights.js';
+import {makeVehicleLightControls} from '/vehicle-light-controls.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
 import {createResidentInspector} from '/resident-inspector.js';
 import {VISUAL_THEMES,DEFAULT_VISUAL_THEME} from '/shared/visual-themes.js';
@@ -21,6 +23,7 @@ import {BUILDING_BASE_Y,SURFACE_HEIGHT} from '/shared/surface-relief.js';
 import {createSimFollower} from '/sim-follow.js';
 
 const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'—';
+const vehicleLightControls=makeVehicleLightControls();
 let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,meta,serverStats,transport;
 let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
@@ -34,7 +37,14 @@ for(const theme of Object.values(VISUAL_THEMES)){
   const option=document.createElement('option');option.value=theme.id;option.textContent=theme.label;$('visualTheme').append(option);
 }
 $('visualTheme').value=desiredTheme;
-function applyVisualTheme(pack){streetView?.applyVisualTheme(pack);buildingView?.applyVisualTheme(pack);daylight.decorate(scene);}
+function decorateLighting(){
+  daylight.decorate(scene);
+  headlights.decorate(streetView,buildingView,vehicleView,mesh);
+}
+function applyVisualTheme(pack){
+  headlights.unwrap();
+  streetView?.applyVisualTheme(pack);buildingView?.applyVisualTheme(pack);decorateLighting();
+}
 const themes=createThemeSwitcher({install:applyVisualTheme,onStatus:(state,id,message)=>{
   if(state==='loading')$('themeStatus').textContent='Loading '+VISUAL_THEMES[id].label+'…';
   else if(state==='ready'){
@@ -69,6 +79,8 @@ let realShadowActive=false,lastSourceKey='',shadowPasses,actorShadows=null,stati
 const skyLight=new THREE.HemisphereLight(0xe4f3f9,0x748177,2.0);scene.add(skyLight);
 const sun=new THREE.DirectionalLight(0xfff2dc,2.1);sun.position.set(100,200,100);scene.add(sun,sun.target,obstacles);
 const daylight=makeSunShadow(sun),solar=makeSolarControls(),sky=makeSky();
+const headlights=makeHeadlights();
+const vehicleLightStats=()=>headlights.stats(vehicleLightControls.settings);
 scene.add(sky.group);
 let sunlight=solar.sample(performance.now());
 let shadowDirty=true,shadowActive=false;
@@ -81,6 +93,7 @@ const orbitNear=camera.near;
 const matrix=new THREE.Matrix4(),color=new THREE.Color(),forward=new THREE.Vector3(),right=new THREE.Vector3();
 function initRenderer(){
   const target=controls?.target.clone()||new THREE.Vector3();
+  headlights.resetGPU();
   if(controls)controls.dispose();
   if(renderer){renderer.domElement.removeEventListener('webglcontextrestored',initRenderer);shadowPasses.dispose();sun.shadow.map?.dispose();sun.shadow.map=null;renderer.dispose();renderer.domElement.remove();}
   renderer=new THREE.WebGLRenderer({antialias:$('aa').checked,powerPreference:'high-performance'});
@@ -281,6 +294,7 @@ function setWorld(m){
   world=m.definition;$('clockStatus').textContent='';$('firstPerson').disabled=false;config=m.config;curtainSequence=m.curtains?.sequence??0;lightSequence=m.lighting?.sequence??0;clearTimeout(curtainMessageTimer);$('curtainMessage').hidden=true;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
   resetWindow();history.length=0;shadowDirty=true;shadowActive=false;realShadowActive=false;lastSourceKey='';renderer.shadowMap.enabled=false;sun.castShadow=false;
   shadowPasses.bind(null,null);actorShadows?.dispose();staticShadows?.dispose();
+  headlights.reset();
   actorShadows=staticShadows=null;
   if(buildingView){buildingView.dispose();buildingView=null;}if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
@@ -289,7 +303,10 @@ function setWorld(m){
     if(streetView.compiled.buildings.length){
       $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,groundLights:streetView.groundLights,lamps:streetView.compiled.lamps,relief:streetView.relief,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);if(m.lighting)buildingView.applyLightSnapshot(m.lighting.on);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
     }
-    if((config.cars??0)+(config.buses??0)>0){vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);}
+    if((config.cars??0)+(config.buses??0)>0){
+      vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);
+      headlights.install(scene,streetView.compiled.buildings,config.cars,config.buses);
+    }
     if(buildingView)staticShadows=makeShadowGeometry(buildingView);
     actorShadows=makeActorShadows(mesh,vehicleView);scene.add(actorShadows.group);
     shadowPasses.bind(actorShadows,staticShadows);
@@ -298,6 +315,7 @@ function setWorld(m){
   }else {
   ground=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({color:0x7d9389}));
   ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
+  $('vehicleLightControls').hidden=!vehicleView;
   const buildings=streetView?.compiled.buildings??[],shops=buildings.filter(b=>b.kind==='shop'),homes=buildings.filter(b=>b.kind==='home');
   $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeRow').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
   $('homeStyleRow').hidden=$('homeClose').hidden=$('homeInterior').hidden=$('homeTextureStatus').hidden=$('interiorTextureStatus').hidden=!homes.length;$('homeShadowsRow').hidden=!streetView?.compiled.buildings.length;
@@ -318,7 +336,7 @@ function setWorld(m){
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+(streetView?' · '+streetView.compiled.lots.length+' lots · '+streetView.compiled.lamps.length+' lamps · '+shops.length+' shops · '+homes.length+' homes':'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
   inspector.reset(!!vehicleView);residentInspector.reset(!!(config.activities||config.pedestrianRecovery||config.residents));residentSlot=-1;residentRing.visible=false;
-  daylight.decorate(scene);
+  decorateLighting();
   if(streetView){if(themes.current)applyVisualTheme(themes.current);if(!themes.current&&!themes.pending)themes.select(desiredTheme);}
   $('controlResult').textContent='World revision '+world.revision+' installed.';dirty=true;
 }
@@ -593,7 +611,10 @@ function render(now){
     if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,previousHeight[i]+(currentHeight[i]-previousHeight[i])*a+.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
   }else residentRing.visible=false;
   if(actorShadows&&$('lightQuality').value!=='distant')actorShadows.capture();
-  lighting(now);updateHomeShadows(now);renderer.render(scene,camera);
+  lighting(now);
+  if(vehicleView)headlights.update(renderer,vehicleView.poses,camera,walk?camera.position:controls.target,
+    sunlight.darkness,vehicleLightControls.settings,!$('statsPanel').hidden);
+  updateHomeShadows(now);renderer.render(scene,camera);
 }
 function rows(id,values){
   const dl=$(id);dl.replaceChildren();
@@ -606,6 +627,7 @@ function updateUI(){
   const s=serverStats||{},t=transport||{},now=performance.now(),duration=(now-windowStart)/1000;
   local={windowSeconds:duration,visualTheme:themes.current?.theme.id??null,fps:frames/duration,visibility:document.visibilityState,vehicles:vehicleView?.count??0,renderMode:$('uncapped').checked?'uncapped-submission':'display-sync',night:sunlight.phase==='night',sky:solar.stats(),camera:{mode:walk?'first-person':'orbit',position:camera.position.toArray(),target:controls.target.toArray()},receivedHz:received/duration,bytesPerSecond:bytes/duration,gaps,
     frame:summary(frameTimes),arrival:summary(arrivalTimes),age:summary(ageTimes),decode:summary(decodeTimes),
+    vehicleLighting:vehicleLightStats(),
     renderResolution:renderResolutionStats(),lighting:{instantLightRadius,...localLights.stats(),...daylight.stats(),...streetView?.groundLights.stats(),shadowPasses:shadowPasses.sample(),...buildingView?.lighting.lodStats(),maxTextures:renderer.capabilities.maxTextures,maxVaryings:renderer.capabilities.maxVaryings},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:count,
     instanceUploadBytes:(count+(vehicleView?.count??0)*7)*64,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,rttMs:Number.isFinite(bestRtt)?bestRtt:null};
   $('population').textContent=haveFrame?count.toLocaleString():'—';$('vehicleCount').textContent=vehicleView?.count??0;$('tickrate').textContent=fmt(s.tickRate);$('received').textContent=fmt(local.receivedHz);$('fps').textContent=fmt(local.fps,0);
@@ -728,6 +750,22 @@ function updateUI(){
       ['Pedestrians waiting',v.pedestriansWaiting],['Vehicle-yield / pedestrian-yield steps',v.vehicleYields+' / '+v.pedestrianYields],
       ['Exit / conflict wait steps',v.exitWaits+' / '+v.conflictWaits],['Collision clearance vetoes',v.collisionStops],
       ['Longest vehicle / pedestrian wait',fmt(v.maxVehicleWaitSeconds,1)+' / '+fmt(v.maxPedestrianWaitSeconds,1)+' s']]);}
+    $('vehicleLightPanel').hidden=!vehicleView;
+    if(vehicleView){
+      const v=local.vehicleLighting;
+      rows('vehicleLightStats',[
+        ['Mode',{off:'Off',fixtures:'Fixtures only',full:'Full'}[v.mode]],
+        ['Range / brightness',v.range+' m / '+fmt(v.brightness*100,0)+'%'],
+        ['Obstruction / glow',(v.obstruction?'On':'Off')+' / '+(v.glow?'On':'Off')],
+        ['Headlights on / braking',(v.litVehicles??0)+' / '+(v.brakingVehicles??0)],
+        ['Vehicles casting beams',v.projectedVehicles??0],
+        ['Blocked / total beams',(v.blockedBeams??0)+' / '+(v.beams??0)],
+        ['Beam triangles / upload',(v.beamTriangles??0).toLocaleString()+' / '+fmt((v.beamUploadBytes??0)/1024,1)+' KiB'],
+        ['Beam map',fmt((v.mapBytes??0)/1048576,1)+' MiB'],
+        ['Map updates (total)',(v.mapUpdates??0).toLocaleString()],
+        ['Shadow slots used',v.shadowSlots??0],
+        ['Mean CPU per frame',Number.isFinite(v.cpuMs)?fmt(v.cpuMs,3)+' ms':'—']]);
+    }
     rows('networkStats',[
       ['Encode mean / p95 / p99',timing(s.encode)],['Owner handoff p95',fmt(s.handoff?.p95,2)+' ms'],
       ['Published / target Hz',fmt(s.publicationHz)+' / '+(config?.publishHz??'—')],['Owner busy skips',s.publishSkip??'—'],['Sent / ACK Hz',fmt(t.sentHz)+' / '+fmt(t.ackHz)],
@@ -757,7 +795,7 @@ function updateUI(){
 }
 setInterval(updateUI,1000);
 $('export').onclick=()=>{
-  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{visualTheme:themes.current?.theme.id??null,markerScale,interpolation,antialias:$('aa').checked,homeShadows:$('homeShadows').checked,homeShadowsActive:sun.shadow.intensity>0,lightingQuality:$('lightQuality').value,instantLightRadius,localLightStats:{...localLights.stats(),...daylight.stats(),...streetView?.groundLights.stats(),...buildingView?.lighting.lodStats(),maxTextures:renderer.capabilities.maxTextures,maxVaryings:renderer.capabilities.maxVaryings},grid:$('grid').checked,night:sunlight.phase==='night',sky:solar.stats(),uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,hideRoofs:$('hideRoofs').checked,pixelRatio:renderer.getPixelRatio(),renderResolution:renderResolutionStats()},
+  const data={schema:1,timestamp:new Date().toISOString(),meta,world,config,localGraphics:{vehicleLighting:{...vehicleLightControls.settings},visualTheme:themes.current?.theme.id??null,markerScale,interpolation,antialias:$('aa').checked,homeShadows:$('homeShadows').checked,homeShadowsActive:sun.shadow.intensity>0,lightingQuality:$('lightQuality').value,instantLightRadius,localLightStats:{...localLights.stats(),...daylight.stats(),...streetView?.groundLights.stats(),...buildingView?.lighting.lodStats(),maxTextures:renderer.capabilities.maxTextures,maxVaryings:renderer.capabilities.maxVaryings},grid:$('grid').checked,night:sunlight.phase==='night',sky:solar.stats(),uncapped:$('uncapped').checked,walkDebug:$('walkDebug').checked,vehicleDebug:$('vehicleDebug').checked,hideRoofs:$('hideRoofs').checked,pixelRatio:renderer.getPixelRatio(),renderResolution:renderResolutionStats()},
     browser:navigator.userAgent,server:serverStats,transport,client:local,windows:history};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='aisland-profile-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

@@ -10,6 +10,18 @@ function instance(group,g,color,count){
   const o=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({color}),count);
   o.count=0;o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);o.frustumCulled=false;group.add(o);return o;
 }
+// Snapshots carry the stopped bit and a rear-axle position. Compare speeds
+// at the midpoints of two tick intervals, independent of network arrival
+// times, render interpolation and the island's accelerated civil clock.
+function brakeState(p,q,dt){
+  p.dt=dt;
+  p.speed=dt>0?Math.hypot(p.x-q.x,p.z-q.z)/dt:0;
+  const slowing=dt>0&&q.dt>0&&!q.stopped&&q.speed-p.speed>1.5*(dt+q.dt)/2;
+  // Bridge small variations in the sampled speed without flashing at turns.
+  // Release on departure. A stopped first sample needs no history.
+  p.brakeHold=slowing?.15:dt>0&&!q.stopped?Math.max(0,q.brakeHold-dt):0;
+  p.brake=p.stopped||p.brakeHold>0?1:0;
+}
 export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PER_TYPE){
   const group=new THREE.Group(),batches=[],matrix=new THREE.Matrix4(),wheelMatrix=new THREE.Matrix4(),wheelOffset=new THREE.Matrix4(),color=new THREE.Color();
   for(const [name,profile] of Object.entries(VEHICLE_PROFILES)){
@@ -27,7 +39,8 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
   ]),new THREE.LineBasicMaterial({color:0xffed63,depthTest:false}));
   outline.visible=false;outline.renderOrder=100;group.add(outline);
   let current=[],previous=[],count=0,disposed=false,selected=0;
-  let displayed=[];
+  const displayed=[];
+  let lastTick=0,lastHz=0,lastRevision=0;
   // Interpolated poses used for both rasterized instances and click hit testing.
   const ray=new THREE.Ray(),inv=new THREE.Matrix4(),hit=new THREE.Vector3(),hitWorld=new THREE.Vector3(),bounds=new THREE.Box3();
   function capture(frame,smooth){
@@ -35,7 +48,14 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
     for(let i=0;i<frame.vehicleCount;i++){
       const p=readVehiclePose(frame,i);if(seen.has(p.id))throw Error('Duplicate vehicle pose');seen.add(p.id);if(++counts[p.type-1]>batches[p.type-1].coloredIds.length)throw Error('Fleet exceeds render capacity');next.push(p);
     }
-    previous=next.map((p,i)=>smooth&&current[i]?.id===p.id&&current[i]?.type===p.type?current[i]:p);
+    const dt=(frame.tick-lastTick)/frame.hz;
+    const continuous=lastRevision===frame.revision&&lastHz===frame.hz&&dt>0&&dt<=.25;
+    previous=next.map((p,i)=>{
+      const q=current[i],match=continuous&&q?.id===p.id&&q.type===p.type;
+      brakeState(p,q,match?dt:0);
+      return smooth&&match?q:p;
+    });
+    lastTick=frame.tick;lastHz=frame.hz;lastRevision=frame.revision;
     current=next;count=next.length;
   }
   function render(alpha){
@@ -46,6 +66,7 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
       const x=q.x+(p.x-q.x)*alpha,z=q.z+(p.z-q.z)*alpha;
       matrix.makeRotationY(-angle);matrix.setPosition(x,0,z);
       const d=displayed[i]??(displayed[i]={});d.id=p.id;d.type=p.type;d.x=x;d.z=z;d.heading=angle;
+      d.brake=q.brake+(p.brake-q.brake)*alpha;
       if(p.id===selected){
         const center=(b.profile.front-b.profile.rear)/2;
         outline.position.set(x+Math.cos(angle)*center,.06,z+Math.sin(angle)*center);
@@ -85,5 +106,5 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
   }
   const shadowBatches=batches.map(b=>({root:b.body,wheels:b.wheels,parts:[b.body,b.glass,b.roof,b.wheels],
     radius:Math.hypot(Math.max(b.profile.rear,b.profile.front),b.profile.width/2)}));
-  return {group,shadowBatches,capture,render,dispose,pick,select(id){selected=id;if(!id)outline.visible=false;},pose(id){return displayed.find(p=>p.id===id);},get count(){return count;}};
+  return {group,shadowBatches,capture,render,dispose,pick,poses:displayed,select(id){selected=id;if(!id)outline.visible=false;},pose(id){return displayed.find(p=>p.id===id);},get count(){return count;}};
 }

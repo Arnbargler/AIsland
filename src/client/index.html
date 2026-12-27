@@ -27,6 +27,11 @@
     <div id="freeWalkPanel" hidden><div class="section-label">Free outdoor walking</div><dl id="freeWalkStats"></dl></div>
     <div id="recoveryPanel" hidden><div class="section-label">Pedestrian recovery</div><dl id="recoveryStats"></dl></div>
     <div id="trafficPanel" hidden><div class="section-label">Test traffic</div><dl id="trafficStats"></dl></div>
+    <div id="vehicleLightPanel" hidden>
+      <div class="section-label">Vehicle lighting · browser</div>
+      <dl id="vehicleLightStats"></dl>
+      <p class="muted">CPU time includes submitting the beam pass. Compare frame times across modes for the effect on rendering.</p>
+    </div>
     <div id="lightingPanel" hidden><div class="section-label">Building lighting</div><dl id="lightingStats"></dl></div>
     <div id="buildingPanel" hidden><div class="section-label">Test buildings</div><dl id="buildingStats"></dl></div>
     <div id="rosterPanel" hidden><div class="section-label">Residents</div><dl id="rosterStats"></dl></div>
@@ -74,6 +79,21 @@
       <button type="button" data-phase="night" id="night" title="Night preview">Night</button>
     </div>
     <p id="previewHint" class="muted">Preview lighting here while the world clock keeps running. Recheck Follow to return to live time.</p>
+    <div id="vehicleLightControls">
+      <div class="section-label">Headlights and brake lights</div>
+      <label class="field">Vehicle lighting <select id="vehicleLighting" aria-describedby="vehicleLightingHint">
+        <option value="off">Off</option>
+        <option value="fixtures">Fixtures only</option>
+        <option value="full" selected>Full</option>
+      </select></label>
+      <p class="muted" id="vehicleLightingHint">Full adds beams on nearby surfaces without using shadow slots. Brake lights also work by day.</p>
+      <div class="field"><label for="headlightRange">Headlight range</label><output id="headlightRangeValue" for="headlightRange">30 m</output></div>
+      <input id="headlightRange" type="range" min="10" max="50" step="1" value="30">
+      <div class="field"><label for="headlightBrightness">Headlight brightness</label><output id="headlightBrightnessValue" for="headlightBrightness">100%</output></div>
+      <input id="headlightBrightness" type="range" min="25" max="200" step="5" value="100">
+      <label class="check"><input id="vehicleLightObstruction" type="checkbox" checked> Vehicle light obstruction</label>
+      <label class="check"><input id="headlightGlow" type="checkbox" checked> Headlight glow</label>
+    </div>
     <div class="section-label">Display and routes</div>
     <label class="check"><input id="walkDebug" type="checkbox" disabled> Show pedestrian routes</label>
     <label class="check"><input id="vehicleDebug" type="checkbox" disabled> Show vehicle turn paths</label>
