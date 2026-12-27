@@ -129,7 +129,7 @@ dimensions. Uncapped render submissions are not displayed frames.
 The extra shadow maps can increase GPU cost substantially; the one-periodic-
 refresh-per-submission budget remains, so a larger pool may refresh each
 individual map less frequently at a capped frame rate. Selection prioritizes
-camera/inspection-focus distance, with stable slot assignment and hysteresis;
+camera/inspection-focus distance, with stable slot assignment and hysteresis; first-person uses the camera position for both, so turning in place does not change priorities;
 High considers sources within 85 m (full power up to 60 m, fading to zero
 at 85 m), Balanced within 60 m (full power up to 42 m). The former 36 m
 range and 75 m overhead cutoff caused visible transitions. High fades out
@@ -172,15 +172,45 @@ source contributes 1−w. This tracks source IDs, not camera distance alone.
 A slot eviction immediately restores the full cheaper source, even nearby;
 a newly selected slot gradually replaces it. Only changed coverage records
 need updating. Switches still control real power, so an off source contributes
-zero at every LOD. The existing night window and porch ground washes use the
-same complementary weight instead of a fixed 20–38 m camera fade, so an
-unallocated nearby window retains its inexpensive outward spill. Pane cues
-remain tied to actual incident light and curtain transmission. Nearby window
-inward light retains its original shadowed spot and the room's existing
-incoming-light bounce. Only ceiling and porch/window-out sources have these
-new complementary representations; streetlight washes and the sun shadow
-policy were not redesigned. Future multi-fixture rooms can extend the
-two-ceiling-source lookup deliberately when desk/table/floor lamps are added. Day/night preview is visual
+zero at every LOD.
+
+### Persistent exterior ground illumination
+
+The user noticed that street lamps and window spill appeared to switch off
+too close to the camera and on turning around. The previous street pool
+shader faded the cheap representation between 20–38 m even when the lamp
+had no shadowed slot, leaving a dark gap. Building wash planes were also
+small, very dim and could sink into taller terrain. The first-person look
+direction previously changed the selection focus four metres ahead of the
+camera, provoking unnecessary source reassignment when turning on the spot.
+
+The reusable `makeGroundLightWashes` in `src/client/street-view.js` drapes
+each source's elliptical falloff on the existing clipped terrain surfaces
+(including slopes); no independent elevated planes or server geometry
+changes. There is one merged transparent draw for street lamps and one for
+building windows/porches. Per-source vertex ranges update the tint only
+when source power changes and the remaining coverage only when assigned
+slot weight changes. No camera-distance fade. At night every unassigned
+lamp or powered window contributes its full cheap wash regardless of
+distance or look direction. As a spot takes over, its wash fades down
+to 15% of the approximation, representing a small persistent unshadowed
+ground bounce instead of extinguishing it. The other 85% follows the
+complementary real-shadow weight. Off circuits remain zero and curtains
+retain their 84%/10% transmission. This is a deliberately approximate
+ground contribution: it does not reproduce all occlusion and shadow
+edges of the high-quality source.
+
+Street wash radius grows from 4.2 to 6 m, and the real street spot range
+from 12 to 15 m. Window wash footprints grow from 2.3×2.3 m to 4.2×5.6 m
+centred 2.8 m outside the pane, with stronger incident-light tint and a
+smooth falloff; the outward spot range grows from 5 to 8 m. Porch footprint
+and approximate peak strength are retained. The existing 85 m high-quality
+eligibility radius, slot budgets, texture resolution, indoor shading,
+inward window spots and sun shadow policy are unchanged. First-person
+selection uses position, not heading; orbit inspection retains focus bias.
+
+Future multi-fixture rooms can extend the two-ceiling-source lookup
+deliberately when desk/table/floor lamps are added. Day/night preview is visual
 only, not a change to civil time, preferences or circuit state.
 
 This is still direct lighting with an approximate indirect component, not

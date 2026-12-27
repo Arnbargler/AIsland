@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {lightTransmission,roomAt} from '../shared/lighting.js';
-import {SURFACE_HEIGHT} from '../shared/surface-relief.js';
+import {makeGroundLightWashes} from './street-view.js';
 const MAX_WIDTH=256,FIXTURES_PER_ROOM=2,clamp=x=>Math.max(0,Math.min(1,x));
 const warm=(power)=>[power,power*.78,power*.49];
 const sky=power=>[power*.83,power*.91,power];
@@ -120,7 +120,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
     }
     return 0;
   }
-  const matrix=new THREE.Matrix4(),color=new THREE.Color(),records=new Map(),poolsById=new Map(),ceilingMeshes=[];
+  const matrix=new THREE.Matrix4(),color=new THREE.Color(),records=new Map(),ceilingMeshes=[];
   function instanceMesh(descriptors,geometry,name,scale,fixture){
     if(!descriptors.length){geometry.dispose();return null;}
     const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:fixture?.52:.72});
@@ -147,30 +147,21 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
   if(ceiling)ceilingMeshes.push(ceiling);
   instanceMesh(fixtures.filter(f=>f.model==='porch'),new THREE.BoxGeometry(1,1,1),'porch-lights',()=>[.24,.26,.20],true);
   const switchMesh=instanceMesh([...byBuilding.values()].flatMap(b=>b.lighting.switches),new THREE.BoxGeometry(1,1,1),'light-switches',()=>[.115,.18,.045],false);
-  // One instanced ground wash per porch/window; it supplies the fraction
-  // not covered by a real shadowed light, even if the camera is nearby.
-  const sources=[],poolSourceIds=new Map();
+  // Project the outward window pools farther into the yard and drape
+  // them over real slopes/curbs instead of letting a flat plane sink into
+  // taller ground. One batch for all building washes, keyed by source ID.
+  const sources=[];
   for(const b of byBuilding.values()){
     const f=b.lighting.fixtures.find(f=>f.model==='porch');
-    poolSourceIds.set(f.id,f.id);sources.push({id:f.id,x:f.position.x+b.front.x*1.6,z:f.position.z+b.front.z*1.6,nx:b.front.x,nz:b.front.z,width:3,depth:3});
-    for(const w of b.windows){const s=windowState.get(w.id);poolSourceIds.set(w.id+':out',w.id);sources.push({id:w.id,x:w.center.x+s.nx*1.25,z:w.center.z+s.nz*1.25,nx:s.nx,nz:s.nz,width:2.3,depth:2.3});}
-  }
-  let pools=null;
-  if(sources.length){
-    const geometry=new THREE.PlaneGeometry(1,1);geometry.rotateX(-Math.PI/2);
-    geometry.setAttribute('residualLight',new THREE.InstancedBufferAttribute(new Float32Array(sources.length).fill(1),1).setUsage(THREE.DynamicDrawUsage));
-    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,
-      vertexShader:'varying vec2 p; varying vec3 lightColor; attribute float residualLight; varying float residual; void main(){p=uv*2.0-1.0; lightColor=instanceColor; residual=residualLight; vec4 world=modelMatrix*instanceMatrix*vec4(position,1.0); gl_Position=projectionMatrix*viewMatrix*world;}',
-      fragmentShader:'varying vec2 p; varying vec3 lightColor; varying float residual; void main(){float a=max(0.0,1.0-length(p));gl_FragColor=vec4(lightColor,a*a*0.17*residual);}'});
-    pools=new THREE.InstancedMesh(geometry,mat,sources.length);pools.name='building-light-pools';pools.visible=false;
-    for(const [i,p] of sources.entries()){
-      const y=(relief?.heightAt(p.x,p.z)??SURFACE_HEIGHT.grass)-baseY+.012;
-      matrix.set(p.nz*p.width,0,p.nx*p.depth,p.x,0,1,0,y,-p.nx*p.width,0,p.nz*p.depth,p.z,0,0,0,1);
-      pools.setMatrixAt(i,matrix);pools.setColorAt(i,color.setRGB(0,0,0));poolsById.set(p.id,i);
+    sources.push({id:f.id,x:f.position.x+b.front.x*1.6,z:f.position.z+b.front.z*1.6,nx:b.front.x,nz:b.front.z,width:3,depth:3});
+    for(const w of b.windows){
+      const s=windowState.get(w.id);
+      sources.push({id:w.id+':out',x:w.center.x+s.nx*2.8,z:w.center.z+s.nz*2.8,nx:s.nx,nz:s.nz,width:4.2,depth:5.6});
     }
-    pools.instanceColor.setUsage(THREE.DynamicDrawUsage);pools.computeBoundingSphere();group.add(pools);
   }
-  function pool(id,rgb){const i=poolsById.get(id);if(i===undefined)return;pools.setColorAt(i,color.setRGB(...rgb.map(clamp)));pools.instanceColor.addUpdateRange(i*3,3);pools.instanceColor.needsUpdate=true;}
+  const groundWashes=sources.length?makeGroundLightWashes(sources,relief,{name:'building-light-pools',baseY,strength:.30}):null;
+  const pools=groundWashes?.mesh;if(pools)group.add(pools);
+  function pool(id,rgb){groundWashes?.setColor(id,rgb.map(clamp));}
   function residualPower(id,record){
     const value=record.power*(1-(coverage.get(id)??0)),i=record.offset+3;
     if(Math.fround(value)!==sourcePixels[i]){sourcePixels[i]=value;sourceTexture.needsUpdate=true;}
@@ -183,9 +174,8 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
       if(value===(coverage.get(id)??0))continue;
       if(value)coverage.set(id,value);else coverage.delete(id);
       const record=fallback.get(id);if(record)residualPower(id,record);
-      const poolId=poolSourceIds.get(id),i=poolsById.get(poolId);
-      if(i!==undefined){const attr=pools.geometry.getAttribute('residualLight');attr.setX(i,1-value);attr.addUpdateRange(i,1);attr.needsUpdate=true;}
     }
+    groundWashes?.setCoverage(next);
   }
   function lodStats(){
     let powered=0,approximate=0;
@@ -227,7 +217,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
       }else{
         position.add(vec(b.front.x*.12,0,b.front.z*.12));
         setSource(f.id,'porch',position,vec(b.front.x*.60,-1,b.front.z*.60),on?34:0,7,f.color,1.17,.6);
-        pool(f.id,warm(power));
+        pool(f.id,warm(power*.57));
       }
     }
     for(const sw of l.switches){const rec=records.get(sw.id);if(rec){const on=circuits.get(sw.circuit).on;rec.mesh.setColorAt(rec.i,color.setHex(on?0xe7e9b8:sw.role==='inside'?0xdedbd2:0x96958c));rec.mesh.instanceColor.addUpdateRange(rec.i*3,3);rec.mesh.instanceColor.needsUpdate=true;}}
@@ -245,12 +235,12 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
       }
       const indoor=warm(Math.min(.30,incident)),t=lightTransmission(s.closed);
       roomValue.set(w.room,add(roomValue.get(w.room)??[0,0,0],mul(outdoor,t*.52)));
-      windows?.setLight(w.id,indoor,outdoor);pool(w.id,mul(indoor,t));
+      windows?.setLight(w.id,indoor,outdoor);pool(w.id+':out',mul(indoor,t*3.5));
       // Opaque shadow casting panes stop the raw direct light at the wall.
       // Transmitted light is represented by a modest source on the other
       // side, scaled by exactly the same open/closed transmission.
       const point=vec(actual.center.x,s.y,actual.center.z),normal=vec(s.nx,0,s.nz);
-      setSource(w.id+':out','window-out',point.clone().addScaledVector(normal,.26),vec(s.nx,-.52,s.nz),night?incident*t*14:0,5,0xffe3b9,.9,.72);
+      setSource(w.id+':out','window-out',point.clone().addScaledVector(normal,.26),vec(s.nx,-.52,s.nz),night?incident*t*14:0,8,0xffe3b9,.9,.72);
       setSource(w.id+':in','window-in',point.clone().addScaledVector(normal,-.26),vec(-s.nx,-.48,-s.nz),incoming*t*(night?9:20),6,night?0xffd9a1:0xd8e9ff,1.03,.65);
     }
     for(const r of l.rooms){
@@ -274,5 +264,5 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
     const s=switches.get(switchMesh.userData.lightIds[hit.instanceId]);return s?{id:s.id,on:circuits.get(s.circuit).on}:null;
   }
   function dispose(){for(const m of group.children){m.geometry.dispose();m.material.dispose();m.dispose?.();}texture.dispose();sourceTexture.dispose();group.removeFromParent();}
-  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,zoneAt,faceZone,unwrap,decorate,attach,set,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
+  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,zoneAt,faceZone,unwrap,decorate,attach,set,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
 }

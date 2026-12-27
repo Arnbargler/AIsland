@@ -71,7 +71,7 @@ function initRenderer(){
   $('lightQualityStatus').textContent=available?'16-slot GPU test available.':'16-slot unavailable: needs '+max.minTextures+' texture units / '+max.minVaryings+' varying vectors.';
   $('lightQualityStatus').textContent+=' GPU: '+caps.maxTextures+' texture units / '+caps.maxVaryings+' varying vectors.';
   renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.toneMapping=streetView?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=1;shadowDirty=true;shadowActive=false;sun.castShadow=false;realShadowActive=false;lastSourceKey='';localLights.configure(streetView?$('lightQuality').value:'distant');buildingView?.realShadows(false);
-  streetView?.localQuality($('lightQuality').value!=='distant');buildingView?.lighting.setCoverage(localLights.coverage);
+  streetView?.setCoverage(localLights.coverage);buildingView?.lighting.setCoverage(localLights.coverage);
   resizeRenderBuffer(renderer,innerWidth,innerHeight,devicePixelRatio);
   $('viewport').append(renderer.domElement);
   controls=new OrbitControls(camera,renderer.domElement);
@@ -208,11 +208,11 @@ function updateHomeShadows(now){
       localLights.setSources([...(buildingView?.lighting.activeSources.values()??[]),...($('night').checked?(streetView?.lightSources??[]):[])]);
       lastSourceKey=key;
     }
-    if(walk){camera.getWorldDirection(lightFocus);lightFocus.multiplyScalar(4).add(camera.position);}
+    if(walk)lightFocus.copy(camera.position);
     else lightFocus.copy(controls.target);
     localLights.update(now,camera.position,lightFocus,renderer);
   }
-  buildingView?.lighting.setCoverage(localLights.coverage);
+  buildingView?.lighting.setCoverage(localLights.coverage);streetView?.setCoverage(localLights.coverage);
   if(enabled){
     const x=Math.round(sunFocus.x/8)*8,z=Math.round(sunFocus.z/8)*8;
     if(x!==shadowCenter.x||z!==shadowCenter.z||shadowDirty||real&&now-lastSunShadow>=250){
@@ -225,7 +225,7 @@ function updateHomeShadows(now){
 function lightQuality(){
   const quality=$('lightQuality').value,real=quality!=='distant';
   localLights.configure(streetView?quality:'distant');lastSourceKey='';
-  streetView?.localQuality(real);buildingView?.lighting.setCoverage(localLights.coverage);
+  streetView?.setCoverage(localLights.coverage);buildingView?.lighting.setCoverage(localLights.coverage);
   shadowDirty=true;localLights.invalidate();
 }
 $('lightQuality').onchange=lightQuality;

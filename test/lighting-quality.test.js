@@ -142,11 +142,16 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
     lighting.setCoverage(new Map());assert.equal(records(home,room)[0].power,27,'slot eviction restores full light instantly');
     // External wash also remains present when its window is not selected.
     const window=home.windows[0],pools=lighting.group.getObjectByName('building-light-pools'),attr=pools.geometry.getAttribute('residualLight');
-    const i=1; // porch then first window of first building
+    const range=lighting.groundWashes.ranges.get(window.id+':out'),i=range.start;assert.ok(range.count>=4);
     assert.equal(attr.getX(i),1);
     lighting.setCoverage(new Map([[window.id+':out',.75]]));assert.equal(attr.getX(i),.25);
     lighting.setCoverage(new Map());assert.equal(attr.getX(i),1);
+    const colors=pools.geometry.getAttribute('washColor');
+    view.setCurtain(window.id,false);const open=colors.getX(i);
+    assert.ok(open>0);assert.equal(lighting.activeSources.get(window.id+':out').range,8);
+    view.setCurtain(window.id,true);assert.ok(Math.abs(colors.getX(i)/open-lightTransmission(true)/lightTransmission(false))<1e-6);
     lighting.setCoverage(new Map([[f.id,.4]]));view.setLight(inside,false);
+    assert.equal(colors.getX(i),0,'an extinguished window emits no wash');
     assert.equal(records(home,room)[0].power,0);lighting.setCoverage(new Map());assert.equal(records(home,room)[0].power,0,'LOD never turns off circuit back on');
     const mat=view.group.children.find(m=>m.userData.homeInterior).material,p={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
     mat.onBeforeCompile(p);

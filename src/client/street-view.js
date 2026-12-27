@@ -89,6 +89,47 @@ function meshOf(g,mat){
   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(g.positions,3));geom.setAttribute('normal',new THREE.Float32BufferAttribute(g.normals,3));geom.setAttribute('uv',new THREE.Float32BufferAttribute(g.uv,2));geom.setIndex(g.indices);geom.computeBoundingSphere();
   return new THREE.Mesh(geom,mat);
 }
+// Shared, terrain-draped exterior light fallback. Each source owns a
+// contiguous vertex range in one batch: no camera-distance cutoff or
+// per-light draw. Only source state/actual shadow slot coverage changes it.
+export function makeGroundLightWashes(sources,relief,{name='ground-light-washes',baseY=0,strength=.35}={}){
+  const g=batch(),ranges=new Map(),coverage=new Map();
+  for(const p of sources){
+    const {x,z,nx=0,nz=1,width,depth}=p;
+    const ex=(Math.abs(nz)*width+Math.abs(nx)*depth)/2,ez=(Math.abs(nx)*width+Math.abs(nz)*depth)/2;
+    const r={minX:x-ex,maxX:x+ex,minZ:z-ez,maxZ:z+ez};
+    const parts=relief?relief.clipRect(r):[{points:vertices(r),plane:{x,z,y:SURFACE_HEIGHT.grass,dx:0,dz:0}}];
+    const start=g.positions.length/3;
+    for(const part of parts)if(!part.walkOffset)top(g,part,.012-baseY,q=>[
+      .5+((q.x-x)*nz-(q.z-z)*nx)/width,.5+((q.x-x)*nx+(q.z-z)*nz)/depth]);
+    const count=g.positions.length/3-start;
+    ranges.set(p.id,{start,count,color:p.color??[0,0,0]});
+  }
+  const mat=new THREE.ShaderMaterial({uniforms:{strength:{value:strength}},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,blending:THREE.AdditiveBlending,
+    vertexShader:'attribute vec3 washColor; attribute float residualLight; varying vec2 p; varying vec3 lightColor; varying float residual; void main(){p=uv*2.0-1.0;lightColor=washColor;residual=residualLight;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform float strength; varying vec2 p; varying vec3 lightColor; varying float residual; void main(){float a=1.0-smoothstep(0.0,1.0,length(p));gl_FragColor=vec4(lightColor,a*strength*(0.15+0.85*residual));}'});
+  mat.name=name;const mesh=meshOf(g,mat);mesh.geometry.deleteAttribute('normal');mesh.name=name;mesh.visible=false;
+  const n=g.positions.length/3,rgb=new Float32Array(n*3),weights=new Float32Array(n).fill(1);
+  const colors=new THREE.BufferAttribute(rgb,3).setUsage(THREE.DynamicDrawUsage),residual=new THREE.BufferAttribute(weights,1).setUsage(THREE.DynamicDrawUsage);
+  mesh.geometry.setAttribute('washColor',colors);mesh.geometry.setAttribute('residualLight',residual);
+  function setColor(id,color){
+    const r=ranges.get(id);if(!r||!r.count)return;
+    const next=color.map(Math.fround);
+    if(r.currentColor?.every((c,i)=>c===next[i]))return;r.currentColor=next;
+    for(let i=r.start;i<r.start+r.count;i++)colors.setXYZ(i,...next);
+    colors.addUpdateRange(r.start*3,r.count*3);colors.needsUpdate=true;
+  }
+  for(const [id,r] of ranges)setColor(id,r.color);
+  function setCoverage(next){
+    for(const id of new Set([...coverage.keys(),...next.keys()])){
+      const r=ranges.get(id);if(!r)continue;
+      const value=next.get(id)??0;if(value===(coverage.get(id)??0))continue;
+      if(value)coverage.set(id,value);else coverage.delete(id);
+      weights.fill(1-value,r.start,r.start+r.count);residual.addUpdateRange(r.start,r.count);residual.needsUpdate=true;
+    }
+  }
+  return {mesh,ranges,setColor,setCoverage};
+}
 function patches(r,w){
   if(r.points){
     const p=vertices(r);return p.map((a,i)=>{const b=p[(i+1)%p.length],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),x=-dz*w/d,z=dx*w/d;return polygon([a,b,{x:b.x+x,z:b.z+z},{x:a.x+x,z:a.z+z}]);});
@@ -127,22 +168,13 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   const lampY=SURFACE_HEIGHT.sidewalk;
   group.add(instances(pole,iron,c.lamps,lampY),instances(globe,light,c.lamps,lampY+3.83),
     instances(new THREE.ConeGeometry(.17,.15,8),iron,c.lamps,lampY+4.45));
-  // Cheap stylized pool: no per-lamp real-time light, shadow map, or server update.
-  // Drape the existing cheap light pools onto the top polygons once.
-  // Still one static draw, no lights, shadows or per-frame rebuild.
-  const poolBatch=batch(),radius=4.2;
-  for(const p of c.lamps){
-    const r={minX:p.x-radius,maxX:p.x+radius,minZ:p.z-radius,maxZ:p.z+radius};
-    for(const part of relief.clipRect(r))if(!part.walkOffset)top(poolBatch,part,.012,q=>[(q.x-r.minX)/(radius*2),(q.z-r.minZ)/(radius*2)]);
-  }
-  const useLocal={value:1};
-  const poolMat=new THREE.ShaderMaterial({uniforms:{useLocal},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,blending:THREE.AdditiveBlending,
-    vertexShader:'varying vec2 p; varying float lightDistance; void main(){p=uv*2.0-1.0;vec4 world=modelMatrix*vec4(position,1.0);lightDistance=distance(cameraPosition,world.xyz);gl_Position=projectionMatrix*viewMatrix*world;}',
-    fragmentShader:'uniform float useLocal; varying float lightDistance; varying vec2 p; void main(){float a=max(0.0,1.0-length(p));float fade=mix(1.0,smoothstep(20.0,38.0,lightDistance),useLocal);gl_FragColor=vec4(1.0,0.69,0.30,a*a*0.26*fade);}'});poolMat.name='lamp-pools';
-  const pools=meshOf(poolBatch,poolMat);group.add(pools);
+  // Wider persistent pool, handed off only to the same lamp's real spot.
+  // This also covers lamps never assigned a slot in a crowded night view.
+  const lampWashes=makeGroundLightWashes(c.lamps.map(p=>({id:p.id,x:p.x,z:p.z,width:12,depth:12,color:[1,.69,.30]})),relief,{name:'lamp-pools',strength:.42});
+  const pools=lampWashes.mesh;group.add(pools);
   const dotsG=new THREE.BufferGeometry();dotsG.setAttribute('position',new THREE.Float32BufferAttribute(c.lamps.flatMap(p=>[p.x,lampY+4.13,p.z]),3));
   const dots=new THREE.Points(dotsG,new THREE.PointsMaterial({color:0xffd18b,size:1.6,sizeAttenuation:false}));group.add(dots);
-  const lightSources=c.lamps.map(p=>({id:p.id,kind:'street',position:new THREE.Vector3(p.x,lampY+4.07,p.z),direction:new THREE.Vector3(0,-1,0),intensity:84,range:12,color:0xffd18b,angle:1.22,penumbra:.64}));
+  const lightSources=c.lamps.map(p=>({id:p.id,kind:'street',position:new THREE.Vector3(p.x,lampY+4.07,p.z),direction:new THREE.Vector3(0,-1,0),intensity:84,range:15,color:0xffd18b,angle:1.22,penumbra:.64}));
   function realShadows(enabled){for(const m of group.children)if(m.isMesh&&m.material.isMeshLambertMaterial)m.receiveShadow=enabled;}
   function night(enabled){light.emissiveIntensity=enabled?1.7:0;pools.visible=enabled;dots.visible=enabled;}
   night(false);
@@ -172,5 +204,5 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials)atlasMaterial(m,atlas,id);onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
   function dispose(){disposed=true;const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme,lightSources,realShadows,localQuality:enabled=>{useLocal.value=Number(enabled);}};
+  return {group,compiled:c,relief,night,debug,dispose,applyVisualTheme,lightSources,realShadows,setCoverage:lampWashes.setCoverage,groundWashes:lampWashes};
 }
