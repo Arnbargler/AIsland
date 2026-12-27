@@ -1,16 +1,16 @@
 // Counts are reset inputs. Keep them independent of the design picker,
 // which inspects only the last authoritative world.
-import {MAX_TEST_HOMES,MAX_TEST_SHOPS,SMALL_HOUSES} from '../shared/buildings.js';
+import {MAX_TEST_HOMES,MAX_TEST_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES} from '../shared/buildings.js';
 
 export function makeBuildingControls($,onEdit){
   const picker=$('homeStyle'),ranges=[];
-  const options=SMALL_HOUSES.map(design=>{
+  const options=[...SMALL_HOUSES,...MEDIUM_HOUSES].map(design=>{
     const option=picker.ownerDocument.createElement('option');
     option.value=design.id;option.textContent=design.name;
     picker.append(option);
     return {design,option};
   });
-  for(const [key,limit] of [['homes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]]){
+  for(const [key,limit] of [['homes',MAX_TEST_HOMES],['mediumHomes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]]){
     const range=$(key),number=$(key+'Value');
     range.max=number.max=String(limit);
     number.min=range.min;number.step=range.step;
@@ -19,6 +19,7 @@ export function makeBuildingControls($,onEdit){
     number.oninput=()=>{
       // Allow temporary empty/out-of-range text while typing. Form
       // validation prevents a reset until the number is valid again.
+      number.setCustomValidity('');
       if(number.validity.valid)range.value=number.value;
       onEdit();
     };
@@ -26,9 +27,21 @@ export function makeBuildingControls($,onEdit){
   function update(streets){
     $('buildingControls').hidden=!streets;
     for(const {range,number} of ranges)number.disabled=range.disabled=!streets;
-    const count=$('homes').valueAsNumber,beds=SMALL_HOUSES[0].beds;
-    $('bedCapacity').textContent=$('homesValue').validity.valid?
-      (count*beds).toLocaleString()+' bed spaces · '+beds+' per house':'';
+    const small=$('homesValue'),medium=$('mediumHomesValue'),capacity=$('bedCapacity');
+    medium.setCustomValidity('');
+    if(!small.validity.valid||!medium.validity.valid){capacity.textContent='';return;}
+    const count=small.valueAsNumber+medium.valueAsNumber;
+    if(count>MAX_TEST_HOMES){
+      capacity.textContent='Reduce the combined house count by '+(count-MAX_TEST_HOMES)+'.';
+      medium.setCustomValidity(capacity.textContent);
+      return;
+    }
+    // The exact design mix depends on the seed and available lot widths.
+    // Show physical capacity bounds until the server supplies actual counts in B.
+    const fixed=small.valueAsNumber*SMALL_HOUSES[0].beds;
+    const beds=MEDIUM_HOUSES.map(d=>d.beds);
+    const min=fixed+medium.valueAsNumber*Math.min(...beds),max=fixed+medium.valueAsNumber*Math.max(...beds);
+    capacity.textContent=min.toLocaleString()+(max>min?'–'+max.toLocaleString():'')+' bed spaces · '+count+' / '+MAX_TEST_HOMES+' houses';
   }
   function install(config,homes){
     for(const {range,number} of ranges)number.value=range.value=String(config[range.id]??0);

@@ -1,5 +1,6 @@
 import {SMALL_HOUSES,smallHouseRecipes} from './small-houses.js';
-export {SMALL_HOUSES};
+import {MEDIUM_HOUSES,mediumHouseRecipes} from './medium-houses.js';
+export {SMALL_HOUSES,MEDIUM_HOUSES};
 import {roadPath} from './road-path.js';
 import {oriented,fits} from './planar.js';
 import {FLOOR_THICKNESS} from './surface-relief.js';
@@ -89,7 +90,7 @@ function mainStreet(furnished=false){
       {id:'cold-b',model:'cold-case-v1',x:1.45,z:-9.65,rotation:0}
     ]:[],parts};
 }
-export const BUILDING_CATALOG=freeze({...Object.fromEntries(smallHouseRecipes().map(r=>[r.id,r])),[LEGACY_SHOP_RECIPE]:mainStreet(),[SHOP_RECIPE]:mainStreet(true),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
+export const BUILDING_CATALOG=freeze({...Object.fromEntries([...smallHouseRecipes(),...mediumHouseRecipes()].map(r=>[r.id,r])),[LEGACY_SHOP_RECIPE]:mainStreet(),[SHOP_RECIPE]:mainStreet(true),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
 export const transformPoint=(b,x,z)=>({x:b.origin.x+b.right.x*x+b.front.x*z,z:b.origin.z+b.right.z*x+b.front.z*z});
 function worldRect(b,p){return oriented(b.origin,b.right,b.front,p);}
 // Authored placements are catalogue IDs on authored lots. Generated and
@@ -107,13 +108,20 @@ export function compileBuildings(placements,lots,ids,seed=42){
     const front=lot.frame?.front??{x:Math.sign(dx),z:Math.sign(dz)},right={x:front.z,z:-front.x};
     const b={id:p.id,lot:p.lot,recipe:p.recipe,kind:recipe.kind??'shop',origin:{x:lot.entrance.x-front.x*(recipe.frontSetback-2),z:lot.entrance.z-front.z*(recipe.frontSetback-2)},front,right,parts:recipe.parts};
     if(recipe.style)b.style=recipe.style;
+    const offset=recipe.offsetX??0;
+    if(offset){
+      b.offsetX=offset;
+      b.origin.x+=right.x*offset;b.origin.z+=right.z*offset;
+    }
+    if(recipe.storeys)b.storeys=recipe.storeys;
+    if(recipe.stairs)b.stairs={...recipe.stairs,origin:b.origin,front,right};
     b.bounds=worldRect(b,{minX:-recipe.width/2,maxX:recipe.width/2,minZ:-recipe.depth,maxZ:0});
     // House-specific clearance, not the legacy shop's fixed 2m inset.
     if(recipe.fit){
       const w=lot.frame?.width??(Math.abs(right.x)*(lot.bounds.maxX-lot.bounds.minX)+Math.abs(right.z)*(lot.bounds.maxZ-lot.bounds.minZ));
       const d=lot.frame?.depth??(Math.abs(front.x)*(lot.bounds.maxX-lot.bounds.minX)+Math.abs(front.z)*(lot.bounds.maxZ-lot.bounds.minZ));
       if(w<recipe.fit.width-1e-6||d<recipe.fit.depth-1e-6)fail('home lot too small '+p.id);
-      lot.footprint=worldRect(b,{minX:-w/2+recipe.fit.side,maxX:w/2-recipe.fit.side,minZ:-(d-recipe.frontSetback-recipe.fit.back),maxZ:0});
+      lot.footprint=worldRect(b,{minX:-w/2+recipe.fit.side-offset,maxX:w/2-recipe.fit.side-offset,minZ:-(d-recipe.frontSetback-recipe.fit.back),maxZ:0});
     }
     if(!fits(b.bounds,lot.footprint))fail('shell outside lot footprint '+p.id);
     b.windows=compileWindows(b,recipe.depth,seed);
@@ -125,14 +133,14 @@ export function compileBuildings(placements,lots,ids,seed=42){
     b.walls=[];
     for(const part of recipe.parts){
       if(!fits(worldRect(b,part),lot.footprint))fail('part outside lot '+part.id);
-      if(part.solid)b.walls.push({...worldRect(b,part),id:b.id+':'+part.id});
+      if(part.solid)b.walls.push({...worldRect(b,part),...(part.level?{level:part.level}:{}),id:b.id+':'+part.id});
     }
     b.furniture=compileFurniture(Object.hasOwn(p,'furniture')?p.furniture:recipe.furniture,b,seed);
     b.slots=b.furniture.flatMap(f=>f.slots);
-    for(const f of b.furniture)b.walls.push({...f.bounds,id:f.id});
+    for(const f of b.furniture)b.walls.push({...f.bounds,...(f.level?{level:f.level}:{}),id:f.id});
     b.parking=recipe.parking.map(s=>{
       const bounds=rectFor(b,s);
-      if(!rectangleFits(bounds,lot.bounds)||rectanglesOverlap(bounds,b.bounds))fail('parking outside lot '+s.id);
+      if(!rectangleFits(bounds,lot.bounds)||(s.garage?!rectangleFits(bounds,b.bounds):rectanglesOverlap(bounds,b.bounds)))fail('parking outside lot '+s.id);
       return {id:b.id+':parking:'+s.id,bounds,center:transformPoint(b,(s.minX+s.maxX)/2,(s.minZ+s.maxZ)/2),
         front:{x:-b.front.x,z:-b.front.z},local:s,setback:recipe.frontSetback};
     });
@@ -143,8 +151,8 @@ export function compileBuildings(placements,lots,ids,seed=42){
     if(![1,2].includes(leaves)||![doorX,doorZ,width,height,jambDepth].every(Number.isFinite)||jambDepth<0||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
     b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height,leaves,jambDepth};
     b.navigation={outside:transformPoint(b,doorX,n.outside),inside:transformPoint(b,doorX,n.inside),back:transformPoint(b,doorX,n.back),
-      ...(recipe.style?{threshold:b.door.center,doorX,setback:recipe.frontSetback}:{}),
-      portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};
+      ...(recipe.style?{threshold:b.door.center,doorX:doorX+offset,setback:recipe.frontSetback}:{}),
+      portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...(p.level?{level:p.level}:{}),...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};
     b.lighting=compileLighting(b,recipe);
     out.push(b);
   }
@@ -163,32 +171,49 @@ export function selectShopPlacements(streets,count,profile,roadFrames){
   return candidates.slice(0,count).map(({l})=>({id:'shop-'+l.id,lot:l.id,recipe:SHOP_RECIPE,furniture:BUILDING_CATALOG[SHOP_RECIPE].furniture.map(p=>({...p}))}));
 }
 
-// Procedural lots are merely a starting envelope. Shrink selected residential
-// plots around the same frontage midpoint; manual authoring can choose any
-// dimensions that pass the identical compiler fit/clearance test.
-export function selectHomePlacements(streets,count,occupied=[],profile,roadFrames,random){
-  if(!Number.isInteger(count)||count<0||count>MAX_TEST_HOMES)fail('home count');
-  if(!count)return [];
+// Separate shuffle bags keep each category balanced. Prepare the whole draw
+// before selecting lots so narrow designs don't use up the only wide plots.
+export function selectHomePlacements(streets,count,occupied=[],profile,roadFrames,random,mediumCount=0,extraWidth){
+  const total=count+mediumCount;
+  if(!Number.isInteger(count)||!Number.isInteger(mediumCount)||count<0||mediumCount<0||total>MAX_TEST_HOMES)fail('home count');
+  if(!total)return [];
   const reserved=new Set(occupied.map(p=>p.lot)),nodes=new Map(streets.nodes.map(n=>[n.id,n])),roads=new Map(streets.edges.map(e=>[e.id,e]));
-  const fitsLot=(l,r)=>l.width>=r.fit.width&&l.depth>=r.fit.depth;
-  const recipes=SMALL_HOUSES.map(({id})=>BUILDING_CATALOG[id]);
-  const candidates=streets.lots.filter(l=>!reserved.has(l.id)&&recipes.some(r=>fitsLot(l,r))).map(l=>{
+  const fitsLot=({l,width},r)=>width>=r.fit.width&&l.depth>=r.fit.depth;
+  const candidates=streets.lots.filter(l=>!reserved.has(l.id)).map(l=>{
     const e=roads.get(l.road),a=nodes.get(e.a),b=nodes.get(e.b),length=Math.hypot(b.x-a.x,b.z-a.z),s=l.start+l.width/2;
     const p=e.curve&&profile?(roadFrames?.get(e.id)??roadPath(e,a,b,profile)).at(s):{x:a.x+(b.x-a.x)*s/length,z:a.z+(b.z-a.z)*s/length};
-    return {l,d:Math.hypot(p.x,p.z)};
+    return {l,d:Math.hypot(p.x,p.z),width:extraWidth?.get(l.id)??l.width};
   }).sort((a,b)=>a.d-b.d||(a.l.id<b.l.id?-1:a.l.id>b.l.id?1:0));
-  if(candidates.length<count)fail('not enough compatible lots; reduce test homes or enlarge map');
-  // Shuffle without replacement in groups so even a four-house trial
-  // sees every design. Only consume draws after all streets and shops exist.
-  const pool=[];
-  return candidates.slice(0,count).map(({l})=>{
-    if(!pool.some(r=>fitsLot(l,r)))pool.splice(0,pool.length,...recipes);
-    const options=pool.filter(r=>fitsLot(l,r));
-    const chosen=options[Math.floor(random()*options.length)];
-    pool.splice(pool.indexOf(chosen),1);
-    // Keep the frontage midpoint, trim excess land on wide vacant plots.
-    const width=Math.min(l.width,Math.ceil(chosen.width+2));
-    l.start+=(l.width-width)/2;l.width=width;l.depth=Math.min(l.depth,Math.ceil(chosen.fit.depth+1));
-    return {id:'home-'+l.id,lot:l.id,recipe:chosen.id,furniture:chosen.furniture.map(p=>({...p}))};
-  });
+  const shortage=()=>fail('not enough compatible lots; reduce test homes or enlarge map');
+  if(candidates.length<total)shortage();
+  function category(designs){
+    const choices=designs.map(({id})=>BUILDING_CATALOG[id]).map(recipe=>({recipe,supply:candidates.filter(l=>fitsLot(l,recipe)).length}));
+    const pool=[];
+    return ()=>{
+      if(!pool.length)pool.push(...choices.filter(c=>c.supply>0));
+      if(!pool.length)shortage();
+      const [pick]=pool.splice(Math.floor(random()*pool.length),1);
+      pick.supply--;
+      return pick.recipe;
+    };
+  }
+  const small=category(SMALL_HOUSES),medium=category(MEDIUM_HOUSES),draws=[];
+  for(let i=0;i<total;i++){
+    // Mix both sizes through the town rather than surrounding one with the other.
+    const pick=Math.round((i+1)*mediumCount/total)>Math.round(i*mediumCount/total)?medium:small;
+    draws.push({rank:i,recipe:pick()});
+  }
+  // Assign wide plans first, starting at their seeded distance rank. A
+  // wider plot can always host a narrower plan on generated 18 m deep lots.
+  const placements=[];
+  for(const {rank,recipe} of draws.sort((a,b)=>b.recipe.fit.width-a.recipe.fit.width)){
+    const available=c=>!c.used&&fitsLot(c,recipe);
+    const choice=candidates.find((c,i)=>i>=rank&&available(c))??candidates.find(available);
+    if(!choice)shortage();
+    choice.used=true;
+    const l=choice.l,width=Math.min(choice.width,Math.ceil(Math.max(recipe.fit.width,recipe.width+2)));
+    l.start+=(l.width-width)/2;l.width=width;l.depth=Math.min(l.depth,Math.ceil(recipe.fit.depth+1));
+    placements[rank]={id:'home-'+l.id,lot:l.id,recipe:recipe.id,furniture:recipe.furniture.map(p=>({...p}))};
+  }
+  return placements;
 }

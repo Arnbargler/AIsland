@@ -55,6 +55,7 @@
     <label class="field" id="homeStyleRow" hidden>Home design <select id="homeStyle"></select></label>
     <button id="homeClose" type="button" hidden>Home close-up</button>
     <button id="homeInterior" type="button" hidden>Home interior</button>
+    <button id="homeUpper" type="button" hidden>Upper floor</button>
     <label class="check" id="roofRow" hidden><input id="hideRoofs" type="checkbox"> Hide roofs and ceilings (inspection)</label>
     <p id="buildingTextureStatus" class="muted" role="status" hidden></p>
     <p id="homeTextureStatus" class="muted" role="status" hidden></p>
@@ -142,13 +143,18 @@
           <input type="number" id="homesValue" aria-label="Exact small house count" required value="0">
         </div>
         <input id="homes" type="range" min="0" max="500" step="1" value="0" aria-describedby="bedCapacity">
-        <p class="muted" id="bedCapacity"></p>
+        <div class="field">
+          <label for="mediumHomes">Medium houses</label>
+          <input type="number" id="mediumHomesValue" aria-label="Exact medium house count" required value="0">
+        </div>
+        <input id="mediumHomes" type="range" min="0" max="500" step="1" value="0" aria-describedby="bedCapacity">
+        <p class="muted" id="bedCapacity" aria-live="polite"></p>
         <div class="field">
           <label for="shops">Small shops</label>
           <input type="number" id="shopsValue" aria-label="Exact small shop count" required value="0">
         </div>
         <input id="shops" type="range" min="0" max="100" step="1" value="0" aria-describedby="buildingHint">
-        <p class="muted" id="buildingHint">The seed shuffles four house designs. Small shops are grocery stores.</p>
+        <p class="muted" id="buildingHint">Up to 500 houses combined. The seed shuffles each size separately. Small shops are grocery stores.</p>
       </div>
       <label class="field" id="tokenRow" hidden>Host token <input id="token" type="password" autocomplete="off" placeholder="Configured host token"></label>
       <button class="primary" id="reset" type="submit">Reset simulation</button>

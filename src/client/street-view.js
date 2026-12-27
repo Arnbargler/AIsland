@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {makeGroundLighting} from './ground-lighting.js';
 import {compileStreets,LAMP_BASE_RADIUS} from '../shared/streets.js';
 import {compileSurfaceRelief,elevation,SURFACE_HEIGHT} from '../shared/surface-relief.js';
+import {linkElevation} from '../shared/storeys.js';
 import {windowHash} from '../shared/windows.js';
 
 // A real-time minute contains thousands of frames. Only publish a new
@@ -217,7 +218,13 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   }
   const walkLines=[],vehicleLines=[];
   const segment=(arr,a,b,y,ox=0,oz=0)=>arr.push(a.x+ox,y,a.z+oz,b.x+ox,y,b.z+oz);
-  for(const l of c.pedestrian.links)segment(walkLines,c.pedestrian.points[l.a],c.pedestrian.points[l.b],.06);
+  for(const l of c.pedestrian.links){
+    const a=c.pedestrian.points[l.a],b=c.pedestrian.points[l.b];
+    if(l.kind==='interior'){
+      const y=SURFACE_HEIGHT.floor+.06;
+      walkLines.push(a.x,y+linkElevation(l,a.x,a.z),a.z,b.x,y+linkElevation(l,b.x,b.z),b.z);
+    }else segment(walkLines,a,b,.06);
+  }
   // Show the true centre-safe pocket in the existing optional route debug.
   for(const {safe:r} of c.cornerPockets){
     const pts=vertices(r);

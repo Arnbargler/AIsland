@@ -1,0 +1,79 @@
+// Shared exterior wall strips. Coordinates are measured on the drawing
+// from the left rear corner, with the street along the bottom edge.
+import {FLOOR_THICKNESS} from './surface-relief.js';
+import {STOREY_HEIGHT as H} from './storeys.js';
+export const WALL_THICKNESS=.16;
+const T=WALL_THICKNESS;
+
+export function shellLevel(d,parts,level=0){
+  const {width,depth,entry,recess}=d,elevation=level?d.upper:d;
+  const prefix=level?'upper-':'',base=level*H;
+  const X=x=>x-width/2,Z=z=>z-depth;
+  const entryZ=recess?.[2]??depth;
+  const door={x:X(entry),z:Z(entryZ),jambDepth:T,leaves:d.paired?2:1,clearWidth:d.paired?1.42:1.10,clearHeight:2.34};
+  const jambWidth=.09,halfOpening=door.clearWidth/2+jambWidth;
+  const porchLights=d.sconces.map(x=>[X(x),door.z+.131]);
+  function part(id,material,x,y,z,u,v,w,props={}){
+    parts.push({id:prefix+id,kind:'box',material,minX:X(x),minY:base+y,minZ:Z(z),maxX:X(u),maxY:base+v,maxZ:Z(w),
+      solid:false,roof:false,...(level?{level}:{}),...props});
+  }
+  if(!level)part('floor','shop-floor',0,0,0,width,FLOOR_THICKNESS,depth,{ceilingHeight:H});
+  // Keep pane IDs stable when entrances move or an unrelated window changes.
+  function strip(id,side,pos,start,end,openings,role='cladding'){
+    const axis=side==='front'||side==='back'?'z':'x',inward=side==='front'||side==='right'?-1:1;
+    function box(name,material,a,y,b,v,props,outer=0,inner=T){
+      const p=pos+inward*outer,q=pos+inward*inner,lo=Math.min(p,q),hi=Math.max(p,q);
+      if(axis==='z')part(name,material,a,y,lo,b,v,hi,props);
+      else part(name,material,lo,y,a,hi,v,b,props);
+    }
+    function wall(name,a,y,b,v,props={}){
+      box(name,'house-siding',a,y,b,v,{wallSide:side,finishRole:role,solid:true,...props});
+    }
+    let cursor=start;
+    for(const {a,b,doorway,garage,low,high,bars,transom,key} of openings){
+      if(a<cursor||b>end)throw Error('Overlapping opening '+key);
+      if(a>cursor)wall(id+'-pier-'+key,cursor,0,a,H);
+      if(doorway){
+        const h=door.clearHeight,jamb={finishRole:'door',solid:true};
+        // A real aperture. Painted reveals end at the edge of the clear path.
+        box('front-door-left','house-trim',a,0,a+jambWidth,h,jamb);
+        box('front-door-right','house-trim',b-jambWidth,0,b,h,jamb);
+        box('front-door-cap','house-trim',a,h,b,h+.11,{finishRole:'door'});
+        wall('front-door-header',a,h+.11,b,H,{solid:false});
+      }else if(garage){
+        // The vehicle shutter is a closed solid. Recess the panel, with
+        // separate slats and a painted reveal on the street side only.
+        const h=2.34;
+        box('garage-panel','house-trim',a,0,b,h,{finishRole:'fascia',solid:true},.072);
+        wall('garage-header',a,h,b,H,{solid:false});
+        for(let i=0;i<7;i++)box('garage-slat-'+i,'house-trim',a+.034,.033+i*.328,b-.034,.345+i*.328,
+          {finishRole:'garage'},.028,.074);
+        for(const x of [a,b-.033])box(x===a?'garage-left':'garage-right','house-trim',x,0,x+.033,h,{finishRole:'fascia'},0,.072);
+      }else{
+        const pane=key+'-glass',frame={finishRole:'frame',windowPart:prefix+pane};
+        wall(key+'-sill',a,0,b,low,{insideSill:prefix+pane});
+        wall(key+'-header',a,high,b,H);
+        box(pane,'glass',a,low,b,high,{solid:true},.056,.104);
+        // Frame geometry does not introduce extra colliders inside an
+        // already-solid pane. It shares the glazing's local transform.
+        const trim=(suffix,left,y,right,v,props=frame)=>box(key+'-'+suffix,'house-trim',left,y,right,v,props,0,.125);
+        trim('sill-trim',a,low,b,low+.065,{...frame,finishRole:'sill'});
+        trim('head',a,high-.065,b,high);
+        trim('left',a,low+.065,a+.059,high-.065);
+        trim('right',b-.059,low+.065,b,high-.065);
+        if(transom)trim('transom',a+.059,high-.52,b-.059,high-.485);
+        for(const [i,t] of bars.entries()){
+          const x=a+t*(b-a);
+          trim('bar-'+i,x-.018,low+.065,x+.018,transom?high-.52:high-.065);
+          if(transom)trim('upper-bar-'+i,x-.018,high-.485,x+.018,high-.065);
+        }
+      }
+      cursor=b;
+    }
+    if(end>cursor)wall(id+'-last-pier',cursor,0,end,H);
+  }
+  const windows=name=>(elevation[name]??[]).map(([a,b,low=.83,high=2.24,bars=b-a>2?[.5]:[],transom=false],i)=>
+    ({a,b,low,high,bars,transom,key:name+'-'+i}));
+  const entrance={key:'door',a:entry-halfOpening,b:entry+halfOpening,doorway:true};
+  return {part,strip,windows,door,entrance,porchLights};
+}

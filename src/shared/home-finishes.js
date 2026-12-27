@@ -16,7 +16,13 @@ const contemporary={
   'smoked-bronze':{surface:'home-wood',color:0x422f24},
   'honey-oak':{surface:'home-wood',color:0xe3a258},
   'deep-teal':{surface:'home-wood',color:0x196a61},
-  'saffron':{surface:'home-wood',color:0xe69923}
+  'saffron':{surface:'home-wood',color:0xe69923},
+  'pine':{surface:'home-siding-photo',color:0x355840},
+  'ocean-blue':{surface:'home-siding-photo',color:0x366284,horizontal:true},
+  'persimmon':{surface:'home-wood',color:0xde621c},
+  'pale-mint':{surface:'home-wood',color:0x96c6af},
+  'marigold':{surface:'home-wood',color:0xf5ac19},
+  'fired-brick':{surface:'home-brick',color:0xb65336}
 };
 export const HOME_FINISHES=freeze({
   ...contemporary,
@@ -60,6 +66,11 @@ export const SMALL_HOME_PALETTES=freeze({
   clay:trim('ivory-render','terracotta','ivory-render','saffron'),
   twin:trim('barn-red','vanilla','honey-oak','saffron')
 });
+export const MEDIUM_HOME_PALETTES=freeze({
+  juniper:{...trim('limestone','pine','limestone','persimmon'),garage:'honey-oak'},
+  canyon:{...trim('fired-brick','fired-brick','fired-brick','pale-mint'),garage:'honey-oak'},
+  driftwood:{...trim('ivory-render','ocean-blue','ivory-render','marigold'),garage:'paint-white'}
+});
 const paletteIds=Object.freeze(Object.keys(HOME_PALETTES));
 const roleIds=Object.freeze(Object.keys(HOME_PALETTES.traditional));
 const windowRoles=['frame','sill','shutter'];
@@ -80,7 +91,7 @@ function overrides(o,keys,name){
 // Old authored maps omit appearance and get a deterministic palette.
 export function compileHomeFinishes(b,seed,authored={}){
   record(authored,['palette','roles','windows','shell','rooms'],'appearance');
-  const palettes=b.style?SMALL_HOME_PALETTES:HOME_PALETTES;
+  const palettes=!b.style?HOME_PALETTES:Object.hasOwn(MEDIUM_HOME_PALETTES,b.style)?MEDIUM_HOME_PALETTES:SMALL_HOME_PALETTES;
   const palette=Object.hasOwn(authored,'palette')?authored.palette:b.style??paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
   if(typeof palette!=='string'||!Object.hasOwn(palettes,palette))fail('palette');
   const roleOverrides=Object.hasOwn(authored,'roles')?authored.roles:{};

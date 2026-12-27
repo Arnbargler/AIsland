@@ -1,3 +1,4 @@
+import {STOREY_HEIGHT} from '../shared/storeys.js';
 // Server-owned, optional activity experiment. Durable IDs, not dense slots,
 // own claims/timers/history. Navigation and physical collision stay in Kernel.
 import {inRect,walkPoint,WALK_RADIUS} from '../shared/mobility.js';
@@ -43,7 +44,7 @@ export class Activities {
         if(slots.some(s=>dist(s.position,position)<CLEAR))continue;
         slots.push({id:l.id+':wander',building:b.id,role:'wander',position,link:i});
       }
-      for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&dist(p.position,s.position)<CLAIM_CLEAR).map(p=>p.id);
+      for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&dist(p.position,s.position)<CLAIM_CLEAR).map(p=>p.id);
       this.venues.set(b.id,{id:b.id,slots,exits,visitors:new Set()});
     }
   }
@@ -51,8 +52,8 @@ export class Activities {
   // commercial furniture. A model's role, not its recipe, determines use.
   makeSlots(b){
     const links=this.interiorLinks.get(b.id)??[];
-    const slots=b.slots.map(s=>({...s,building:b.id,link:links.find(i=>inRect(this.net.links[i].safe,s.position.x,s.position.z))??links.find(i=>walkPoint(this.net.links[i],s.position.x,s.position.z))})).filter(s=>s.link!==undefined);
-    for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&dist(p.position,s.position)<CLAIM_CLEAR).map(p=>p.id);
+    const slots=b.slots.map(s=>({...s,building:b.id,link:s.link??links.find(i=>inRect(this.net.links[i].safe,s.position.x,s.position.z))??links.find(i=>walkPoint(this.net.links[i],s.position.x,s.position.z))})).filter(s=>s.link!==undefined);
+    for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&dist(p.position,s.position)<CLAIM_CLEAR).map(p=>p.id);
     return slots;
   }
   random(r){r.rng=(r.rng+0x6d2b79f5)>>>0;return mix(r.rng)/4294967296;}
@@ -77,8 +78,8 @@ export class Activities {
     if(r.slot&&this.claims.get(r.slot.id)===r.id)this.claims.delete(r.slot.id);
     r.slot=null;
   }
-  clearAt(i,p){const k=this.k;return k.grid.clear(i,p.x,p.z,p.x,p.z,k.x,k.z,CLEAR);}
-  available(i,s){return !this.claims.has(s.id)&&!s.conflicts.some(id=>this.claims.has(id))&&this.clearAt(i,s.position);}
+  clearAt(i,p,level){const k=this.k;return k.grid.clear(i,p.x,p.z,p.x,p.z,k.x,k.z,CLEAR,level?STOREY_HEIGHT:0);}
+  available(i,s){return !this.claims.has(s.id)&&!s.conflicts.some(id=>this.claims.has(id))&&this.clearAt(i,s.position,s.level);}
   stop(i,r){
     const k=this.k;k.active[i]=0;k.detourUntil[i]=0;k.blocked[i]=0;
     if(r.slot?.facing)k.heading[i]=Math.atan2(r.slot.facing.z,r.slot.facing.x);

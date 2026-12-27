@@ -147,6 +147,11 @@ const additions=[
   {id:'base-cabinet-v1',movable:false,width:1.5,depth:.6,slots:[],parts:[
     box('base','furniture-wood',-.75,.022,-.3,.75,.85,.28),box('top','counter-cream',-.75,.85,-.3,.75,.90,.3),
     ...[-1,0,1].map(i=>box('pull'+i,'register-metal',i*.52-.09,.7,.28,i*.52+.09,.73,.3))]},
+  {id:'washing-machine-v1',movable:false,width:.68,depth:.68,slots:[],parts:[
+    box('case','appliance',-.34,.02,-.34,.34,.87,.31),box('lid','porcelain',-.32,.87,-.24,.32,.90,.30),
+    box('controls','register-metal',-.32,.87,-.33,.32,1.03,-.24),
+    ...[-.16,.13].map((x,i)=>box('dial'+i,'counter-cream',x-.04,.91,-.24,x+.04,.99,-.21)),
+    box('handle','register-metal',-.15,.80,.31,.15,.84,.34)]},
   wardrobe(.90),wardrobe(1.12),wardrobe(1.52),wardrobe(1.96),
   {...base['kitchen-counter-v1'],id:'kitchen-counter-v2',slots:[slot('prepare','cook',0,.94,0,-1)]},
   {...base['bath-v1'],id:'bath-v2',slots:[slot('use','bathe',0,.91,0,-1)]},
@@ -167,7 +172,10 @@ export function compileFurniture(placements,building,seed=42){
   for(const p of placements){
     const model=Object.hasOwn(FURNITURE_CATALOG,p?.model)?FURNITURE_CATALOG[p.model]:null;
     if(!p||!model||!id(p.id)||ids.has(p.id)||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isInteger(p.rotation)||p.rotation<0||p.rotation>3)fail('placement '+p?.id);
-    const keys=['id','model','x','z','rotation',...(model.stock?['stock']:[]),...(Object.hasOwn(p,'appearance')?['appearance']:[])];
+    const level=p.level??0;
+    if(Object.hasOwn(p,'level')&&(p.level!==level||!Number.isInteger(level)||level<0||level>=(building.storeys??1)))fail('storey '+p.id);
+    const layer=level?{level}:{};
+    const keys=[...(Object.hasOwn(p,'level')?['level']:[]),'id','model','x','z','rotation',...(model.stock?['stock']:[]),...(Object.hasOwn(p,'appearance')?['appearance']:[])];
     if(Object.keys(p).length!==keys.length||!keys.every(k=>Object.hasOwn(p,k))||(model.stock&&!model.stock.includes(p.stock)))fail('fields/stock '+p.id);
     ids.add(p.id);
     const [r,f]=quarterAxes(p.rotation),origin=transform(building,p.x,p.z);
@@ -177,9 +185,9 @@ export function compileFurniture(placements,building,seed=42){
     const localBounds={minX:Math.min(...model.parts.map(p=>p.minX)),maxX:Math.max(...model.parts.map(p=>p.maxX)),
       minZ:Math.min(...model.parts.map(p=>p.minZ)),maxZ:Math.max(...model.parts.map(p=>p.maxZ))};
     const bounds=rectFor(pose,localBounds);
-    if(!rectangleFits(bounds,building.bounds)||building.walls.some(w=>rectanglesOverlap(w,bounds))||out.some(x=>rectanglesOverlap(x.bounds,bounds)))fail('overlap/outside '+building.id+' '+p.id);
+    if(!rectangleFits(bounds,building.bounds)||building.walls.some(w=>(w.level??0)===level&&rectanglesOverlap(w,bounds))||out.some(x=>(x.level??0)===level&&rectanglesOverlap(x.bounds,bounds)))fail('overlap/outside '+building.id+' '+p.id);
     const uid=building.id+':'+p.id;
-    const slots=model.slots.map(s=>({id:uid+':'+s.id,furniture:uid,role:s.role,position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
+    const slots=model.slots.map(s=>({...layer,id:uid+':'+s.id,furniture:uid,role:s.role,position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
     // Instance pose and model remain independent from the building shell. Later
     // live movement will update the authoritative pose and revalidate access.
     const appearance=compileFurnitureFinishes(building,p,model.parts,seed);
@@ -187,7 +195,7 @@ export function compileFurniture(placements,building,seed=42){
     const lamp=mount&&{model:mount.model,baseY:model.parts.find(part=>part.id==='top').maxY,
       position:transform(pose,mount.x,mount.z),control:transform(pose,...(mount.control??[mount.x,mount.z])),
       approach:transform(pose,...mount.approach)};
-    out.push({id:uid,placement:p.id,model:model.id,stock:p.stock??null,movable:model.movable,...pose,bounds,slots,...(lamp?{lamp}:{}),
+    out.push({...layer,id:uid,placement:p.id,model:model.id,stock:p.stock??null,movable:model.movable,...pose,bounds,slots,...(lamp?{lamp}:{}),
       parts:model.parts.map(part=>part.material==='stock'?{...part,material:p.stock}:part),...(appearance?{appearance}:{})});
   }
   return out.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);

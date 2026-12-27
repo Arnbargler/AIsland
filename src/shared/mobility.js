@@ -163,10 +163,16 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
         links[portal].building=building.id;links[portal].threshold={...(nav.threshold??building.origin),front:building.front};
         if(nav.nodes){
           const nodes=new Map([['inside',inside]]);
-          for(const p of nav.nodes)if(p.id!=='inside')nodes.set(p.id,add(building.id+':'+p.id,p.x,p.z));
-          for(const [a,b,width] of nav.links){
+          for(const p of nav.nodes)if(p.id!=='inside'){
+            const index=add(building.id+':'+p.id,p.x,p.z);
+            if(p.level)points[index].level=p.level;
+            nodes.set(p.id,index);
+          }
+          for(const [a,b,width,flight] of nav.links){
             const k=link(building.id+':aisle:'+a+':'+b,nodes.get(a),nodes.get(b),'interior',width);
             links[k].building=building.id;
+            if(points[nodes.get(a)].level)links[k].level=1;
+            if(flight)Object.assign(links[k],{flight,stairs:building.stairs});
           }
         }else{
           const back=add(building.id+':room',nav.back.x,nav.back.z);

@@ -80,12 +80,13 @@ if (closedCurtain > 0.5) {
   };
   material.customProgramCacheKey=()=> 'aisland-window-curtain-v4';
   let disposed=false;
-  for(const b of buildings){
+  for(const level of [0,1])for(const b of buildings){
     const key=Math.floor(b.origin.x/regionSize)+':'+Math.floor(b.origin.z/regionSize),parts=new Map(b.parts.map(p=>[p.id,p]));
     if(!b.windows?.length)continue;
     if(!batches.has(key))batches.set(key,{positions:[],normals:[],uv:[],flags:[],regions:[],tints:[],indices:[],ids:[]});
     const batch=batches.get(key);
     for(const w of b.windows){
+      if((w.level??0)!==level)continue;
       const p=parts.get(w.part),{minX:a,maxX:d,minY:c,maxY:f,minZ:e,maxZ:g}=p,s=w.outward;
       let points,nx,nz;
       if(w.axis==='x'){
@@ -112,7 +113,8 @@ if (closedCurtain > 0.5) {
     g.setAttribute('curtainTint',new THREE.Float32BufferAttribute(batch.tints,3));g.setAttribute('curtainClosed',new THREE.Float32BufferAttribute(batch.flags,1).setUsage(THREE.DynamicDrawUsage));
     for(const name of ['paneInside','paneOutside'])g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(batch.flags.length*3),3).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(batch.indices);g.computeBoundingBox();g.computeBoundingSphere();
-    const mesh=new THREE.Mesh(g,material);mesh.userData.windowIds=batch.ids;batch.mesh=mesh;meshes.push(mesh);
+    const mesh=new THREE.Mesh(g,material);mesh.userData.windowIds=batch.ids;
+    mesh.userData.groundCount=batch.ids.filter(id=>!windows.get(id).descriptor.level).length;batch.mesh=mesh;meshes.push(mesh);
     for(const id of batch.ids){const s=windows.get(id);s.attribute=g.getAttribute('curtainClosed');s.tintAttribute=g.getAttribute('curtainTint');s.inside=g.getAttribute('paneInside');s.outside=g.getAttribute('paneOutside');delete s.batch;}
   }
   if(!themeManaged&&windows.size)loader().then(t=>{if(!disposed){atlas.value=t;ready.value=1;onStatus('loaded');}}).catch(e=>{if(!disposed)onStatus('Curtain colour fallback: '+e.message);});
@@ -153,5 +155,10 @@ if (closedCurtain > 0.5) {
   }
   function night(level){darkness.value=level;}
   function dispose(){disposed=true;material.dispose();fallback.dispose();for(const mesh of meshes)mesh.geometry.dispose();}
-  return {meshes,windows,material,set,setLight,snapshot,pick,night,dispose,applyVisualTheme};
+  function hideUpperFloor(hidden){
+    for(const mesh of meshes){
+      mesh.geometry.setDrawRange(0,hidden?6*mesh.userData.groundCount:Infinity);
+    }
+  }
+  return {meshes,windows,material,hideUpperFloor,set,setLight,snapshot,pick,night,dispose,applyVisualTheme};
 }

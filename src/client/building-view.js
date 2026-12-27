@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {STOREY_HEIGHT} from '../shared/storeys.js';
 import {BUILDING_MATERIALS,transformPoint} from '../shared/buildings.js';
 import {themeTint} from '../shared/visual-themes.js';
 import {FURNITURE_FINISHES} from '../shared/furniture-finishes.js';
@@ -81,7 +82,24 @@ function addBeam(batch,b,p){
     polygon(batch,b,points,out,uv);
   }
 }
+// Four pitches meet at a short longitudinal ridge. Offset the underside
+// only in height so each fascia joins its neighbour without a gap.
+function addHip(batch,b,p){
+  const {minX:a,maxX:d,minZ:e,maxZ:g,minY:c,maxY:f}=p;
+  const y=c+(p.soffit?0:p.thickness),top=f+(p.soffit?0:p.thickness);
+  const corners=[[a,y,e],[d,y,e],[d,y,g],[a,y,g]];
+  const run=Math.min((g-e)*.5,(d-a)*.44),z=(e+g)/2;
+  const left=[a+run,top,z],right=[d-run,top,z],ridge=[left,right,right,left];
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4,u=corners[i],v=corners[j];
+    polygon(batch,b,ridge[i]===ridge[j]?[u,v,ridge[i]]:[u,v,ridge[j],ridge[i]],
+      [0,p.soffit?-1:1,0],([x,,z])=>i%2?[x,z*.55]:[z,x*.55]);
+    if(!p.soffit)polygon(batch,b,[u,v,[v[0],c,v[2]],[u[0],c,u[2]]],
+      [u[0]-a+v[0]-d,0,u[2]-e+v[2]-g],([x,y,z])=>[i%2?z:x,y]);
+  }
+}
 function addPart(batch,b,p){
+  if(p.kind==='hip'){addHip(batch,b,p);return;}
   if(p.kind==='beam'){addBeam(batch,b,p);return;}
   const {minX:a,minY:c,minZ:e,maxX:d,maxY:f,maxZ:g}=p;
   if(p.kind==='gable'||p.kind==='gable-end'){
@@ -95,7 +113,7 @@ function addPart(batch,b,p){
         // A standing-seam cap per slope, including the visible fascia.
         // The high side of a mono-pitch has a wall instead of a slope.
         const raise=([x,y,z])=>[x,y+p.thickness,z];
-        for(const edge of p.mono?[lowB]:[lowA,lowB]){
+        for(const edge of p.mono?[p.riseRight?lowA:lowB]:[lowA,lowB]){
           const slope=[edge[0],edge[1],ridge[1],ridge[0]];
           if(p.soffit){
             polygon(batch,b,slope,[0,-1,0],([x,,z])=>[x,z]);continue;
@@ -104,15 +122,19 @@ function addPart(batch,b,p){
           for(const i of [0,1])polygon(batch,b,[edge[i],ridge[i],raise(ridge[i]),raise(edge[i])],[0,0,i?1:-1],([x,y])=>[x,y]);
         }
         if(p.soffit)return;
-        for(const side of [p.mono?ridge:lowA,lowB])
-          polygon(batch,b,[side[0],side[1],raise(side[1]),raise(side[0])],[side===lowB?1:-1,0,0],([,y,z])=>[z,y]);
+        const sides=[p.mono&&!p.riseRight?ridge:lowA,p.riseRight?ridge:lowB];
+        for(const [i,side] of sides.entries())
+          polygon(batch,b,[side[0],side[1],raise(side[1]),raise(side[0])],[i?1:-1,0,0],([,y,z])=>[z,y]);
         return;
       }
       const uv=p.homeRoof?([x,,z])=>[alongZ?z:x,((alongZ?(d-a)/2:(g-e)/2)-Math.abs(alongZ?x-mx:z-mz))*Math.hypot(1,(f-c)/(alongZ?(d-a)/2:(g-e)/2))]:([x,,z])=>[x,z];
       for(const edge of [lowA,lowB])polygon(batch,b,[edge[0],edge[1],ridge[1],ridge[0]],[0,1,0],uv);
     }else{
       const i=p.end===1?1:0;
-      if(p.mono&&i===0)polygon(batch,b,[lowA[0],lowA[1],ridge[1],ridge[0]],[-1,0,0],([,y,z])=>[y*.62,z*1.3]);
+      if(p.mono&&i===0){
+        const high=p.riseRight?lowB:lowA;
+        polygon(batch,b,[high[0],high[1],ridge[1],ridge[0]],[p.riseRight?1:-1,0,0],([,y,z])=>p.verticalBoards?[y*.62,z*1.3]:[z,y]);
+      }
       polygon(batch,b,[lowA[i],lowB[i],ridge[i]],alongZ?[0,0,p.end]:[p.end,0,0],([x,y,z])=>p.verticalBoards?[y*.62,x*1.3]:[alongZ?x:z,y]);
     }
     return;
@@ -140,9 +162,9 @@ function addPart(batch,b,p){
   horizontal(c,-1,p.id==='roof-slab');
 }
 export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas,options={}){
-  const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],homeMeshes=[],furnitureBatches=new Map(),furnitureInstances=new Map(),tintMeshes=[],tintInstances=[],baseColors=new Map();
+  const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],upperFloor=[],homeMeshes=[],furnitureBatches=new Map(),furnitureInstances=new Map(),tintMeshes=[],tintInstances=[],baseColors=new Map();
   const lighting=makeLightingView(buildings,{...options});
-  let disposed=false;
+  let disposed=false,upperFloorHidden=false;
   function material(id){
     if(!materials.has(id)){
       const m=id==='furniture-enamel'?new THREE.MeshStandardMaterial({color:0xffffff,roughness:.38,metalness:0}):isHomeMaterial(id)?new THREE.MeshStandardMaterial({color:HOME_COLORS[id],roughness:id==='home-gutter'?.64:.89,metalness:id==='home-gutter'?.12:0,vertexColors:true}):isInteriorMaterial(id)?new THREE.MeshLambertMaterial({color:INTERIOR_SURFACES[id].color,vertexColors:true}):new THREE.MeshLambertMaterial({color:BUILDING_MATERIALS[id]??FURNITURE_MATERIALS[id]});
@@ -169,8 +191,11 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     const region=Math.floor(b.origin.x/REGION)+':'+Math.floor(b.origin.z/REGION);
     function batchFor(p){
       const key=region+':'+p.material+':'+Number(!!p.roof);
-      if(!batches.has(key))batches.set(key,{id:p.material,roof:!!p.roof,lightZones:[],positions:[],normals:[],uv:[],indices:[],...(isHomeMaterial(p.material)||isInteriorMaterial(p.material)?{colors:[]}:{})});
+      if(!batches.has(key))batches.set(key,{id:p.material,roof:!!p.roof,lightZones:[],positions:[],normals:[],uv:[],base:[],upper:[],...(isHomeMaterial(p.material)||isInteriorMaterial(p.material)?{colors:[]}:{})});
       const batch=batches.get(key);
+      // Keep one draw per material and region. Upper-floor indices come
+      // last so a cutaway can shorten the draw without uploading a mesh.
+      batch.indices=p.level&&!p.roof?batch.upper:batch.base;
       // Different finish colours share the same surface/region batch.
       batch.zone=(b,points,normal)=>lighting.faceZone(b,p,points,normal);
       batch.tint=p.tint===undefined?null:new THREE.Color(p.tint);batch.finish=p.finish;batch.tintHex=p.tint;
@@ -200,12 +225,18 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
           for(const p of parts)addPart(batch,identity,p);
           furnitureBatches.set(key,batch);
         }
-        furnitureBatches.get(key).items.push({f,tint:finish?.color,finishId:f.appearance?.[role],zone:lighting.zoneAt(b,(f.origin.x-b.origin.x)*b.right.x+(f.origin.z-b.origin.z)*b.right.z,(f.origin.x-b.origin.x)*b.front.x+(f.origin.z-b.origin.z)*b.front.z)});
+        furnitureBatches.get(key).items.push({f,tint:finish?.color,finishId:f.appearance?.[role],zone:lighting.zoneAt(b,(f.origin.x-b.origin.x)*b.right.x+(f.origin.z-b.origin.z)*b.right.z,(f.origin.x-b.origin.x)*b.front.x+(f.origin.z-b.origin.z)*b.front.z,f.level)});
       }
     }
   }
   for(const batch of batches.values()){
-    const mesh=new THREE.Mesh(geometry(batch),material(batch.id));group.add(mesh);if(batch.tintRuns?.length)tintMeshes.push({mesh,runs:batch.tintRuns});if(batch.roof)roofs.push(mesh);if(isHomeMaterial(batch.id)){homeMeshes.push(mesh);mesh.userData.homeExterior=true;}if(isInteriorMaterial(batch.id))mesh.userData.homeInterior=true;
+    batch.indices=batch.upper.length?batch.base.concat(batch.upper):batch.base;
+    const mesh=new THREE.Mesh(geometry(batch),material(batch.id));group.add(mesh);
+    if(batch.upper.length){mesh.userData.groundIndices=batch.base.length;upperFloor.push(mesh);}
+    if(batch.tintRuns?.length)tintMeshes.push({mesh,runs:batch.tintRuns});
+    if(batch.roof)roofs.push(mesh);
+    if(isHomeMaterial(batch.id)){homeMeshes.push(mesh);mesh.userData.homeExterior=true;}
+    if(isInteriorMaterial(batch.id))mesh.userData.homeInterior=true;
   }
   // Furniture has separate instance transforms and a stable ID index. The
   // same catalogue can be reused on every lot and eventually updated by the
@@ -213,9 +244,14 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   const matrix=new THREE.Matrix4(),instanceTint=new THREE.Color();
   for(const batch of furnitureBatches.values()){
     const mesh=new THREE.InstancedMesh(geometry(batch),material(batch.id),batch.items.length);
+    const ground=batch.items.reduce((sum,item)=>sum+Number(!item.f.level),0);
+    if(ground<batch.items.length){
+      batch.items.sort((a,b)=>(a.f.level??0)-(b.f.level??0));
+      mesh.userData.groundInstances=ground;upperFloor.push(mesh);
+    }
     mesh.geometry.setAttribute('lightZone',new THREE.InstancedBufferAttribute(Float32Array.from(batch.items,i=>i.zone),1));
     batch.items.forEach(({f,tint},i)=>{
-      matrix.set(f.right.x,0,f.front.x,f.origin.x,0,1,0,0,f.right.z,0,f.front.z,f.origin.z,0,0,0,1);
+      matrix.set(f.right.x,0,f.front.x,f.origin.x,0,1,0,(f.level??0)*STOREY_HEIGHT,f.right.z,0,f.front.z,f.origin.z,0,0,0,1);
       mesh.setMatrixAt(i,matrix);
       if(tint!==undefined)mesh.setColorAt(i,instanceTint.setHex(tint));
       if(!furnitureInstances.has(f.id))furnitureInstances.set(f.id,[]);
@@ -228,6 +264,8 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   group.add(doors.group);
   const solid=[...opaque,...doors.meshes],doorBlockers=[...opaque,...windows.meshes];
   if(windows.meshes.length)group.add(...windows.meshes);
+  for(const mesh of windows.meshes)if(mesh.userData.groundCount!==undefined)
+    mesh.userData.groundIndices=mesh.userData.groundCount*6;
   lighting.attach(windows);group.add(lighting.group);for(const m of materials.values())lighting.decorate(m);
   group.position.y=options.baseY??0;group.updateMatrixWorld(true);
   if(!options.themeManaged&&buildings.length)atlasLoader().then(atlas=>{
@@ -274,9 +312,17 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   function realShadows(enabled){doors.shadows(enabled);for(const m of [...opaque,...windows.meshes]){m.castShadow=m.receiveShadow=enabled;m.material.shadowSide=THREE.DoubleSide;}}
   function homeShadows(enabled){doors.shadows(enabled);for(const mesh of homeMeshes)mesh.castShadow=mesh.receiveShadow=enabled;}
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;lighting.hideRoofs(hidden);}
+  function hideUpperFloor(hidden){
+    upperFloorHidden=hidden;
+    for(const mesh of upperFloor){
+      if(mesh.isInstancedMesh)mesh.count=hidden?mesh.userData.groundInstances:mesh.instanceMatrix.count;
+      else mesh.geometry.setDrawRange(0,hidden?mesh.userData.groundIndices:Infinity);
+    }
+    windows.hideUpperFloor(hidden);lighting.hideUpperFloor(hidden);
+  }
   function night(enabled){lighting.dayNight(enabled);}
   function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();doors.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
-  return {group,roofs,furnitureInstances,windows,doors,lighting,hideRoofs,homeShadows,realShadows,night,dispose,applyVisualTheme,
+  return {group,roofs,get upperFloorHidden(){return upperFloorHidden;},furnitureInstances,windows,doors,lighting,hideRoofs,hideUpperFloor,homeShadows,realShadows,night,dispose,applyVisualTheme,
     pickDoor:(ray,walking)=>doors.pick(ray,doorBlockers,walking),
     pickWindow:ray=>windows.pick(ray,solid),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,solid),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }

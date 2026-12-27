@@ -6,17 +6,31 @@ import {corridor,overlap,contains,expanded} from './planar.js';
 import {DOOR_HALF_DEPTH,doorPivotZ} from './doors.js';
 import {WALK_RADIUS} from './mobility.js';
 
+// Compile each floor independently. The only connection is the switchback
+// stair, whose two runs share a half landing at the rear.
 export function interiorPaths(recipe,spine){
+  if(!recipe.stairs)return floorPaths(recipe,spine);
+  const ground=floorPaths(recipe,spine.filter(p=>!p[3]));
+  const upper=floorPaths(recipe,spine.filter(p=>p[3]===1),1);
+  const {minX:x,minZ:z}=recipe.stairs;
+  ground.nodes.push({id:'lower-turn',x:x+.61,z:z+.66},{id:'upper-turn',x:x+1.75,z:z+.66,level:1},...upper.nodes);
+  ground.links.push(['stairs','lower-turn',.84,'lower'],['lower-turn','upper-turn',.84,'turn'],
+    ['upper-turn','landing',.84,'upper'],...upper.links);
+  return ground;
+}
+function floorPaths(recipe,spine,level=0){
+  const onFloor=p=>(p.level??0)===level;
   const {width,depth,door,parts,id}=recipe;
-  const walls=parts.filter(p=>p.solid);
-  const furniture=compileFurniture(recipe.furniture,{id,origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1},
+  const walls=parts.filter(p=>p.solid&&onFloor(p));
+  const furniture=compileFurniture(recipe.furniture.filter(onFloor),{id,storeys:recipe.stairs?2:1,origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1},
     walls,bounds:{minX:-width/2,maxX:width/2,minZ:-depth,maxZ:0}});
   // Match the square corner clearance used by swept Sim collisions.
   const obstacles=[...walls,...furniture.map(f=>f.bounds)].map(w=>expanded(w,WALK_RADIUS+.002));
   // Keep the interior branch points and control stances beyond the whole
   // inward swing. Only the straight threshold link should enter this area.
   const pivot=door.z+doorPivotZ(recipe);
-  obstacles.push(expanded({minX:door.x-door.clearWidth/2,maxX:door.x+door.clearWidth/2,
+  if(recipe.stairs)obstacles.push(expanded(recipe.stairs,WALK_RADIUS+.002));
+  if(!level)obstacles.push(expanded({minX:door.x-door.clearWidth/2,maxX:door.x+door.clearWidth/2,
     minZ:pivot-door.clearWidth/(door.leaves??1),maxZ:pivot},WALK_RADIUS+DOOR_HALF_DEPTH));
   const nodes=[],links=[],regions=[];
   function connect(point,anchors){
@@ -38,7 +52,11 @@ export function interiorPaths(recipe,spine){
     links.push([best.a.id,point.id,best.width]);regions.push(best.safe);nodes.push(point);
   }
   const inside={id:'inside',x:door.x,z:door.z-1.85};
-  nodes.push(inside);
+  if(level){
+    const [id,x,z]=spine[0];
+    if(id!=='landing')throw Error('No stair landing for '+recipe.id);
+    nodes.push({id,x,z});
+  }else nodes.push(inside);
   for(const [key,x,z] of spine)connect({id:key,x,z},nodes);
   const anchors=nodes.slice();
   function serve(key,p){
@@ -48,10 +66,11 @@ export function interiorPaths(recipe,spine){
     for(const s of f.slots)serve(s.id,s.position);
     if(f.lamp)serve(f.id+'-lamp',f.lamp.approach);
   }
-  for(const sw of [...recipe.lightControls,recipe.porchControl]){
+  for(const sw of [...recipe.lightControls,recipe.porchControl].filter(onFloor)){
     const [x,z]=sw.approach;serve('switch-'+(sw.room??'porch'),{x,z});
   }
   // Approach remains outside the full shell bounds, including on a recessed
   // porch. One continuous doorway link spans the recess to the real threshold.
+  if(level)for(const p of nodes)p.level=level;
   return {outside:1.15,inside:inside.z,back:inside.z,portalWidth:door.clearWidth-2*DOOR_HALF_DEPTH,nodes,links};
 }

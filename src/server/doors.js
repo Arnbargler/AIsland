@@ -28,7 +28,7 @@ export class Doors {
     }
     k.street.net.links.forEach((l,index)=>{
       const d=buildings.get(l.building??l.shopApproach??l.homeApproach);
-      if(!d)return;
+      if(!d||l.level||l.flight)return;
       this.byLink[index]=d;
       if(l.kind==='doorway')d.portal=index;
     });
@@ -125,7 +125,7 @@ export class Doors {
     const lastCol=g.col(x+r),lastRow=g.row(z+r),firstCol=g.col(x-r);
     for(let row=g.row(z-r);row<=lastRow;row++)for(let col=g.col(x-r);col<=lastCol;col++){
       for(let i=g.head[row*g.width+col];i!==-1;i=g.next[i]){
-        if(this.needsClearance(d,i,k.x[i],k.z[i]))return true;
+        if(!k.street.net.links[k.walkLink[i]]?.level&&this.needsClearance(d,i,k.x[i],k.z[i]))return true;
       }
     }
     return false;

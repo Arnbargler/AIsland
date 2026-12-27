@@ -6,6 +6,7 @@ The header **First person** button (or **F**) drops the current orbit camera's X
 | --- | --- |
 | WASD | Walk forward/back/strafe at 1.8 m/s |
 | Shift + WASD | Run at 4.5 m/s |
+| Stairs | Walk normally on both flights and turn on the half landing. See [medium houses](MEDIUM_HOUSES.md). |
 | Mouse movement | Free look without pressing a button; pitch clamped just short of vertical |
 | Left click (captured mouse) | Use the centre aiming dot for doors, windows, switches, lamps and inspections |
 | Escape | Release the mouse and stay at the current first-person position |

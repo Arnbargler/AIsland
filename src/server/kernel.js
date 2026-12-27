@@ -1,3 +1,4 @@
+import {linkElevation} from '../shared/storeys.js';
 import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
@@ -28,7 +29,9 @@ export function validateConfig(c) {
   const streets=c.layout==="streets",cars=c.cars??(streets?DEFAULT_CARS:0),buses=c.buses??(streets?DEFAULT_BUSES:0);
   if(!num(cars,0,MAX_VEHICLES_PER_TYPE)||!num(buses,0,MAX_VEHICLES_PER_TYPE)||(!streets&&(cars||buses)))throw new Error('Invalid vehicle count (0–1000 of each type, streets only)');
   const shops=c.shops??0;if(!num(shops,0,MAX_TEST_SHOPS)||(!streets&&shops))throw Error('Invalid test shop count (0–'+MAX_TEST_SHOPS+', streets only)');
-  const homes=c.homes??0;if(!num(homes,0,MAX_TEST_HOMES)||(!streets&&homes))throw Error('Invalid test home count (0–'+MAX_TEST_HOMES+', streets only)');
+  const homes=c.homes??0,mediumHomes=c.mediumHomes??0;
+  if(!num(homes,0,MAX_TEST_HOMES)||!num(mediumHomes,0,MAX_TEST_HOMES-homes)||(!streets&&(homes||mediumHomes)))
+    throw Error('Invalid test home count (0–'+MAX_TEST_HOMES+' small and medium combined, streets only)');
   const irregularRoads=c.irregularRoads??false;if(typeof irregularRoads!=='boolean'||(irregularRoads&&!streets))throw Error('Irregular roads require streets (boolean option)');
   const curvedRoads=c.curvedRoads??false;if(typeof curvedRoads!=='boolean'||(curvedRoads&&!streets))throw Error('Curved roads require streets (boolean option)');
   const freeWalking=c.freeWalking??false;
@@ -47,7 +50,7 @@ export function validateConfig(c) {
   // Omit default/disabled settings to preserve canonical test configs.
   return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(clockRate!==DEFAULT_CLOCK_RATE?{clockRate}:{}),
     ...(daylightHours!==DEFAULT_DAYLIGHT_HOURS?{daylightHours}:{}),...(twilightHours!==DEFAULT_TWILIGHT_HOURS?{twilightHours}:{}),
-    ...(streets?{layout:c.layout,cars,buses,...(curvedRoads?{curvedRoads:true}:{}),...(irregularRoads?{irregularRoads:true}:{}),...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(pedestrianRecovery||freeWalking?{pedestrianRecovery:true}:{}),...(freeWalking?{freeWalking:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{}),...(life?{life:true}:{})}:{})};
+    ...(streets?{layout:c.layout,cars,buses,...(curvedRoads?{curvedRoads:true}:{}),...(irregularRoads?{irregularRoads:true}:{}),...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(homes?{homes}:{}),...(mediumHomes?{mediumHomes}:{}),...(pedestrianRecovery||freeWalking?{pedestrianRecovery:true}:{}),...(freeWalking?{freeWalking:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{}),...(life?{life:true}:{})}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {
@@ -64,6 +67,11 @@ export class Kernel {
     Object.assign(this,this.fields);
     this.street=this.world.streetGeometry?new StreetWalking(this,this.world.streetGeometry.pedestrian):null;
     this.grid=new SpatialGrid(this.world.bounds,MAX_POPULATION);
+    if(this.world.streetGeometry?.buildings.some(b=>b.stairs)){
+      // Keep the same X/Z spatial buckets, rejecting vertically separated
+      // candidates only after a projected overlap. No resident height cache.
+      this.grid.elevation=i=>linkElevation(this.street.net.links[this.walkLink[i]],this.x[i],this.z[i]);
+    }
     this.free=this.config.freeWalking?new FreeWalking(this):null;
     this.recovery=this.config.pedestrianRecovery?new PedestrianRecovery(this):null;
     this.curtains=this.world.streetGeometry?.buildings.length?new Curtains(this):null;
@@ -84,11 +92,11 @@ export class Kernel {
       if(this.config.activities)this.activities.seedResidents();
       for(const r of this.residents.people.values()){
         if(!r.home||this.activities?.active.has(r.id))continue;
-        const i=this.slots.get(r.id),p=this.residents.bedSlots.get(r.home.slotId).position;
-        if(this.street.plan(i,p.x,p.z))this.street.initialHomeVisits++;
+        const i=this.slots.get(r.id),slot=this.residents.bedSlots.get(r.home.slotId);
+        if(this.street.plan(i,slot.position.x,slot.position.z,slot.link))this.street.initialHomeVisits++;
       }
     }else{
-      const homeVisitors=this.config.homes?this.street.seedHomeVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='home')):undefined;
+      const homeVisitors=this.config.homes||this.config.mediumHomes?this.street.seedHomeVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='home')):undefined;
       if(this.activities)this.activities.seed(homeVisitors?new Set([...homeVisitors].map(i=>this.id[i])):undefined);
       else if(this.street?.hasBuildings)this.street.seedShopVisits(this.world.streetGeometry.buildings.filter(b=>b.kind==='shop'),homeVisitors);
     }

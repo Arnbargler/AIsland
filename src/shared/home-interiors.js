@@ -61,7 +61,7 @@ const choices={
 // the bedrooms and a tiled bath keep room boundaries legible overhead.
 const contemporary={
   wall:['plaster-white','plaster-cream','plaster-white','plaster-sage','plaster-peach'],
-  bedroom:['hardwood','carpet-beige'],dry:['hardwood'],wet:['ceramic-tile']
+  bedroom:['hardwood','carpet-beige'],dry:['hardwood'],wet:['ceramic-tile'],garage:['lino-speckle']
 };
 const invalid=m=>{throw Error('Invalid building appearance: '+m);};
 export function compileRoomFinishes(b,seed,authored={}){
@@ -73,8 +73,8 @@ export function compileRoomFinishes(b,seed,authored={}){
     const result={};
     for(const role of ['wall','floor']){
       const options=!b.style?choices[room.use][role]:role==='wall'?contemporary.wall:
-        room.use==='bedroom'?contemporary.bedroom:room.use==='bath'?contemporary.wet:contemporary.dry;
-      const id=Object.hasOwn(edit,role)?edit[role]:options[windowHash(seed,b.id+':home-interior-v1:'+room.id+':'+role)%options.length];
+        room.use==='bedroom'?contemporary.bedroom:room.use==='bath'?contemporary.wet:room.use==='garage'?contemporary.garage:contemporary.dry;
+      const id=Object.hasOwn(edit,role)?edit[role]:options[windowHash(seed,b.id+':home-interior-v1:'+(room.sharedInterior??room.id)+':'+role)%options.length];
       if(typeof id!=='string'||!Object.hasOwn(INTERIOR_FINISHES,id)||INTERIOR_FINISHES[id].role!==role)invalid('rooms.'+room.id+'.'+role);
       result[role]=id;
     }

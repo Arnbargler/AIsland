@@ -1,3 +1,4 @@
+import {STOREY_HEIGHT,stairHeight} from '../shared/storeys.js';
 import {span,expanded} from '../shared/planar.js';
 export const WALK_EYE_HEIGHT=1.65,WALK_RADIUS=.24;
 const CELL=8,EPS=.00001,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -16,7 +17,7 @@ function intersects(x,z,nx,nz,r){
 }
 // Index once per world or first entry; grid entries contain radius-expanded
 // conservative rectangles. Sweeps never pass through walls/furniture.
-export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null){
+export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,buildings=[]){
   const b={minX:bounds.minX+radius,maxX:bounds.maxX-radius,minZ:bounds.minZ+radius,maxZ:bounds.maxZ-radius},cells=new Map();
   const within=(x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
   function visit(x,z,nx,nz,fn){
@@ -25,15 +26,44 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null)
         if(fn(ix,iz))return true;
     return false;
   }
+  // Floor changes are possible only across the open half landing. Index
+  // stairwells alongside walls so looking up the grade is a local query.
+  const stairCells=new Map();
+  for(const {stairs:s,bounds:r} of buildings)if(s){
+    visit(r.minX,r.minZ,r.maxX,r.maxZ,(x,z)=>{
+      const k=key(x,z);
+      if(!stairCells.has(k))stairCells.set(k,[]);
+      stairCells.get(k).push(s);
+    });
+  }
+  let level=0,elevation=0;
+  function surface(x,z){
+    const stairs=stairCells.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));
+    if(stairs)for(const s of stairs){
+      const dx=x-s.origin.x,dz=z-s.origin.z;
+      const u=dx*s.right.x+dz*s.right.z,v=dx*s.front.x+dz*s.front.z;
+      if(u<s.minX||u>s.maxX||v<s.minZ||v>s.maxZ)continue;
+      level=Number(u>(s.minX+s.maxX)/2);
+      elevation=stairHeight(s,v,level);
+      return;
+    }
+    elevation=level*STOREY_HEIGHT;
+  }
   for(const r of rectangles){
-    const p=expanded(r,radius);
+    const p=expanded(r,radius);p.level=r.level??0;
     visit(p.minX,p.minZ,p.maxX,p.maxZ,(x,z)=>{const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);});
   }
   function clear(x,z,nx=x,nz=z){
-    if(!within(x,z)||!within(nx,nz)||doors?.blocked(x,z,nx,nz,radius))return false;
-    return !visit(x,z,nx,nz,(ix,iz)=>cells.get(key(ix,iz))?.some(r=>intersects(x,z,nx,nz,r)));
+    if(!within(x,z)||!within(nx,nz)||(!level&&doors?.blocked(x,z,nx,nz,radius)))return false;
+    return !visit(x,z,nx,nz,(ix,iz)=>cells.get(key(ix,iz))?.some(r=>r.level===level&&intersects(x,z,nx,nz,r)));
   }
   function drop(x,z){
+    level=0;elevation=0;
+    const result=nearest(x,z);
+    if(result)surface(result.x,result.z);
+    return result;
+  }
+  function nearest(x,z){
     x=clamp(x,b.minX,b.maxX);z=clamp(z,b.minZ,b.maxZ);
     if(clear(x,z))return {x,z};
     // Preserve the camera's ground projection when clear; otherwise try
@@ -48,6 +78,11 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null)
     return null;
   }
   function step(x,z,dx,dz){
+    const p=sweep(x,z,dx,dz);
+    surface(p.x,p.z);
+    return p;
+  }
+  function sweep(x,z,dx,dz){
     let nx=clamp(x+dx,b.minX,b.maxX),nz=clamp(z+dz,b.minZ,b.maxZ);
     if(clear(x,z,nx,nz))return {x:nx,z:nz};
     // Slide along a wall. Prefer preserving the larger movement component.
@@ -66,11 +101,11 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null)
     }
     return {x,z};
   }
-  return {clear,drop,step,approach:doors?.approach};
+  return {clear,drop,step,get elevation(){return elevation;},get level(){return level;},approach:doors?.approach};
 }
 export function createWalkCamera(space,origin,direction,heightAt=()=>0){
   const p=space.drop(origin.x,origin.z);if(!p)return null;
-  let x=p.x,z=p.z,baseY=heightAt(p.x,p.z),yaw=Math.hypot(direction.x,direction.z)>1e-8?Math.atan2(direction.x,-direction.z):0,pitch=0;
+  let x=p.x,z=p.z,baseY=heightAt(p.x,p.z)+(space.elevation??0),yaw=Math.hypot(direction.x,direction.z)>1e-8?Math.atan2(direction.x,-direction.z):0,pitch=0;
   function look(dx,dy){yaw+=dx*.004;pitch=clamp(pitch-dy*.004,-Math.PI*.475,Math.PI*.475);}
   // Moving the mouse right turns right; positive pitch looks up. Walking is level
   // irrespective of pitch, with normalized diagonal speed.
@@ -86,7 +121,7 @@ export function createWalkCamera(space,origin,direction,heightAt=()=>0){
     }
     // Smooth the small vertical changes without changing horizontal speed
     // or treating a curb as a collision obstacle. Continue easing at rest.
-    const target=heightAt(x,z);
+    const target=heightAt(x,z)+(space.elevation??0);
     baseY+=(target-baseY)*(1-Math.exp(-Math.min(.1,dt)*18));
     if(Math.abs(baseY-target)<.0001)baseY=target;
   }

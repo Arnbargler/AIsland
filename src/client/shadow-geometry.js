@@ -50,16 +50,20 @@ function buildTiles(sources,roofs,material){
   }
   // Count first to allocate tightly sized buffers. Assign by centroid but
   // retain each entire face. Bounds below include every straddling vertex.
-  function emit(mesh,write){
+  function emit(mesh,write,upper=false){
     const g=mesh.geometry,p=g.attributes.position,index=g.index?.array;
-    for(let instance=0;instance<(mesh.isInstancedMesh?mesh.count:1);instance++){
+    const count=mesh.isInstancedMesh?mesh.instanceMatrix.count:1,length=index?.length??p.count;
+    const {groundInstances,groundIndices}=mesh.userData;
+    const first=upper?(groundInstances??0):0,end=write&&!upper?(groundInstances??count):count;
+    const start=upper?(groundIndices??0):0,limit=write&&!upper?(groundIndices??length):length;
+    for(let instance=first;instance<end;instance++){
       if(mesh.isInstancedMesh){mesh.getMatrixAt(instance,matrix);matrix.premultiply(mesh.matrix);}
       else matrix.copy(mesh.matrix);
       owner.fill(-1,0,p.count);
       // Most of the static shell is already in building-group coordinates.
       const xyz=matrix.equals(identity)&&p.itemSize===3&&!p.isInterleavedBufferAttribute?p.array:transformed;
       if(xyz===transformed)for(let i=0;i<p.count;i++)point.fromBufferAttribute(p,i).applyMatrix4(matrix).toArray(xyz,3*i);
-      for(let i=0,n=index?.length??p.count;i<n;i+=3){
+      for(let i=start;i<limit;i+=3){
         const a=index?index[i]:i,b=index?index[i+1]:i+1,c=index?index[i+2]:i+2;
         const x=Math.floor((xyz[a*3]+xyz[b*3]+xyz[c*3])/(3*TILE));
         const z=Math.floor((xyz[a*3+2]+xyz[b*3+2]+xyz[c*3+2])/(3*TILE));
@@ -77,9 +81,11 @@ function buildTiles(sources,roofs,material){
     tile.indices=tile.vertices<65535?new Uint16Array(tile.count):new Uint32Array(tile.count);
     tile.count=tile.vertices=0;
   }
-  // Roof indices are a suffix. Roof inspection needs only a draw range
-  // change, with no new GPU upload or change to the visible building meshes.
+  // Keep the ground, upper floor and roof contiguous for both cutaways.
+  // The source batches assign each vertex to exactly one floor.
   for(const m of sources)if(!roofs.has(m))emit(m,true);
+  for(const tile of tiles)tile.ground=tile.count;
+  for(const m of sources)if(m.userData.groundIndices!==undefined||m.userData.groundInstances!==undefined)emit(m,true,true);
   for(const tile of tiles)tile.withoutRoof=tile.count;
   for(const m of roofs)emit(m,true);
   for(const tile of tiles){
@@ -111,8 +117,9 @@ export function makeShadowGeometry(view){
   function begin(lights){
     if(disposed||group.visible||!tiles.length)return;
     const hide=!!view.roofs.length&&!view.roofs[0].visible;
+    if(view.upperFloorHidden&&!hide)return;
     // Preserve the original home-only sun mode and any selective casting
-    // configuration which cannot be represented by the two draw ranges.
+    // configuration which cannot be represented by the inspection draw ranges.
     for(const m of sources){
       const visible=!hide||!roofs.has(m);
       if(!m.castShadow||m.visible!==visible||!m.material.visible||m.material.shadowSide!==THREE.DoubleSide)return;
@@ -124,7 +131,7 @@ export function makeShadowGeometry(view){
     for(const m of sources)m.castShadow=false;
     const world=view.group.matrixWorld;
     for(const t of tiles){
-      const count=hide?t.withoutRoof:t.count;
+      const count=view.upperFloorHidden?t.ground:hide?t.withoutRoof:t.count;
       if(!count)continue;
       // One set for the requested passes. Three then frustum-culls each
       // light independently, including the unrestricted directional sun.

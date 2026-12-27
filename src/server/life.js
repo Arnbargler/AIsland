@@ -43,7 +43,7 @@ export class Life{
       if(b.kind==='home'){
         const slots=[...this.a.makeSlots(b),...(k.lighting?.slots.get(b.id)??[])];
         // The same position claim/conflict rule as ordinary furniture use.
-        for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&Math.hypot(p.position.x-s.position.x,p.position.z-s.position.z)<.88).map(p=>p.id);
+        for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&Math.hypot(p.position.x-s.position.x,p.position.z-s.position.z)<.88).map(p=>p.id);
         this.homes.set(b.id,slots);
       }
       else if(k.config.activities){const v=this.a.venues.get(b.id);if(v){const slot=v.slots.find(s=>s.role==='browse');if(slot)this.shopSlots.push({v,position:slot.position});}}

@@ -8,6 +8,7 @@ import {makeActorShadows,trackShadowPasses} from '/shadow-passes.js';
 import {makeShadowGeometry} from '/shadow-geometry.js';
 import {makeStreetView} from '/street-view.js';
 import {makeBuildingView} from '/building-view.js';
+import {STOREY_HEIGHT} from '/shared/storeys.js';
 import {DOOR_REACH} from '/shared/doors.js';
 import {makeLocalLights,supportsLightQuality,supportedLightQuality,LIGHT_QUALITY} from '/local-lights.js';
 import {createRenderLoop,resizeRenderBuffer} from '/render-loop.js';
@@ -30,7 +31,7 @@ let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,
 let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
-const currentHeight=new Float32Array(10000),previousHeight=new Float32Array(10000);
+const surfaceBase=new Float32Array(10000),currentHeight=new Float32Array(10000),previousHeight=new Float32Array(10000);
 let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
 const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
 const buildingControls=makeBuildingControls($,()=>fleetSettings());
@@ -154,8 +155,9 @@ function toggleWalk(){
   if(!walkSpace){
     const c=streetView?.compiled,rectangles=[...world.obstacles,...(c?.buildings??[]).flatMap(b=>b.walls)];
     for(const p of c?.lamps??[])rectangles.push({minX:p.x-LAMP_BASE_RADIUS,maxX:p.x+LAMP_BASE_RADIUS,minZ:p.z-LAMP_BASE_RADIUS,maxZ:p.z+LAMP_BASE_RADIUS});
-    walkSpace=createWalkSpace(world.bounds,rectangles,undefined,buildingView?.doors);
+    walkSpace=createWalkSpace(world.bounds,rectangles,undefined,buildingView?.doors,c?.buildings);
   }
+  if($('hideRoofs').checked)setRoofVisibility(false);
   camera.getWorldDirection(forward);
   walk=createWalkCamera(walkSpace,camera.position,forward,groundHeight);
   if(!walk){curtainMessage('No clear ground nearby. Move the orbit camera and try again.');return;}
@@ -201,26 +203,33 @@ function curveClose(){
   const p=l.motion.poses[Math.floor(l.motion.poses.length/2)];
   controls.target.set(p.x,0,p.z);camera.position.set(p.x+p.dx*42-p.dz*30,48,p.z+p.dz*42+p.dx*30);controls.update();
 }
-function setRoofVisibility(hidden){
+function updateStoreyControls(){
+  const two=BUILDING_CATALOG[$('homeStyle').value]?.storeys===2;
+  $('homeUpper').hidden=!two||$('homeInterior').hidden;
+  $('homeInterior').textContent=two?'Ground floor':'Home interior';
+}
+function setRoofVisibility(hidden,upper=false){
   $('hideRoofs').checked=hidden;
   buildingView?.hideRoofs(hidden);
+  buildingView?.hideUpperFloor(hidden&&!upper);dirty=true;
   shadowDirty=true;localLights.invalidate();
 }
-function buildingClose(kind='shop',interior=false){
+function buildingClose(kind='shop',interior=false,upper=false){
   leaveWalk();follower.stop();const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind&&(kind!=='home'||b.recipe===$('homeStyle').value));if(!candidates?.length)return;
   const b=candidates.reduce((a,b)=>Math.hypot(b.origin.x,b.origin.z)<Math.hypot(a.origin.x,a.origin.z)?b:a);
   if(kind==='home'){
     const {width,depth}=BUILDING_CATALOG[b.recipe];
     const {x,z}=b.origin, f=b.front, r=b.right;
-    setRoofVisibility(interior);
+    setRoofVisibility(interior,upper);
     // Keep the street at the bottom of the roof-free plan, with a
     // little extra space above the rear wall for the status bar.
     if(interior){
       const height=Math.max(depth,width/camera.aspect)*1.38+1.9;
-      controls.target.set(x-f.x*depth*.56,.5,z-f.z*depth*.56);
-      camera.position.set(controls.target.x+f.x*height*.17,height,controls.target.z+f.z*height*.17);
+      const base=upper?STOREY_HEIGHT:0;
+      controls.target.set(x-f.x*depth*.56,base+.5,z-f.z*depth*.56);
+      camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
     }else{
-      const distance=Math.max(10,width*.94/Math.min(1.3,camera.aspect));
+      const lift=b.stairs?1.7:0,distance=Math.max(10+lift*1.55,width*.94/Math.min(1.3,camera.aspect));
       // Look past the nearest streetlamp instead of through its post.
       let offset=distance*.22;
       for(const lamp of streetView.compiled.lamps){
@@ -230,8 +239,8 @@ function buildingClose(kind='shop',interior=false){
           break;
         }
       }
-      controls.target.set(x-f.x*1.2,1.8,z-f.z*1.2);
-      camera.position.set(x+distance*f.x+offset*r.x,4.4,z+distance*f.z+offset*r.z);
+      controls.target.set(x-f.x*1.2,1.8+lift,z-f.z*1.2);
+      camera.position.set(x+distance*f.x+offset*r.x,4.4+lift,z+distance*f.z+offset*r.z);
     }
     controls.update();return;
   }
@@ -316,7 +325,7 @@ function setWorld(m){
   if(world.schemaVersion===2){
     streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;},undefined,{themeManaged:true});scene.add(streetView.group);
     if(streetView.compiled.buildings.length){
-      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,groundLights:streetView.groundLights,lamps:streetView.compiled.lamps,relief:streetView.relief,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);if(m.lighting)buildingView.applyLightSnapshot(m.lighting.on);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);
+      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,groundLights:streetView.groundLights,lamps:streetView.compiled.lamps,relief:streetView.relief,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);if(m.lighting)buildingView.applyLightSnapshot(m.lighting.on);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);buildingView.hideUpperFloor($('hideRoofs').checked);
     }
     if((config.cars??0)+(config.buses??0)>0){
       vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);
@@ -338,7 +347,7 @@ function setWorld(m){
   $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
   $('homeStyleRow').hidden=$('homeClose').hidden=$('homeInterior').hidden=$('homeTextureStatus').hidden=$('interiorTextureStatus').hidden=!homes.length;$('homeShadowsRow').hidden=!streetView?.compiled.buildings.length;
   if(homes.length)$('homeTextureStatus').textContent='Loading home material atlases…';
-  homeDesignCounts=buildingControls.install(config,homes);
+  homeDesignCounts=buildingControls.install(config,homes);updateStoreyControls();
   $('roofRow').hidden=$('buildingTextureStatus').hidden=$('curtainTextureStatus').hidden=!buildingView;for(const id of ['walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}renderer.toneMapping=streetView?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;updateClock(m.clock,true);lighting(performance.now());lightQuality();streetDebug();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
   grid.position.set(cx,streetView?SURFACE_HEIGHT.floor+.006:.002,cz);grid.visible=$('grid').checked;scene.add(grid);
@@ -387,9 +396,9 @@ function handleSnapshot(buffer){
     const id=f.view.getUint32(o,true),x=f.view.getFloat32(o+4,true),z=f.view.getFloat32(o+8,true),angle=f.view.getFloat32(o+12,true),j=i*3;
     if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(angle)||!id)throw new Error('Invalid pose');
     const match=haveFrame&&ids[i]===id;
-    // Height is derived locally once per received changed pose, not sent
-    // over the wire or re-sampled for every render submission.
-    const y=match&&current[j]===x&&current[j+1]===z?currentHeight[i]:groundHeight(x,z);
+    // Terrain plus any stair rise is interpolated with the same snapshots as X/Z.
+    if(!match||current[j]!==x||current[j+1]!==z)surfaceBase[i]=groundHeight(x,z);
+    const y=surfaceBase[i]+(f.elevations?.[i]??0)/50;
     previousHeight[i]=smooth&&match?currentHeight[i]:y;currentHeight[i]=y;
     previous[j]=smooth&&match?current[j]:x;previous[j+1]=smooth&&match?current[j+1]:z;previous[j+2]=smooth&&match?current[j+2]:angle;
     current[j]=x;current[j+1]=z;current[j+2]=angle;
@@ -487,7 +496,7 @@ function fleetSettings(defaults=false){
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
 $('layout').onchange=()=>fleetSettings(true);$('residents').onchange=()=>fleetSettings();$('freeWalking').onchange=()=>fleetSettings();
-function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),homes:Number($('homes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
+function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),homes:Number($('homes').value),mediumHomes:Number($('mediumHomes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -513,6 +522,8 @@ document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{$('count').v
 $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=true;};
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
+$('homeStyle').onchange=updateStoreyControls;
+$('homeUpper').onclick=()=>buildingClose('home',true,true);
 $('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('bendClose').onclick=bendClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('shopClose').onclick=()=>shopClose();$('shopInterior').onclick=()=>shopClose(true);$('homeClose').onclick=()=>buildingClose('home');$('homeInterior').onclick=()=>buildingClose('home',true);$('hideRoofs').onchange=()=>setRoofVisibility($('hideRoofs').checked);$('homeShadows').onchange=()=>{shadowDirty=true;};$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
 function toggle(panel,button){const p=$(panel);p.hidden=!p.hidden;$(button).setAttribute('aria-expanded',String(!p.hidden));if(panel==='settingsPanel'&&!p.hidden){inspector.close();residentInspector.close();}}
@@ -642,18 +653,20 @@ function render(now){
     for(let i=0,j=0;i<count;i++,j+=3){
       const x=previous[j]+(current[j]-previous[j])*a,z=previous[j+1]+(current[j+1]-previous[j+1])*a;
       // Capsule is yaw-symmetric; no need to ship arm/heading animation yet.
-      matrix.makeScale(markerScale,markerScale,markerScale);matrix.setPosition(x,previousHeight[i]+(currentHeight[i]-previousHeight[i])*a+.85*markerScale,z);mesh.setMatrixAt(i,matrix);
+      const y=previousHeight[i]+(currentHeight[i]-previousHeight[i])*a;
+      const scale=buildingView?.upperFloorHidden&&y>SURFACE_HEIGHT.floor+STOREY_HEIGHT/2?0:markerScale;
+      matrix.makeScale(scale,scale,scale);matrix.setPosition(x,y+.85*scale,z);mesh.setMatrixAt(i,matrix);
     }
     mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=a<1;
   }
   const highlight=residentInspector.selected||follower.id;
   if(highlight&&haveFrame){
     const i=simSlot(highlight),j=i*3;
-    residentRing.visible=i>=0;
+    residentRing.visible=i>=0&&!(buildingView?.upperFloorHidden&&currentHeight[i]>SURFACE_HEIGHT.floor+STOREY_HEIGHT/2);
     if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,previousHeight[i]+(currentHeight[i]-previousHeight[i])*a+.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
   }else residentRing.visible=false;
   const doors=buildingView?.doors,wasBlocked=doors?.obstructed;
-  const doorMotion=doors?.update(dt,walk?camera.position:null);
+  const doorMotion=doors?.update(dt,walk&&!walkSpace.level?camera.position:null);
   if(!wasBlocked&&doors?.obstructed)curtainMessage('Step clear to let the door swing');
   if(actorShadows&&$('lightQuality').value!=='distant')actorShadows.capture();
   else if(doorMotion)shadowDirty=true;

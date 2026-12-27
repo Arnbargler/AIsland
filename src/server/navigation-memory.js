@@ -36,7 +36,7 @@ export class NavigationMemory{
     this.counters.clearanceChecks++;
     for(let row=g.row(z-2.3);row<=g.row(z+2.3);row++)for(let col=g.col(x-2.3);col<=g.col(x+2.3);col++){
       for(let j=g.head[row*g.width+col];j!==-1;j=g.next[j]){
-        if(j===i)continue;
+        if(j===i||g.verticallySeparate(i,j))continue;
         const qx=k.x[j]-x,qz=k.z[j]-z,along=qx*dx+qz*dz;
         if(along<=0||along>reach+D)continue;
         const t=Math.min(reach,along);if(dist(qx,qz,dx*t,dz*t)>=D+.025)continue;

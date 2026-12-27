@@ -34,7 +34,7 @@ export function compileWindows(building,depth,seed){
     // solid glass collision plane. No walk-link or physical shape changes.
     const innerX=thinX?(outward<0?p.maxX+.25:p.minX-.25):x,innerZ=thinX?z:(outward<0?p.maxZ+.25:p.minZ-.25);
     const reachPoints=[.12,.5,.88].map(t=>thinX?transform(innerX,p.minZ+(p.maxZ-p.minZ)*t):transform(p.minX+(p.maxX-p.minX)*t,innerZ));
-    return {id,building:building.id,unit,part:p.id,axis,outward,style,closed:building.kind==='home'&&windowHash(seed,id)%4===0,
+    return {id,...(p.level?{level:p.level}:{}),building:building.id,unit,part:p.id,axis,outward,style,closed:building.kind==='home'&&windowHash(seed,id)%4===0,
       center:transform(x,z),interaction:transform(innerX,innerZ),reachPoints};
   });
 }

@@ -28,8 +28,11 @@ export class SpatialGrid {
     if(this.cell[i]===this.col(x)+this.row(z)*this.width)return;
     this.remove(i);this.insert(i,x,z);
   }
+  verticallySeparate(i,j,targetHeight){
+    return !!this.elevation&&Math.abs((targetHeight??this.elevation(i))-this.elevation(j))>=1.8;
+  }
   // Other movers are stationary for this sequential substep. Swept circle test.
-  clear(i,x,z,nx,nz,xs,zs,diameter){
+  clear(i,x,z,nx,nz,xs,zs,diameter,targetHeight){
     const c0=this.col(Math.min(x,nx)-diameter), c1=this.col(Math.max(x,nx)+diameter);
     const r0=this.row(Math.min(z,nz)-diameter), r1=this.row(Math.max(z,nz)+diameter);
     const vx=nx-x,vz=nz-z,len2=vx*vx+vz*vz, min2=diameter*diameter;
@@ -40,7 +43,7 @@ export class SpatialGrid {
         const dx=xs[j]-x,dz=zs[j]-z;
         const t=len2===0?0:Math.max(0,Math.min(1,(dx*vx+dz*vz)/len2));
         const qx=dx-t*vx,qz=dz-t*vz;
-        if(qx*qx+qz*qz<min2-1e-12)return false;
+        if(qx*qx+qz*qz<min2-1e-12&&!this.verticallySeparate(i,j,targetHeight))return false;
       }
     }
     return true;

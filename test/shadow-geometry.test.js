@@ -98,3 +98,24 @@ test('small local lights keep straddling triangles, ignore idle maps and clean u
   assert.equal(geometryDisposals,1);assert.equal(materialDisposals,1);
   g.dispose();m.material.dispose();
 });
+
+test('ground cutaway omits upstairs furniture, window panes and walls from the same static shadow tiles',()=>{
+  const k=new Kernel({...DEFAULT_CONFIG,layout:'streets',size:500,count:1,homes:1,mediumHomes:3,shops:0,cars:0,buses:0});
+  const view=makeBuildingView(k.world.streetGeometry.buildings,undefined,undefined,{themeManaged:true,baseY:BUILDING_BASE_Y});
+  const shadow=makeShadowGeometry(view);
+  try{
+    view.realShadows(true);view.group.updateMatrixWorld(true);view.hideRoofs(true);
+    let ground;
+    for(const hidden of [true,false]){
+      view.hideUpperFloor(hidden);
+      const original=faces(view.group);
+      if(hidden)ground=original.length;else assert.ok(original.length>ground);
+      shadow.begin();
+      assert.ok(shadow.group.visible);
+      const tiled=faces(view.group);
+      assert.equal(tiled.length,original.length);
+      assert.equal(tiled.findIndex((face,i)=>face!==original[i]),-1);
+      shadow.end();
+    }
+  }finally{shadow.dispose();view.dispose();}
+});

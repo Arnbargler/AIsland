@@ -3,7 +3,8 @@
 // door, paving and ceiling. All parts use the same metres as the furniture.
 import {FLOOR_THICKNESS} from './surface-relief.js';
 
-const H=2.85,T=.16;
+import {STOREY_HEIGHT as H} from './storeys.js';
+import {shellLevel,WALL_THICKNESS as T} from './shell-kit.js';
 // A window is [from, to, sill, head, mullion fractions, transom].
 // Sides and rear use a regular module with a high bathroom sill.
 const designs={
@@ -22,63 +23,7 @@ const designs={
 };
 export function smallShell(style){
   const d=designs[style],{width,depth,entry,recess}=d,parts=[];
-  const X=x=>x-width/2,Z=z=>z-depth;
-  const entryZ=recess?.[2]??depth;
-  const door={x:X(entry),z:Z(entryZ),jambDepth:T,leaves:d.paired?2:1,clearWidth:d.paired?1.42:1.10,clearHeight:2.34};
-  const jambWidth=.09,halfOpening=door.clearWidth/2+jambWidth;
-  const porchLights=d.sconces.map(x=>[X(x),door.z+.131]);
-  function part(id,material,x,y,z,u,v,w,props={}){
-    parts.push({id,kind:'box',material,minX:X(x),minY:y,minZ:Z(z),maxX:X(u),maxY:v,maxZ:Z(w),solid:false,roof:false,...props});
-  }
-  part('floor','shop-floor',0,0,0,width,FLOOR_THICKNESS,depth,{ceilingHeight:H});
-  // Keep pane IDs stable when entrances move or an unrelated window changes.
-  function strip(id,side,pos,start,end,openings,role='cladding'){
-    const axis=side==='front'||side==='back'?'z':'x',inward=side==='front'||side==='right'?-1:1;
-    function box(name,material,a,y,b,v,props,outer=0,inner=T){
-      const p=pos+inward*outer,q=pos+inward*inner,lo=Math.min(p,q),hi=Math.max(p,q);
-      if(axis==='z')part(name,material,a,y,lo,b,v,hi,props);
-      else part(name,material,lo,y,a,hi,v,b,props);
-    }
-    function wall(name,a,y,b,v,props={}){
-      box(name,'house-siding',a,y,b,v,{wallSide:side,finishRole:role,solid:true,...props});
-    }
-    let cursor=start;
-    for(const {a,b,doorway,low,high,bars,transom,key} of openings){
-      if(a<cursor||b>end)throw Error('Overlapping opening '+key);
-      if(a>cursor)wall(id+'-pier-'+key,cursor,0,a,H);
-      if(doorway){
-        const h=door.clearHeight,jamb={finishRole:'door',solid:true};
-        // A real aperture. Painted reveals end at the edge of the clear path.
-        box('front-door-left','house-trim',a,0,a+jambWidth,h,jamb);
-        box('front-door-right','house-trim',b-jambWidth,0,b,h,jamb);
-        box('front-door-cap','house-trim',a,h,b,h+.11,{finishRole:'door'});
-        wall('front-door-header',a,h+.11,b,H,{solid:false});
-      }else{
-        const pane=key+'-glass',frame={finishRole:'frame',windowPart:pane};
-        wall(key+'-sill',a,0,b,low,{insideSill:pane});
-        wall(key+'-header',a,high,b,H);
-        box(pane,'glass',a,low,b,high,{solid:true},.056,.104);
-        // Frame geometry does not introduce extra colliders inside an
-        // already-solid pane. It shares the glazing's local transform.
-        const trim=(suffix,left,y,right,v,props=frame)=>box(key+'-'+suffix,'house-trim',left,y,right,v,props,0,.125);
-        trim('sill-trim',a,low,b,low+.065,{...frame,finishRole:'sill'});
-        trim('head',a,high-.065,b,high);
-        trim('left',a,low+.065,a+.059,high-.065);
-        trim('right',b-.059,low+.065,b,high-.065);
-        if(transom)trim('transom',a+.059,high-.52,b-.059,high-.485);
-        for(const [i,t] of bars.entries()){
-          const x=a+t*(b-a);
-          trim('bar-'+i,x-.018,low+.065,x+.018,transom?high-.52:high-.065);
-          if(transom)trim('upper-bar-'+i,x-.018,high-.485,x+.018,high-.065);
-        }
-      }
-      cursor=b;
-    }
-    if(end>cursor)wall(id+'-last-pier',cursor,0,end,H);
-  }
-  const windows=name=>(d[name]??[]).map(([a,b,low=.83,high=2.24,bars=b-a>2?[.5]:[],transom=false],i)=>
-    ({a,b,low,high,bars,transom,key:name+'-'+i}));
-  const entrance={key:'door',a:entry-halfOpening,b:entry+halfOpening,doorway:true};
+  const {part,strip,windows,entrance,door,porchLights}=shellLevel(d,parts);
   const front=windows('front');
   if(recess){
     const [a,b,z]=recess;

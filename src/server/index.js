@@ -20,7 +20,7 @@ const hostDefault='127.0.0.1';
 const MAX_QUEUED_BYTES=256*1024,MAX_WORLD_BYTES=4*1024*1024;
 // Launch preset only: explicit layouts and low-level benchmark/service APIs
 // keep their previous opt-in defaults. Colossus is a trusted LAN host.
-export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregularRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true});
+export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregularRoads:true,homes:350,mediumHomes:150,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true});
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
   ['/vehicle-light-controls.js','src/client/vehicle-light-controls.js'],['/vehicle-lamps.js','src/client/vehicle-lamps.js'],
@@ -33,6 +33,8 @@ const staticFiles=new Map([
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
   ['/door-mesh.js','src/client/door-mesh.js'],['/door-view.js','src/client/door-view.js'],['/shared/doors.js','src/shared/doors.js'],
   ['/building-controls.js','src/client/building-controls.js'],
+  ['/shared/medium-houses.js','src/shared/medium-houses.js'],['/shared/medium-shells.js','src/shared/medium-shells.js'],
+  ['/shared/shell-kit.js','src/shared/shell-kit.js'],['/shared/storeys.js','src/shared/storeys.js'],
   ['/shared/small-houses.js','src/shared/small-houses.js'],['/shared/small-shells.js','src/shared/small-shells.js'],
   ['/shared/interior-paths.js','src/shared/interior-paths.js'],
   ['/theme-loader.js','src/client/theme-loader.js'],['/shared/visual-themes.js','src/shared/visual-themes.js'],
@@ -322,7 +324,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','activities','residents','life','clock-rate','daylight-hours','twilight-hours','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','homes','medium-homes','activities','residents','life','clock-rate','daylight-hours','twilight-hours','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
@@ -332,7 +334,12 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const explicitLayout=value('layout',undefined),city=explicitLayout===undefined;
   const defaults=city?CITY_START:{};
   const layout=explicitLayout??defaults.layout;
-  const shops=Number(value('shops',defaults.shops??0)),homes=Number(value('homes',defaults.homes??0));
+  // An explicit house count replaces the preset mix. Historical --homes=N
+  // fixtures still get exactly N small houses and no additional residents' lots.
+  const shops=Number(value('shops',defaults.shops??0));
+  const customHomes=value('homes')!==undefined||value('medium-homes')!==undefined;
+  const homes=Number(customHomes?value('homes',0):defaults.homes??0);
+  const mediumHomes=Number(customHomes?value('medium-homes',0):defaults.mediumHomes??0);
   const activityOption=String(value('activities',defaults.activities&&shops>0?'1':'0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
   const freeOption=String(value('free-walking',defaults.freeWalking?'1':'0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
@@ -342,7 +349,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const curveOption=String(value('curved-roads',defaults.curvedRoads?'1':'0'));if(!['0','1'].includes(curveOption))throw Error('Use --curved-roads=0 or 1');
   const config=validateConfig({life:lifeOption==='1',clockRate:Number(value('clock-rate',DEFAULT_CLOCK_RATE)),irregularRoads:irregularOption==='1',curvedRoads:curveOption==='1',freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
     daylightHours:Number(value('daylight-hours',DEFAULT_DAYLIGHT_HOURS)),twilightHours:Number(value('twilight-hours',DEFAULT_TWILIGHT_HOURS)),
-    publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,homes,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
+    publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,homes,mediumHomes,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');
   return {config,host:value('host',city?'0.0.0.0':hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};

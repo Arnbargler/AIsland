@@ -1,25 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBuildingControls} from '../src/client/building-controls.js';
-import {MAX_TEST_HOMES,MAX_TEST_SHOPS,SMALL_HOUSES} from '../src/shared/buildings.js';
+import {MAX_TEST_HOMES,MAX_TEST_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES} from '../src/shared/buildings.js';
 
 function controls(){
   function input(id){
     return {id,value:'0',min:'0',step:'1',get valueAsNumber(){return Number(this.value);},
-      get validity(){return {valid:this.value!==''&&Number.isInteger(this.valueAsNumber)&&this.valueAsNumber>=0&&this.valueAsNumber<=this.max};}};
+      setCustomValidity(v){this.error=v;},get validity(){return {valid:!this.error&&this.value!==''&&Number.isInteger(this.valueAsNumber)&&this.valueAsNumber>=0&&this.valueAsNumber<=this.max};}};
   }
   const picker={ownerDocument:{createElement:()=>({})},options:[],append(option){this.options.push(option);}};
   const elements={homeStyle:picker,buildingControls:{},bedCapacity:{},
+    mediumHomes:input('mediumHomes'),mediumHomesValue:input('mediumHomesValue'),
     homes:input('homes'),shops:input('shops'),homesValue:input('homesValue'),shopsValue:input('shopsValue')};
   const ui=makeBuildingControls(id=>elements[id],()=>ui.update(true));
   return {ui,...elements};
 }
 test('building sliders and exact counts stay in sync and show bed capacity before reset',()=>{
-  const {ui,buildingControls,bedCapacity,homes,shops,homesValue,shopsValue}=controls();
+  const {ui,buildingControls,bedCapacity,homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue}=controls();
   ui.install({},[]);ui.update(false);
-  assert.ok(buildingControls.hidden&&[homes,shops,homesValue,shopsValue].every(x=>x.disabled));
+  assert.ok(buildingControls.hidden&&[homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue].every(x=>x.disabled));
   ui.update(true);
-  assert.ok(!buildingControls.hidden&&[homes,shops,homesValue,shopsValue].every(x=>!x.disabled));
+  assert.ok(!buildingControls.hidden&&[homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue].every(x=>!x.disabled));
   assert.equal(Number(homes.max),MAX_TEST_HOMES);assert.equal(Number(shopsValue.max),MAX_TEST_SHOPS);
   homes.value='123';homes.oninput();
   assert.equal(homesValue.value,'123');assert.match(bedCapacity.textContent,/^369 bed spaces/);
@@ -34,13 +35,28 @@ test('building sliders and exact counts stay in sync and show bed capacity befor
 });
 test('the home picker follows generated counts, keeps available selections and skips missing designs',()=>{
   const {ui,homeStyle}=controls();
-  assert.deepEqual(homeStyle.options.map(o=>o.textContent),['Cedar','Sage','Clay','Twin Gables']);
+  assert.deepEqual(homeStyle.options.map(o=>o.textContent),['Cedar','Sage','Clay','Twin Gables','Juniper','Canyon','Driftwood']);
   const homes=[2,2,3].map(i=>({recipe:SMALL_HOUSES[i].id}));
-  assert.deepEqual(ui.install({homes:3},homes),[['Cedar',0],['Sage',0],['Clay',2],['Twin Gables',1]]);
-  assert.deepEqual(homeStyle.options.map(o=>o.disabled),[true,true,false,false]);
+  assert.deepEqual(ui.install({homes:3},homes),[['Cedar',0],['Sage',0],['Clay',2],['Twin Gables',1],['Juniper',0],['Canyon',0],['Driftwood',0]]);
+  assert.deepEqual(homeStyle.options.map(o=>o.disabled),[true,true,false,false,true,true,true]);
   assert.equal(homeStyle.value,SMALL_HOUSES[2].id);
   homeStyle.value=SMALL_HOUSES[3].id;ui.install({homes:3},homes);
   assert.equal(homeStyle.value,SMALL_HOUSES[3].id);
+  ui.install({mediumHomes:1},[{recipe:MEDIUM_HOUSES[1].id}]);
+  assert.equal(homeStyle.value,MEDIUM_HOUSES[1].id);
   ui.install({homes:0},[]);assert.equal(homeStyle.value,'');
   assert.ok(homeStyle.options.every(o=>o.disabled));
+});
+test('medium house controls use a combined limit and clear stale errors after correction or reset',()=>{
+  const {ui,homes,mediumHomes,mediumHomesValue,bedCapacity}=controls();
+  ui.install({homes:4,mediumHomes:3},[]);ui.update(true);
+  assert.equal(mediumHomesValue.value,'3');assert.match(bedCapacity.textContent,/^27–30 bed spaces/);
+  mediumHomes.value='497';mediumHomes.oninput();
+  assert.equal(mediumHomesValue.value,'497');assert.ok(!mediumHomesValue.validity.valid);
+  assert.match(bedCapacity.textContent,/Reduce.*by 1/);
+  mediumHomesValue.value='496';mediumHomesValue.oninput();
+  assert.equal(mediumHomes.value,'496');assert.ok(mediumHomesValue.validity.valid);
+  homes.value='5';homes.oninput();assert.ok(!mediumHomesValue.validity.valid);
+  ui.install({homes:20},[]);ui.update(true);
+  assert.equal(mediumHomesValue.value,'0');assert.ok(mediumHomesValue.validity.valid);
 });

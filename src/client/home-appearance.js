@@ -30,16 +30,22 @@ function finishedShell(b){
     if(!p.finishRole){parts.push(p);continue;}
     const finish=p.windowPart?byWindow.get(p.windowPart).finish[p.finishRole]:roles[p.finishRole];
     const surface=surfaceProps(finish);
-    const part={...p,...surface,verticalBoards:surface.material==='home-siding-photo'&&p.kind!=='gable'};
+    const part={...p,...surface,verticalBoards:surface.material==='home-siding-photo'&&p.kind!=='gable'&&!HOME_FINISHES[finish].horizontal};
     parts.push(part);
     if(p.kind==='gable'){
       // Continue the authored slope through the eaves, staying inside
       // the lot setbacks. Joined volumes deliberately share a flush edge.
-      const run=(p.maxX-p.minX)/(p.mono?1:2),slope=(p.maxY-p.minY)/run;
+      const apex=p.apex??(p.mono?p.minX:(p.minX+p.maxX)/2),rise=p.maxY-p.minY;
       const left=p.minX===floor.minX?.20:0,right=p.maxX===floor.maxX?.20:0;
+      const over=p.mono?(p.riseRight?right:-left):0;
       Object.assign(part,{minX:p.minX-left,maxX:p.maxX+right,minZ:p.minZ-.18,maxZ:p.maxZ+(p.mono?.36:.24),
-        apex:p.mono?p.minX-left:p.minX+run,maxY:p.maxY+(p.mono?left*slope:0),
-        lowLeft:p.minY-left*slope,lowRight:p.minY-right*slope});
+        apex:apex+over,maxY:p.maxY+Math.abs(over)*rise/(p.maxX-p.minX),
+        lowLeft:p.minY-(apex===p.minX?0:left*rise/(apex-p.minX)),
+        lowRight:p.minY-(apex===p.maxX?0:right*rise/(p.maxX-apex))});
+      parts.push({...part,id:'soffit-'+p.id,finishRole:'deck',...surfaceProps(roles.deck),soffit:true});
+    }
+    if(p.kind==='hip'){
+      Object.assign(part,{minX:p.minX-.30,maxX:p.maxX+.30,minZ:p.minZ-.30,maxZ:p.maxZ+.30});
       parts.push({...part,id:'soffit-'+p.id,finishRole:'deck',...surfaceProps(roles.deck),soffit:true});
     }
     if(p.projection)part.maxZ+=p.projection;

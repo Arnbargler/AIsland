@@ -1,3 +1,4 @@
+import {STOREY_HEIGHT} from './storeys.js';
 // Fixture, room and circuit descriptors derive from the same local coordinate
 // system as every other modular building part. No render/physics dependency.
 import {GLASS_OPACITY,CURTAIN_OPACITY} from './windows.js';
@@ -17,10 +18,10 @@ function toLocal(b,p,y){
   const dx=p.x-b.origin.x,dz=p.z-b.origin.z;
   return {x:dx*b.right.x+dz*b.right.z,y,z:dx*b.front.x+dz*b.front.z};
 }
-function findRoom(rooms,x,z){
-  return rooms.find(r=>x>=r.minX-1e-6&&x<=r.maxX+1e-6&&z>=r.minZ-1e-6&&z<=r.maxZ+1e-6);
+function findRoom(rooms,x,z,level=0){
+  return rooms.find(r=>(r.level??0)===level&&x>=r.minX-1e-6&&x<=r.maxX+1e-6&&z>=r.minZ-1e-6&&z<=r.maxZ+1e-6);
 }
-export function roomAt(b,x,z){return b.lighting&&findRoom(b.lighting.rooms,x,z);}
+export function roomAt(b,x,z,level=0){return b.lighting&&findRoom(b.lighting.rooms,x,z,level);}
 export function compileLighting(b,recipe){
   const unit=b.id+':unit:0',circuits=[],switches=[],fixtures=[];
   const rooms=(b.rooms??[{id:'shop',minX:-recipe.width/2,maxX:recipe.width/2,minZ:-recipe.depth,maxZ:0}]).map(r=>({...r,id:unit+':room:'+r.id,room:r.id}));
@@ -32,10 +33,10 @@ export function compileLighting(b,recipe){
     switches.push({id:unit+':switch:'+key,circuit:id,unit,kind,role,room,label,building:b.id,...sw});
     return id;
   }
-  function plate({x,z,approach,normal:[nx,nz]=[0,-1]}){
+  function plate({x,z,level=0,approach,normal:[nx,nz]=[0,-1]}){
     if(!((Math.abs(nx)===1&&nz===0)||(Math.abs(nz)===1&&nx===0)))throw Error('Invalid switch normal in '+recipe.id);
     return {axis:nx?'x':'z',normal:{x:b.right.x*nx+b.front.x*nz,z:b.right.z*nx+b.front.z*nz},
-      local:{x,y:1.30,z},position:localPoint(b,x,z),approach:localPoint(b,...approach)};
+      ...(level?{level}:{}),local:{x,y:1.30+level*STOREY_HEIGHT,z},position:localPoint(b,x,z),approach:localPoint(b,...approach)};
   }
   const frontZ=home?-.245:-.425;
   // The two grocery ceiling spots still share their original circuit.
@@ -46,7 +47,7 @@ export function compileLighting(b,recipe){
     const count=home?1:2;
     for(let i=0;i<count;i++){
       const [x,z]=sw.ceiling??[(r.minX+r.maxX)/2,r.minZ+(r.maxZ-r.minZ)*(i+.5)/count];
-      fixtures.push({id:r.id+':ceiling:'+i,circuit,unit,room:r.id,model:'ceiling',local:{x,y:ceiling-.11,z},
+      fixtures.push({id:r.id+':ceiling:'+i,circuit,unit,room:r.id,model:'ceiling',...(r.level?{level:r.level}:{}),local:{x,y:ceiling-.11+(r.level??0)*STOREY_HEIGHT,z},
         position:localPoint(b,x,z),direction:{x:0,y:-1,z:0},...LIGHT_MODELS.ceiling});
     }
   }
@@ -63,8 +64,8 @@ export function compileLighting(b,recipe){
   const furnished=new Map();
   if(home)for(const f of b.furniture){
     const mount=f.lamp;if(!mount)continue;
-    const {model,baseY,position,approach}=mount,light=LIGHT_MODELS[model];
-    const local=toLocal(b,position,baseY+light.height),room=findRoom(rooms,local.x,local.z);
+    const {model,position,approach}=mount,light=LIGHT_MODELS[model],baseY=mount.baseY+(f.level??0)*STOREY_HEIGHT;
+    const local=toLocal(b,position,baseY+light.height),room=findRoom(rooms,local.x,local.z,f.level);
     const count=furnished.get(room?.id)??0;
     if(!room||count>=FIXTURES_PER_ROOM-1)throw Error('Invalid lamp placement: expected a room with an unused lamp position, '+f.id);
     furnished.set(room.id,count+1);
@@ -82,14 +83,14 @@ export function compileLighting(b,recipe){
       circuits.find(c=>c.id===other.circuit).label=prior;
       switches.find(s=>s.circuit===other.circuit).label=prior;
     }
-    const circuit=control(key,'lamp',label,room.id,false,{fixture,support:f.id,position:mount.control,
+    const circuit=control(key,'lamp',label,room.id,false,{fixture,support:f.id,...(f.level?{level:f.level}:{}),position:mount.control,
       local:toLocal(b,mount.control,local.y),approach});
-    fixtures.push({id:fixture,circuit,unit,model,room:room.id,support:f.id,baseY,local,position,
+    fixtures.push({id:fixture,circuit,unit,model,room:room.id,support:f.id,...(f.level?{level:f.level}:{}),baseY,local,position,
       direction:{x:0,y:-1,z:0},...light});
   }
   const windows=b.windows.map(w=>{
-    const {x,z}=toLocal(b,w.interaction,0),room=findRoom(rooms,x,z);
-    return {id:w.id,room:room?.id??rooms[0].id};
+    const {x,z}=toLocal(b,w.interaction,0),room=findRoom(rooms,x,z,w.level);
+    return {id:w.id,room:room?.sharedInterior?unit+':room:'+room.sharedInterior:room?.id??rooms[0].id};
   });
   return {unit,rooms,fixtures,switches,windows,circuits};
 }

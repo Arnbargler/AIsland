@@ -8,8 +8,7 @@ export const isInteriorMaterial=id=>Object.hasOwn(INTERIOR_SURFACES,id);
 const sideAxis={front:['z',1],back:['z',-1],left:['x',-1],right:['x',1]};
 const min=a=>'min'+a.toUpperCase(),max=a=>'max'+a.toUpperCase();
 const normal=(axis,sign)=>['x','y','z'].map(a=>a===axis?sign:0);
-const roomAt=(b,x,z)=>b.rooms.find(r=>x>=r.minX-1e-7&&x<=r.maxX+1e-7&&z>=r.minZ-1e-7&&z<=r.maxZ+1e-7);
-function roomProps(b,room,role){return room?{...prop(b.appearance.rooms[room.id][role]),lightingRoom:room.id}:paint;}
+function roomProps(b,room,role){return room?{...prop(b.appearance.rooms[room.id][role]),lightingRoom:room.sharedInterior??room.id}:paint;}
 // Exactly one quad per rectangle; wind toward its requested visible side.
 function face(emit,p,axis,sign,finish=p){
   const a=p.minX,d=p.maxX,c=p.minY,f=p.maxY,e=p.minZ,g=p.maxZ;
@@ -19,24 +18,42 @@ function face(emit,p,axis,sign,finish=p){
   // Rotate the padded siding tile on an exterior plane, including all
   // header and sill fragments, so seams line up across the whole wall.
   const uv=p.verticalBoards&&axis!=='y'?([x,y,z])=>[y*.62,(axis==='x'?z:x)*1.3]:axis==='x'?([,y,z])=>[z,y]:axis==='z'?([x,y])=>[x,y]:([x,,z])=>[x,z];
-  emit({...finish,roof:p.roof},points,normal(axis,sign),uv);
+  emit({...finish,roof:p.roof,level:p.level},points,normal(axis,sign),uv);
 }
 function splitRoomFace(b,p,axis,sign,emit){
   // Only split at boundaries intersecting the face's adjacent room strip.
   const tangent=axis==='x'?'z':'x',edge=p[sign>0?max(axis):min(axis)]+sign*.001;
-  const rooms=b.rooms.filter(r=>edge>=r[min(axis)]&&edge<=r[max(axis)]);
+  const rooms=b.rooms.filter(r=>(r.level??0)===(p.level??0)&&edge>=r[min(axis)]&&edge<=r[max(axis)]);
   const lo=p[min(tangent)],hi=p[max(tangent)];
   const cuts=[lo,...new Set(rooms.flatMap(r=>[r[min(tangent)],r[max(tangent)]]).filter(v=>v>lo+1e-7&&v<hi-1e-7)),hi].sort((a,b)=>a-b);
   for(let i=1;i<cuts.length;i++){
-    const mid=(cuts[i-1]+cuts[i])/2,room=axis==='x'?roomAt(b,edge,mid):roomAt(b,mid,edge);
+    const mid=(cuts[i-1]+cuts[i])/2,room=rooms.find(r=>mid>=r[min(tangent)]-1e-7&&mid<=r[max(tangent)]+1e-7);
     face(emit,{...p,[min(tangent)]:cuts[i-1],[max(tangent)]:cuts[i]},axis,sign,roomProps(b,room,'wall'));
+  }
+}
+// A slab covers only the rooms on its storey. Clip it to each room
+// before drawing, leaving the stairwell open even when the landing or
+// hall is part of a larger room for lighting purposes.
+function roomTiles(b,p,level,emit,ceiling){
+  for(const room of b.rooms){
+    if((room.level??0)!==level)continue;
+    const minX=Math.max(room.minX,p.minX),maxX=Math.min(room.maxX,p.maxX);
+    const minZ=Math.max(room.minZ,p.minZ),maxZ=Math.min(room.maxZ,p.maxZ);
+    if(maxX>minX&&maxZ>minZ)face(emit,{...p,minX,maxX,minZ,maxZ},'y',ceiling?-1:1,
+      ceiling?{...paint,lightingRoom:room.id}:roomProps(b,room,'floor'));
   }
 }
 export function emitHomeInteriorFaces(b,p,emit){
   if(b.kind!=='home'||p.kind!=='box')return false;
-  if(p.id==='floor'){
-    for(const axis of ['x','y','z'])for(const sign of [-1,1])if(axis!=='y'||sign<0)face(emit,p,axis,sign);
-    for(const r of b.rooms)face(emit,{...p,...r,roof:false},'y',1,roomProps(b,r,'floor'));
+  if(p.id==='floor'||p.slab){
+    if(!p.level){
+      for(const axis of ['x','y','z'])for(const sign of [-1,1])if(axis!=='y'||sign<0)face(emit,p,axis,sign);
+    }else{
+      // The underside is the ceiling below. It hides together with the
+      // slab, so removing just the roof still shows a finished upstairs.
+      roomTiles(b,{...p,minY:p.minY-.04},p.level-1,emit,true);
+    }
+    roomTiles(b,p,p.level??0,emit,false);
     return true;
   }
   if(!p.wallSide&&p.material!=='interior-wall')return false;
@@ -85,9 +102,9 @@ export function emitHomeCeiling(b,emit){
     // uncovered recesses open to the sky even on flat and split roofs.
     // Stop halfway through the walls. Taking the white cap all the way
     // to the outside leaves a flashing hairline as the camera moves.
-    const inset=.08,y=floor.ceilingHeight-.04;
+    const inset=.08,storeys=b.storeys??1,y=storeys*floor.ceilingHeight-.04;
     const cap={minX:floor.minX+inset,maxX:floor.maxX-inset,minZ:floor.minZ+inset,maxZ:floor.maxZ-inset,
-      minY:y,maxY:y+.035,roof:true};
+      minY:y,maxY:y+.035,roof:true,level:storeys-1};
     const terrace=b.parts.find(p=>p.id==='terrace');
     const spans=terrace?[
       {...cap,maxZ:terrace.minZ-inset},
@@ -96,11 +113,7 @@ export function emitHomeCeiling(b,emit){
     ]:[cap];
     for(const s of spans){
       face(emit,s,'y',1,{material:'interior-wall'});
-      for(const r of b.rooms){
-        const minX=Math.max(r.minX,s.minX),maxX=Math.min(r.maxX,s.maxX);
-        const minZ=Math.max(r.minZ,s.minZ),maxZ=Math.min(r.maxZ,s.maxZ);
-        if(maxX>minX&&maxZ>minZ)face(emit,{...s,minX,maxX,minZ,maxZ},'y',-1,{...paint,lightingRoom:r.id});
-      }
+      roomTiles(b,s,storeys-1,emit,true);
     }
     return;
   }

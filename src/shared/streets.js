@@ -107,7 +107,7 @@ function plotGeometry(raw,e){
   }
   return {id:raw.id,road:raw.road,bounds:box(),profile,side,frontageDistance:mid,footprint:box(2),entrance:at(0,-2),sidewalkPort:{x:port.x,z:port.z},frame:{origin,front,right,width:raw.width,depth:raw.depth},roadFront:{x:pose.x,z:pose.z}};
 }
-export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,irregularRoads=false){
+export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,irregularRoads=false,mediumHomes=0){
   if(size<120)error('street maps require at least 120 m');
   const margin=R+18+4,n=Math.max(2,Math.floor((size-2*margin)/115)+1);
   const axis=()=>Array.from({length:n},(_,i)=>Math.round((-size/2+margin+i*(size-2*margin)/(n-1)+(i>0&&i<n-1?(random()-.5)*12:0))*100)/100);
@@ -131,9 +131,13 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
     }
   }
   let roadFrames;
-  if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads);
+  const extraWidth=mediumHomes?new Map():undefined;
+  if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads,extraWidth);
   else if(curvedRoads&&n>=4)roadFrames=generateCurvedBlocks(nodes,edges,lots,n,size);
-  const result={profile:'main-street-v2',nodes,edges,lots};if(shops)result.buildings=selectShopPlacements(result,shops,P,roadFrames);if(homes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random)];return result;
+  const result={profile:'main-street-v2',nodes,edges,lots};
+  if(shops)result.buildings=selectShopPlacements(result,shops,P,roadFrames);
+  if(homes||mediumHomes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random,mediumHomes,extraWidth)];
+  return result;
 }
 
 // A small, deterministic demonstration district. Only the generator decides
@@ -171,7 +175,7 @@ function generateCurvedBlocks(nodes,edges,lots,n,size){
 // Seeded variation, still plain authored nodes/edges/lots. Keep the outer
 // city boundary, vary interior blocks, omit non-bridges and turn several
 // omitted links into residential spurs. No special generator-only routing.
-function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved){
+function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved,extraWidth){
   const byNode=new Map(nodes.map(n=>[n.id,n])),round=x=>Math.round(x*100)/100;
   for(let z=1;z<n-1;z++)for(let x=1;x<n-1;x++){
     const p=byNode.get('n-'+x+'-'+z);
@@ -263,7 +267,19 @@ function generateIrregularBlocks(nodes,edges,lots,n,size,random,curved){
     accepted.push(l);shapes.push(g.bounds);
   }
   lots.splice(0,lots.length,...accepted);
-  return new Map(roads.map(e=>[e.id,e]));
+  const byRoad=new Map(roads.map(e=>[e.id,e]));
+  // Straight irregular plots have a 90 cm gap. Test using 40 cm on each
+  // side of a broad frontage, preserving the original road and lot centres.
+  // Only a design that needs the extra width will actually take it.
+  if(extraWidth)for(const [i,l] of lots.entries()){
+    const e=byRoad.get(l.road);
+    if(l.width<14||e.curved)continue;
+    const wider={...l,start:l.start-.4,width:l.width+.8};
+    const box=plotGeometry(wider,e).bounds;
+    if(!inside(box,bounds)||roadShapes.some(r=>overlap(r,box))||shapes.some((r,j)=>j!==i&&overlap(r,box)))continue;
+    shapes[i]=box;extraWidth.set(l.id,wider.width);
+  }
+  return byRoad;
 }
 
 export function compileStreets(streets,bounds,seed=42){
@@ -328,7 +344,7 @@ export function compileStreets(streets,bounds,seed=42){
   const driveByRoad=new Map(),access=[];
   for(const l of lots){
     const e=edges.get(l.road),b=byLot.get(l.id),nav=b?.navigation;
-    const offset=nav?.doorX??0,half=nav?.threshold?nav.portalWidth/2:P.lotApproach/2,setback=nav?.setback??b?.parking[0]?.setback??2;
+    const centre=l.frontageDistance,offset=nav?.doorX??0,half=nav?.threshold?nav.portalWidth/2:P.lotApproach/2,setback=nav?.setback??b?.parking[0]?.setback??2;
     if(b)l.entrance={...(nav.threshold??b.origin)};
     if(offset){
       // Shift the sidewalk spur along its road, not the plot or road itself.
@@ -355,11 +371,14 @@ export function compileStreets(streets,bounds,seed=42){
       approach.from=l.roadFront;approach.to=l.entrance;approaches.push(approach);
     }else approaches.push(e.strips(mid-half,R*l.side,mid+half,(R+setback)*l.side)[0]);
     for(const stall of b?.parking??[]){
-      const tangent=e.at(mid),dir=b.right.x*tangent.dx+b.right.z*tangent.dz;
-      const x0=dir>=0?stall.local.minX:stall.local.maxX,x1=dir>=0?stall.local.maxX:stall.local.minX;
+      // Bay coordinates are local to the shell. A side driveway can
+      // offset that shell, and the pedestrian entrance can be off-centre.
+      const tangent=e.at(centre),dir=b.right.x*tangent.dx+b.right.z*tangent.dz;
+      const left=(b.offsetX??0)+stall.local.minX,right=(b.offsetX??0)+stall.local.maxX;
+      const x0=dir>=0?left:right,x1=dir>=0?right:left;
       // Keep a full-width access mouth even if a lot is turned slightly
       // relative to the road; the connector meets its actual bay.
-      const sign=dir>=0?1:-1,s0=mid+x0*sign,s1=mid+x1*sign;
+      const sign=dir>=0?1:-1,s0=centre+x0*sign,s1=centre+x1*sign;
       const roadKey=l.road+':'+l.side,parts=e.strips(s0,A*l.side,s1,R*l.side),walkParts=e.strips(s0,(A+P.curb+P.verge)*l.side,s1,R*l.side),p=e.at((s0+s1)/2,A*l.side);
       const drive={id:stall.id+':driveway',road:l.road,side:l.side,s0,s1,
         bounds:parts.length===1?parts[0]:{minX:Math.min(...parts.map(p=>p.minX)),minZ:Math.min(...parts.map(p=>p.minZ)),maxX:Math.max(...parts.map(p=>p.maxX)),maxZ:Math.max(...parts.map(p=>p.maxZ))},
@@ -375,6 +394,9 @@ export function compileStreets(streets,bounds,seed=42){
         rearAxle:{x:stall.center.x+stall.front.x*(VEHICLE_PROFILES.car.front-VEHICLE_PROFILES.car.rear)/-2,z:stall.center.z+stall.front.z*(VEHICLE_PROFILES.car.front-VEHICLE_PROFILES.car.rear)/-2}});
       if(frame)for(const p of connector(s0,s1,x0,x1,setback).pieces)surface('asphalt',p,'parking');
       else strip('asphalt',e,s0,R*l.side,s1,(R+setback)*l.side,'parking');
+      // A side bay continues behind the facade. Garage floors belong to
+      // the building, so their exterior paving stops at the garage door.
+      if(stall.local.minZ<0&&!stall.local.garage)surface('asphalt',oriented(b.origin,b.right,b.front,{...stall.local,maxZ:0}),'parking');
       if(b.kind!=='home'){
         if(frame){
           const r=stall.local;
@@ -534,10 +556,10 @@ export function validateBuildingCorridors(buildings,pedestrian){
       const k=key(x,z);let bucket=cells.get(k);if(!bucket)cells.set(k,bucket=[]);bucket.push(l);
     }
   }
-  for(const l of pedestrian.links){
+  for(const [i,l] of pedestrian.links.entries()){
     index(l,l.safe);for(const p of l.pockets??[])index(l,p);
     if(l.kind==='interior'){
-      let a=interiors.get(l.building);if(!a)interiors.set(l.building,a=[]);a.push(l);
+      let a=interiors.get(l.building);if(!a)interiors.set(l.building,a=[]);a.push(i);
     }
   }
   const margin=WALK_RADIUS,seen=new Set();
@@ -547,13 +569,19 @@ export function validateBuildingCorridors(buildings,pedestrian){
     seen.clear();
     for(let z=cell(minZ);z<=cell(maxZ);z++)for(let x=cell(minX);x<=cell(maxX);x++){
       for(const l of cells.get(key(x,z))??[]){
-        if(seen.has(l))continue;seen.add(l);
+        if(seen.has(l)||(l.level??0)!==(wall.level??0))continue;seen.add(l);
         if([l.safe,...(l.pockets??[])].some(r=>(r.points||wall.points)?overlap(r,wall,margin+1e-6,true):hit(r)))error('pedestrian corridor intersects wall '+l.id+' / '+wall.id);
       }
     }
   }
   for(const b of buildings)for(const slot of b.slots){
     const p=slot.position;
-    if(!(interiors.get(b.id)??[]).some(l=>contains(l.safe,p.x,p.z)))error('unreachable furniture slot '+slot.id);
+    const link=interiors.get(b.id)?.find(i=>{
+      const l=pedestrian.links[i];
+      return !l.flight&&l.level===slot.level&&contains(l.safe,p.x,p.z);
+    });
+    if(link===undefined)error('unreachable furniture slot '+slot.id);
+    // The X/Z endpoint alone is ambiguous on stacked floors.
+    if(b.stairs)slot.link=link;
   }
 }

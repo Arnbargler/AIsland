@@ -48,8 +48,8 @@ export class StreetWalking {
         const d=i=>(k.x[i]-b.origin.x)**2+(k.z[i]-b.origin.z)**2;
         return d(i)-d(j)||k.id[i]-k.id[j];
       });
-      const targets=b.slots.filter(s=>s.role==='sleep').map(s=>s.position);
-      for(const [n,i] of order.slice(0,targets.length).entries())if(this.plan(i,targets[n].x,targets[n].z)){
+      const targets=b.slots.filter(s=>s.role==='sleep');
+      for(const [n,i] of order.slice(0,targets.length).entries())if(this.plan(i,targets[n].position.x,targets[n].position.z,targets[n].link)){
         used.add(i);this.initialHomeVisits++;
       }
     }
@@ -170,7 +170,9 @@ export class StreetWalking {
   findPlanUntimed(i,x,z,targetHint,avoid){
     const k=this.k,n=this.net,source=k.walkLink[i],src=n.links[source];
     if(!src)return false;
-    const target=walkPoint(src,x,z)?source:n.links[targetHint]&&walkPoint(n.links[targetHint],x,z)?targetHint:n.links.findIndex(l=>walkPoint(l,x,z));
+    const hint=n.links[targetHint];
+    const target=(!hint||hint.level===src.level)&&walkPoint(src,x,z)?source:
+      hint&&walkPoint(hint,x,z)?targetHint:n.links.findIndex(l=>walkPoint(l,x,z));
     if(target<0)return false;
     if(source===target&&this.clear(i,k.x[i],k.z[i],x,z)&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
     const dst=n.links[target],N=n.points.length,dist=new Float64Array(N).fill(Infinity),parent=new Int32Array(N).fill(-1),via=new Int32Array(N).fill(-1);

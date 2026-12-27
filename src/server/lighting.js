@@ -5,9 +5,9 @@ import {daylightAt} from '../shared/daylight.js';
 import {profileHash} from './personality.js';
 const COOLDOWN=20*60,REACH=1.65;
 const dark=(clock,preferences)=>daylightAt(clock.hour,clock).ambient<preferences.lightThreshold;
-function roomFor(b,p){
+function roomFor(b,p,level){
   const x=p.x-b.origin.x,z=p.z-b.origin.z;
-  return roomAt(b,x*b.right.x+z*b.right.z,x*b.front.x+z*b.front.z)?.id;
+  return roomAt(b,x*b.right.x+z*b.right.z,x*b.front.x+z*b.front.z,level)?.id;
 }
 // Stable preferences are derived from resident traits and an independent seed;
 // no extra draws from movement, domestic or shop decision RNG.
@@ -30,10 +30,10 @@ export class Lighting{
       for(const c of b.lighting.circuits)this.circuits.set(c.id,{...c,building:b.id,on:c.initial,lastBy:null,lastTick:-1,version:0});
       for(const sw of b.lighting.switches){
         this.switches.set(sw.id,sw);
-        const link=links.get(b.id)?.find(i=>walkPoint(n.links[i],sw.approach.x,sw.approach.z));
-        if(link!==undefined&&staticClear(k.world,sw.approach.x,sw.approach.z,sw.approach.x,sw.approach.z)&&this.reach(b,sw.approach,sw.position,sw.support)){
+        const link=links.get(b.id)?.find(i=>!n.links[i].flight&&n.links[i].level===sw.level&&walkPoint(n.links[i],sw.approach.x,sw.approach.z));
+        if(link!==undefined&&staticClear(k.world,sw.approach.x,sw.approach.z,sw.approach.x,sw.approach.z)&&this.reach(b,sw.approach,sw.position,sw.support,sw.level)){
           const dx=sw.position.x-sw.approach.x,dz=sw.position.z-sw.approach.z,d=Math.hypot(dx,dz);
-          group.push({id:sw.id,building:b.id,role:'control',device:'switch',circuit:sw.circuit,room:sw.room,kind:sw.kind,
+          group.push({id:sw.id,level:sw.level,building:b.id,role:'control',device:'switch',circuit:sw.circuit,room:sw.room,kind:sw.kind,
             position:sw.approach,link,facing:d?{x:dx/d,z:dz/d}:b.front});
         }
       }
@@ -42,23 +42,23 @@ export class Lighting{
       if(b.kind==='home')for(const w of b.windows){
         let best=null;
         for(const i of links.get(b.id)??[]){
-          const l=n.links[i];if(l.kind!=='interior')continue;
+          const l=n.links[i];if(l.kind!=='interior'||l.flight||l.level!==w.level)continue;
           const a=n.points[l.a],q=n.points[l.b],dx=q.x-a.x,dz=q.z-a.z;
           for(const target of w.reachPoints){
             const t=Math.max(0,Math.min(1,((target.x-a.x)*dx+(target.z-a.z)*dz)/(l.length*l.length)));
             const p={x:a.x+t*dx,z:a.z+t*dz},d=Math.hypot(p.x-target.x,p.z-target.z);
-            if(d>= (best?.d??Infinity)||!walkPoint(l,p.x,p.z)||!this.reach(b,p,target)||!staticClear(k.world,p.x,p.z,p.x,p.z))continue;
+            if(d>= (best?.d??Infinity)||!walkPoint(l,p.x,p.z)||!this.reach(b,p,target,null,w.level)||!staticClear(k.world,p.x,p.z,p.x,p.z))continue;
             best={position:p,link:i,d};
           }
         }
-        if(best)group.push({id:w.id,building:b.id,role:'control',device:'curtain',position:best.position,link:best.link});
+        if(best)group.push({id:w.id,level:w.level,building:b.id,role:'control',device:'curtain',position:best.position,link:best.link});
       }
       this.slots.set(b.id,group);
     }
   }
   // A lamp's own tabletop can support the target. Movement still checks
   // the complete footprint of every furnishing, including this one.
-  reach(b,p,target,support){return Math.hypot(p.x-target.x,p.z-target.z)<=REACH&&!b.walls.some(a=>(!support||a.id!==support)&&hitsRect(p.x,p.z,target.x,target.z,a,.02));}
+  reach(b,p,target,support,level){return Math.hypot(p.x-target.x,p.z-target.z)<=REACH&&!b.walls.some(a=>a.level===level&&(!support||a.id!==support)&&hitsRect(p.x,p.z,target.x,target.z,a,.02));}
   set(id,on,source='player',actor=null){
     const sw=this.switches.get(id),c=sw&&this.circuits.get(sw.circuit);
     if(!c||typeof on!=='boolean')throw Error('Invalid light switch or state');
@@ -76,7 +76,7 @@ export class Lighting{
       if(id===actor||!k.slots.has(id))continue;
       const i=k.slots.get(id),a=k.activities?.people.get(id);
       if((a?.kind==='sleep'&&a.phase==='using')!==sleeping)continue;
-      if(roomFor(b,{x:k.x[i],z:k.z[i]})===room)return true;
+      if(roomFor(b,{x:k.x[i],z:k.z[i]},k.street.net.links[k.walkLink[i]]?.level)===room)return true;
     }
     return false;
   }
@@ -85,7 +85,7 @@ export class Lighting{
     if(!b||i<0||i>=k.count||l?.building!==b.id)return false;
     const door=b.navigation.threshold??b.origin;
     const inside=l.kind==='interior'||l.kind==='doorway'&&(p.x-door.x)*b.front.x+(p.z-door.z)*b.front.z<-.35;
-    if(!inside||!this.reach(b,p,sw.position,sw.support))return false;
+    if(!inside||l.level!==sw.level||!this.reach(b,p,sw.position,sw.support,sw.level))return false;
     if(sw.room&&this.occupied(b,sw.room,k.id[i],on)){
       if(!on)this.counters.protectedOff++;
       return false;
@@ -109,8 +109,8 @@ export class Lighting{
     const k=this.k,b=this.buildings.get(home),resident=k.residents?.people.get(id);
     if(!b||resident?.home?.unitId!==b.lighting.unit)return null;
     const s=this.person(id),slots=this.slots.get(home),p=s.preferences,night=dark(k.clock,p),t=resident.traits;
-    const i=k.slots.get(id),here=roomFor(b,{x:k.x[i],z:k.z[i]});
-    const room=target?roomFor(b,target.position):here;
+    const i=k.slots.get(id),here=roomFor(b,{x:k.x[i],z:k.z[i]},k.street.net.links[k.walkLink[i]]?.level);
+    const room=target?roomFor(b,target.position,target.level):here;
     const due=slot=>s.last[slot.id]===undefined||k.clock.second-s.last[slot.id]>=COOLDOWN;
     const state=slot=>this.circuits.get(slot.circuit);
     const stage=(slot,on,reason)=>({slot,on,reason,version:state(slot).version,night});

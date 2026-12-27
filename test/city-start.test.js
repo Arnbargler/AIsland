@@ -11,10 +11,10 @@ import {decodeSnapshot} from '../src/shared/protocol.js';
 
 test('bare launch selects full LAN city; explicit layouts retain test presets and overrides',()=>{
   const {config,host,port,mode}=parseOptions([],{});
-  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',curvedRoads:true,irregularRoads:true,homes:500,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true,pedestrianRecovery:true});
+  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',curvedRoads:true,irregularRoads:true,homes:350,mediumHomes:150,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true,pedestrianRecovery:true});
   assert.equal(host,'0.0.0.0');assert.equal(port,8091);assert.equal(mode,'worker');
   const html=readFileSync(new URL('../src/client/index.html',import.meta.url),'utf8');
-  for(const [name,max] of [['homes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]])assert.match(html,new RegExp('id="'+name+'"[^>]*max="'+max+'"'));
+  for(const [name,max] of [['homes',MAX_TEST_HOMES],['mediumHomes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]])assert.match(html,new RegExp('id="'+name+'"[^>]*max="'+max+'"'));
   assert.deepEqual(parseOptions(['--layout=primitive'],{}).config,DEFAULT_CONFIG);
   assert.equal(parseOptions(['--layout=primitive'],{}).host,'127.0.0.1');
   const old=parseOptions(['--layout=streets'],{}).config;
@@ -31,6 +31,13 @@ test('bare launch selects full LAN city; explicit layouts retain test presets an
   assert.equal(parseOptions(['--shops=0'],{}).config.activities,undefined);
   assert.throws(()=>parseOptions(['--shops=0','--activities=1'],{}),/activities require/);
   assert.throws(()=>parseOptions(['--homes=501'],{}),/home count/);
+  assert.equal(parseOptions(['--homes=12'],{}).config.mediumHomes,undefined);
+  assert.equal(parseOptions(['--medium-homes=3'],{}).config.homes,undefined);
+  assert.equal(parseOptions(['--layout=streets'],{MEDIUM_HOMES:'3'}).config.mediumHomes,3);
+  assert.equal(parseOptions(['--homes=350','--medium-homes=150'],{MEDIUM_HOMES:'42'}).config.mediumHomes,150);
+  for(const n of [-1,1.1,501])assert.throws(()=>parseOptions(['--medium-homes='+n],{}),/home count/);
+  assert.throws(()=>parseOptions(['--layout=primitive','--medium-homes=1'],{}),/home count/);
+  assert.throws(()=>parseOptions(['--homes=350','--medium-homes=151'],{}),/home count/);
   assert.throws(()=>parseOptions(['--shops=101'],{}),/shop count/);
 });
 
@@ -74,6 +81,9 @@ test('worker can reset to the full city, deliver its large world, expose residen
     assert.equal(world.definition.streets.buildings.length,600);
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('home-')).length,500);
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('shop-')).length,100);
+    assert.equal(world.config.mediumHomes,150);
+    for(const id of ['juniper-v1','canyon-v1','driftwood-v1'])
+      assert.equal(world.definition.streets.buildings.filter(p=>p.recipe===id).length,50);
     assert.equal(world.config.residents,true);assert.equal(world.config.activities,true);assert.equal(world.config.freeWalking,true);
     const frame=a.frames.find(f=>f.revision===2);assert.equal(frame.count,1000);assert.equal(frame.vehicleCount,550);
     assert.ok(a.order.findIndex(([kind,rev])=>kind==='world'&&rev===2)<a.order.findIndex(([kind,rev])=>kind==='frame'&&rev===2));
