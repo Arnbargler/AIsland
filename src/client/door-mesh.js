@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {DOOR_THICKNESS,doorHinges,doorLeafPose,doorLeafWidth,doorPivotZ} from '../shared/doors.js';
+import {exteriorDoorFrames,DOOR_THICKNESS,doorHinges,doorLeafPose,doorLeafWidth,doorPivotZ} from '../shared/doors.js';
 import {FLOOR_THICKNESS} from '../shared/surface-relief.js';
 import {HOME_FINISHES} from '../shared/home-finishes.js';
 import {visualTheme,themeTint} from '../shared/visual-themes.js';
@@ -34,7 +34,7 @@ function leafGeometry(){
 }
 
 // A single material for both faces and all finishes. Only the inside face
-// sees the entry's indirect light. The sign of the room index identifies
+// sees the adjacent room's indirect light. The sign of the room index identifies
 // the mirrored leaf. The reveals fade out below a pixel at street distance.
 function leafMaterial(lighting){
   const m=new THREE.MeshStandardMaterial({name:'exterior-door',vertexColors:true,roughness:.66,shadowSide:THREE.DoubleSide});
@@ -67,12 +67,12 @@ function leafMaterial(lighting){
 
 export function makeDoorMesh(buildings,lighting){
   // Pack only the actual leaves. A ray hit identifies a leaf, while
-  // animation and network updates address the building's whole entrance.
-  const first=new Uint32Array(buildings.length);
+  // animation and network updates address one complete entrance.
+  const entries=buildings.flatMap(exteriorDoorFrames),first=new Uint32Array(entries.length);
   let count=0;
-  buildings.forEach(({door},i)=>{first[i]=count;count+=doorHinges(door).length;});
-  const owner=new Uint32Array(count),buildingIndex=instanceId=>owner[instanceId];
-  if(!count)return {meshes:[],buildingIndex,setOpen(){},flush(){},dispose(){}};
+  entries.forEach(({door},i)=>{first[i]=count;count+=doorHinges(door).length;});
+  const owner=new Uint32Array(count),entranceIndex=instanceId=>owner[instanceId];
+  if(!count)return {entries,meshes:[],entranceIndex,setOpen(){},flush(){},dispose(){}};
   const geometry=leafGeometry(),material=leafMaterial(lighting);
   const mesh=new THREE.InstancedMesh(geometry,material,count),matrix=new THREE.Matrix4();
   mesh.name='exterior-doors';
@@ -81,7 +81,7 @@ export function makeDoorMesh(buildings,lighting){
   const theme=visualTheme(),color=new THREE.Color(),bounds=new THREE.Box3();
   let dirty=false;
   function setOpen(index,fraction){
-    const b=buildings[index],{height}=b.door,sides=doorHinges(b.door);
+    const b=entries[index],{height}=b.door,sides=doorHinges(b.door);
     // Overlap only the meeting seam of a pair by 0.2 mm when closed.
     // Rounding hinge positions to Float32 can leave a click-through gap.
     const reach=doorLeafWidth(b.door)+(sides.length===2 ? .0001*(1-fraction) : 0);
@@ -99,11 +99,13 @@ export function makeDoorMesh(buildings,lighting){
   function flush(){
     if(dirty){mesh.instanceMatrix.needsUpdate=true;dirty=false;}
   }
-  buildings.forEach((b,i)=>{
-    const {center,width,height}=b.door,id=b.appearance?.roles.door;
+  entries.forEach((b,i)=>{
+    const home=b.building??b;
+    const {center,width,height}=b.door,id=home.appearance?.roles.door;
     color.setHex(id?themeTint(theme,id,HOME_FINISHES[id].color):theme.materialColors['shop-green']);
-    const sides=doorHinges(b.door),dx=center.x-b.origin.x,dz=center.z-b.origin.z;
-    const room=lighting?.zoneAt(b,dx*b.right.x+dz*b.right.z,dx*b.front.x+dz*b.front.z-.1)??0;
+    // Sample just inside this doorway in the original floor-plan frame.
+    const sides=doorHinges(b.door),dx=center.x-home.origin.x-.1*b.front.x,dz=center.z-home.origin.z-.1*b.front.z;
+    const room=lighting?.zoneAt(home,dx*home.right.x+dz*home.right.z,dx*home.front.x+dz*home.front.z)??0;
     const grooves=b.kind==='shop'?1:id==='honey-oak'?(sides.length===1?-9:-6):id==='deep-teal'?5:4;
     for(let j=0;j<sides.length;j++){
       const leaf=first[i]+j;
@@ -125,5 +127,5 @@ export function makeDoorMesh(buildings,lighting){
   mesh.instanceMatrix.clearUpdateRanges();
   flush();
   function dispose(){mesh.removeFromParent();mesh.dispose();geometry.dispose();material.dispose();}
-  return {meshes:[mesh],buildingIndex,setOpen,flush,dispose};
+  return {entries,meshes:[mesh],entranceIndex,setOpen,flush,dispose};
 }

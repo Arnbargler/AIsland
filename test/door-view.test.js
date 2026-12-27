@@ -6,7 +6,7 @@ import {makeBuildingView} from '../src/client/building-view.js';
 import {makeActorShadows} from '../src/client/shadow-passes.js';
 import {makeShadowGeometry} from '../src/client/shadow-geometry.js';
 import {createWalkCamera,createWalkSpace,WALK_RADIUS} from '../src/client/walk-camera.js';
-import {DOOR_REACH,DOOR_SWING_SECONDS,crossesDoor,doorPivotZ} from '../src/shared/doors.js';
+import {exteriorDoorFrames,DOOR_REACH,DOOR_SWING_SECONDS,crossesDoor,doorPivotZ} from '../src/shared/doors.js';
 import {compileWorld,generateWorld} from '../src/shared/world.js';
 import {BUILDING_CATALOG} from '../src/shared/buildings.js';
 
@@ -200,4 +200,45 @@ test('moving leaves cast live local shadows, far doors stay out of the light pas
       actors.end();tiles.end();assert.ok(leaf.castShadow);
     }
   }finally{actors.dispose();tiles.dispose();view.dispose();dummy.dispose();dummy.material.dispose();dummy.geometry.dispose();}
+});
+
+test('backyard doors use the rear room light, inward swing and first-person click clearance',()=>{
+  const w=compileWorld(generateWorld({seed:42,layout:'streets',size:500,irregularRoads:true,curvedRoads:true,mediumHomes:4}));
+  const homes=w.streetGeometry.buildings,view=makeBuildingView(homes,undefined,undefined,{themeManaged:true});
+  const {doors}=view,space=createWalkSpace(w.bounds,homes.flatMap(b=>b.walls),WALK_RADIUS,doors,homes);
+  try{
+    assert.equal(doors.meshes.length,1);
+    const [mesh]=doors.meshes;
+    assert.equal(mesh.count,8);
+    view.realShadows(true);
+    assert.ok(mesh.castShadow&&mesh.receiveShadow);
+    for(const [i,b] of homes.entries()){
+      const [,rear]=exteriorDoorFrames(b),{id}=b.rearDoor,recipe=BUILDING_CATALOG[b.recipe];
+      const zone=view.lighting.zoneAt(b,recipe.rearDoor.x,recipe.rearDoor.z+.1);
+      assert.ok(zone>0);
+      assert.equal(mesh.geometry.attributes.lightZone.getX(2*i+1),-zone);
+      const inside=at(rear,0,-1.85),outside=at(rear,0,.75);
+      doors.snapshot({sequence:0,open:[b.door.id],held:[]});
+      assert.equal(space.clear(inside.x,inside.z,outside.x,outside.z),false);
+      for(const dir of [1,-1]){
+        const near=ray(rear,0,doorPivotZ(rear)-dir*1.35,dir);
+        const far=ray(rear,0,doorPivotZ(rear)-dir*1.65,dir);
+        assert.deepEqual(view.pickDoor(near,true),{id,open:false,held:false,requested:true,tooFar:false});
+        assert.equal(view.pickDoor(far,true)?.tooFar,true);
+      }
+      doors.apply({sequence:1,changes:[{id,open:true,held:false}]});
+      doors.update(1,at(rear,0,-.63));
+      assert.ok(doors.obstructed);
+      doors.update(1,inside);
+      assert.equal(doors.state(id).t,1);
+      assert.equal(doors.state(b.door.id).t,1);
+      assert.ok(space.clear(inside.x,inside.z,outside.x,outside.z),b.recipe);
+      const tip=at(rear,-.55,doorPivotZ(rear)-1.04);
+      assert.ok(doors.blocked(tip.x,tip.z,tip.x,tip.z,WALK_RADIUS));
+      doors.apply({sequence:2,changes:[{id,open:false,held:false}]});
+      doors.update(1,outside);
+      assert.equal(doors.state(id).t,0);
+      assert.equal(doors.state(b.door.id).t,1);
+    }
+  }finally{view.dispose();}
 });

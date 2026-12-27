@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {BUILDING_CATALOG,compileBuildings,transformPoint} from '../src/shared/buildings.js';
 import {STOREY_HEIGHT} from '../src/shared/storeys.js';
+import {exteriorDoorFrames,doorLeafPose,DOOR_HALF_DEPTH,doorHinges,crossesDoor} from '../src/shared/doors.js';
+import {oriented,overlap} from '../src/shared/planar.js';
+import {roomAt} from '../src/shared/lighting.js';
+import {WALK_RADIUS} from '../src/shared/mobility.js';
 import {FLOOR_THICKNESS} from '../src/shared/surface-relief.js';
 import {HOME_FINISHES} from '../src/shared/home-finishes.js';
 import {homeAppearance} from '../src/client/home-appearance.js';
@@ -26,6 +30,28 @@ for(const [id,width,depth,storeys,roof,accent,door] of designs)test(id+' shell, 
   assert.equal(b.appearance.roles.door,door);
   assert.equal(b.door.leaves,1);
   assert.equal(b.door.width,1.10);
+  const rear=b.rearDoor,entry=r.navigation.nodes.find(p=>p.id==='rear-inside');
+  assert.equal(rear.width,b.door.width);assert.equal(rear.height,b.door.height);
+  assert.equal(rear.leaves,1);
+  assert.equal(entry.x,r.rearDoor.x);assert.equal(r.rearDoor.z,-depth);
+  assert.ok(['kitchen','hall'].includes(roomAt(b,entry.x,entry.z).use));
+  assert.ok(r.navigation.links.some(([a,b])=>a===entry.id||b===entry.id));
+  const jambs=parts.filter(p=>p.doorSide==='back'&&p.solid);
+  assert.equal(jambs.length,2);
+  assert.ok(jambs.every(p=>p.minZ < -depth && p.maxZ <= -depth+rear.jambDepth+1e-6));
+  assert.ok(Math.abs(jambs[1].minX-jambs[0].maxX-rear.width)<1e-6);
+  // Sample the actual inward swing from the pivot to the pull. The rear
+  // panel must clear the kitchen, any room divider and the control stances.
+  const frame=exteriorDoorFrames(b).find(f=>f.door===rear),[hinge]=doorHinges(rear);
+  for(let i=0;i<=18;i++){
+    const p=doorLeafPose(frame,hinge,i/18),c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+    const leaf=oriented(p,{x:c,z:-s},{x:s,z:c},{minX:0,maxX:rear.width,minZ:-DOOR_HALF_DEPTH,maxZ:DOOR_HALF_DEPTH});
+    for(const wall of b.walls)if(!wall.level&&!wall.id.includes(':rear-door-'))assert.ok(!overlap(leaf,wall),wall.id);
+    for(const target of [...b.lighting.switches,...b.slots])if(!target.level){
+      const {x,z}=target.approach??target.position;
+      assert.ok(!crossesDoor(frame,i/18,x,z,x,z,WALK_RADIUS),target.id);
+    }
+  }
   assert.equal(parts.some(p=>p.id==='garage-panel'&&p.solid),!!r.parking[0].garage);
   for(const p of parts)if(p.finishRole)assert.ok(HOME_FINISHES[p.finish],p.id);
   const view=makeBuildingView([b],undefined,undefined,{themeManaged:true});

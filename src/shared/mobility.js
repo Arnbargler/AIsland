@@ -1,3 +1,4 @@
+import {yardPaths} from './yard-paths.js';
 import {junctionGeometry,portPoint,plus,scale,cross,translated,hasMarkedCrossings} from './junctions.js';
 import {arm,bendRoad,laneSamples,motionPose} from './road-path.js';
 import {contains as shapeContains,span,worldPoint,corridor,polygon,coveredSegment,overlap} from './planar.js';
@@ -173,6 +174,32 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
             links[k].building=building.id;
             if(points[nodes.get(a)].level)links[k].level=1;
             if(flight)Object.assign(links[k],{flight,stairs:building.stairs});
+          }
+          if(building.rearDoor){
+            const rear=building.rearDoor,y=building.yard,{landing,paths,slots}=yardPaths(building,WALK_RADIUS);
+            y.slots=slots;
+            const start=add(y.id+':landing',landing.x,landing.z),end=nodes.get('rear-inside');
+            if(end===undefined)throw Error('Missing interior rear access '+building.id);
+            const gate=link(y.id+':doorway',start,end,'doorway',Math.min(.94,rear.width-.08,y.depth-.01));
+            Object.assign(links[gate],{building:building.id,yard:true,door:rear.id,
+              threshold:{...rear.center,front:{x:-building.front.x,z:-building.front.z}}});
+            // A rear landing has a clear strip along the wall. Let an
+            // incoming walker step to either side before passing someone
+            // leaving the house. Validate this pocket like any other path.
+            if(y.depth>=1.5){
+              const side=d=>({x:landing.x-d*building.right.x,z:landing.z-d*building.right.z});
+              const left=side(-.93),right=side(.93);
+              links[gate].passing={landing,left,right};
+              links[gate].pockets=[corridor(left,right,.18)];
+            }
+            const junctions=new Map([['landing',start]]);
+            for(const {from,to,x,z,width,slot} of paths){
+              const dest=add(y.id+':path:'+to,x,z);
+              const path=link(y.id+':guide:'+to,junctions.get(from),dest,'yard',width);
+              Object.assign(links[path],{building:building.id,yard:true});
+              if(slot)slot.link=path;
+              else junctions.set(to,dest);
+            }
           }
         }else{
           const back=add(building.id+':room',nav.back.x,nav.back.z);

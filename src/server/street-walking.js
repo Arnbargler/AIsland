@@ -11,6 +11,33 @@ const hasNode=(l,n)=>l.a===n||l.b===n;
 export class StreetWalking {
   constructor(kernel,network){
     this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.intents=kernel.config.pedestrianRecovery?new Array(kernel.x.length):null;this.entries=0;this.exits=0;this.initialVisits=0;this.initialHomeVisits=0;this.homeEntries=0;this.homeExits=0;this.homes=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').length;this.bedSlots=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;this.homeIds=new Set(kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').map(b=>b.id));this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
+    // The yard is a private branch. After a visit, return through the
+    // threshold to a real indoor aisle before ordinary roaming resumes.
+    this.yardReturns=new Map();
+    const yards=kernel.world.streetGeometry.buildings.filter(b=>b.yard).map(b=>b.yard);
+    if(yards.length)this.gardens={
+      yards:yards.length,open:yards.filter(y=>!y.items.some(p=>p.kind==='screen')).length,
+      seats:yards.reduce((n,y)=>n+y.seats.length,0),
+      plants:yards.reduce((n,y)=>n+y.slots.filter(s=>s.role==='garden').length,0)
+    };
+    for(const l of network.links)if(l.yard&&l.kind==='doorway'){
+      const link=network.adj[l.b].find(j=>network.links[j].kind==='interior');
+      const aisle=network.links[link];
+      this.yardReturns.set(l.building,{link,point:network.points[other(aisle,l.b)]});
+    }
+    // In a home with two exits, keep idle strolls on the way to the
+    // street. Dead ends by the fridge, seats and back door are for
+    // deliberate visits. Cache the way out once for each indoor node.
+    this.toStreet=new Map();
+    if(kernel.config.life)for(const [i,l] of network.links.entries()){
+      if(l.kind!=='doorway'||l.yard||!this.yardReturns.has(l.building))continue;
+      const queue=[l.b];this.toStreet.set(l.b,i);
+      for(const at of queue)for(const j of network.adj[at]){
+        const path=network.links[j],to=other(path,at);
+        if(path.kind!=='interior'||this.toStreet.has(to))continue;
+        this.toStreet.set(to,j);queue.push(to);
+      }
+    }
   }
   spawn(random){
     const n=this.net,at=random()*n.spawnLength;
@@ -66,7 +93,7 @@ export class StreetWalking {
       const l=this.net.links[k.walkLink[i]],t=l.threshold;
       if(l.kind==='interior'||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0)){inside++;if(this.homes&&this.homeIds.has(l.building))homeInside++;}
     }
-    return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
+    return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,...(this.gardens?{gardens:this.gardens}:{}),...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
   }
   remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;if(this.intents){this.intents[i]=this.intents[last];this.intents[last]=undefined;}}
   assign(i,steps,intent='required'){
@@ -106,6 +133,11 @@ export class StreetWalking {
     try{return this.chooseUntimed(i,strict);}finally{timing.add('tripSelection',t);}
   }
   chooseUntimed(i,strict){
+    const src=this.net.links[this.k.walkLink[i]];
+    if(src?.yard){
+      const {point,link}=this.yardReturns.get(src.building);
+      return this.plan(i,point.x,point.z,link);
+    }
     const memory=this.k.recovery?.memory,avoid=memory?.avoidance(this.k.id[i]);
     if(memory){
       for(let j=0;j<3;j++)if(this.chooseRoute(i,avoid,true))return true;
@@ -117,7 +149,9 @@ export class StreetWalking {
     const k=this.k,n=this.net,steps=[],memory=k.recovery?.memory;
     let link=k.walkLink[i],l=n.links[link],a=n.points[l.a],b=n.points[l.b];
     let x=k.x[i],z=k.z[i],at=k.randomFor(i)<.5?l.a:l.b,remain=12+k.randomFor(i)*33;
-    if(Math.hypot(x-n.points[at].x,z-n.points[at].z)<.3)at=other(l,at);
+    if(this.toStreet.get(l.b)===link)at=l.a;
+    else if(this.toStreet.get(l.a)===link)at=l.b;
+    else if(Math.hypot(x-n.points[at].x,z-n.points[at].z)<.3)at=other(l,at);
     if(avoid?.(link,{x,z},n.points[at])){
       const alternative=other(l,at);
       if(!avoid(link,{x,z},n.points[alternative]))at=alternative;
@@ -140,7 +174,16 @@ export class StreetWalking {
         steps.push(goal);
         return finish(steps);
       }
-      const choices=n.adj[at].filter(k=>k!==link&&!avoid?.(k,b,n.points[other(n.links[k],at)]));
+      const exit=this.toStreet.get(at);
+      const choices=n.adj[at].filter(j=>{
+        const path=n.links[j];
+        if(j===link||path.yard||exit!==undefined&&exit!==j)return false;
+        if(k.life&&path.homeApproach&&this.yardReturns.has(path.homeApproach)&&l.kind!=='doorway')return false;
+        return !avoid?.(j,b,n.points[other(path,at)]);
+      });
+      // An obstruction on the only way out is not a new destination.
+      // Let the ordinary retry policy handle it without a zero-length trip.
+      if(!choices.length&&exit!==undefined&&honorMemory)return false;
       // Endpoints at future doorways are legal destinations, not teleport
       // arrivals. Next trip leaves the same approach in the other direction.
       if(!choices.length){steps.push({link,x:b.x,z:b.z});return finish(steps);}
@@ -185,7 +228,10 @@ export class StreetWalking {
       const {node,cost}=pop();if(cost!==dist[node])continue;if(cost>=bestCost)break;if(avoid&&++visited>MEMORY_POLICY.maxSearchNodes)return false;
       if((node===dst.a||node===dst.b)&&!avoid?.(target,n.points[node],{x,z})){const full=cost+Math.hypot(n.points[node].x-x,n.points[node].z-z);if(full<bestCost){best=node;bestCost=full;}}
       for(const edge of n.adj[node]){
-        const l=n.links[edge],next=other(l,node),d=cost+l.length;if(avoid?.(edge,n.points[node],n.points[next]))continue;
+        const l=n.links[edge];
+        // A private garden cannot shorten a trip between other places.
+        if(l.yard&&!(src.yard&&src.building===l.building||dst.yard&&dst.building===l.building))continue;
+        const next=other(l,node),d=cost+l.length;if(avoid?.(edge,n.points[node],n.points[next]))continue;
         if(d<dist[next]){dist[next]=d;parent[next]=node;via[next]=edge;push(next,d);}
       }
     }

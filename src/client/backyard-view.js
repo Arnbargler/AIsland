@@ -4,6 +4,13 @@ import {plantGeometry} from './garden-plants.js';
 
 const CELL=96;
 const cedar=[0xa66942,0xb57a4e,0xbc8053,0xa96e48];
+const finishes={
+  cedar:[0x835035,...cedar],
+  cream:[0xbbaa90,0xf3ead5,0xece1c7,0xf5edd9,0xf1e5cc],
+  walnut:[0x563827,0x775240,0x906047,0x814a39,0x8b5b44],
+  sage:[0x436052,0x74957b,0x7b9983,0x88a88b,0x7b9c7c],
+  blue:[0x325461,0x56838d,0x50808d,0x628d9b,0x5b8897]
+};
 const limestone=[0xdbc6a1,0xd2ba99,0xe2caa5,0xd4c2a3];
 
 // All the detail stays inside the compiled rectangle. Rotate the whole
@@ -11,10 +18,37 @@ const limestone=[0xdbc6a1,0xd2ba99,0xe2caa5,0xd4c2a3];
 function hardscape(item,box){
   const {kind,width:w,depth:d,height:h}=item;
   if(kind==='screen'){
-    const length=Math.max(w,d),bays=Math.ceil(length/2.05);
-    for(let i=0;i<=bays;i++)box(-length/2+.06+i*(length-.12)/bays,h/2,0,.12,h,.14,0x835035);
-    for(let i=0;i<8;i++)box(0,.14+i*.164,0,length-.18,.148,.068,cedar[i%4]);
-    box(0,h-.074,0,length-.04,.068,.118,0x945631);
+    const length=Math.max(w,d),bays=Math.ceil(length/2.05),step=(length-.12)/bays;
+    const [post,...boards]=finishes[item.finish];
+    for(let i=0;i<=bays;i++)box(-length/2+.06+i*step,h/2,0,.12,h,.14,post);
+    if(item.style==='slats'){
+      for(let i=0;i<8;i++)box(0,.14+i*.164,0,length-.18,.148,.068,boards[i%4]);
+      box(0,h-.074,0,length-.04,.068,.118,boards[1]);
+    }else if(item.style==='rails'){
+      for(let i=0;i<3;i++)box(0,.22+i*.36,0,length-.18,.132,.09,boards[i]);
+    }else{
+      for(const y of [.15,.96])box(0,y,0,length-.18,.09,.1,boards[0]);
+      const run=step-.14,rise=.71;
+      for(let i=0;i<bays;i++)for(const sign of [-1,1]){
+        box((i+.5-bays/2)*step,.555,sign*.021,Math.hypot(run,rise),.076,.04,boards[2],sign*Math.atan2(rise,run));
+      }
+    }
+  }else if(kind==='bench'||kind==='chair'){
+    const [frame,...boards]=finishes[item.finish];
+    for(const side of [-1,1]){
+      const x=side*(w/2-.046);
+      box(x,h/2,.245,.075,h,.08,frame);
+      box(x,.30,-.225,.075,.60,.08,frame);
+      box(x,.62,0,.092,.05,.58,boards[2]);
+      box(x,.39,0,.07,.08,.52,frame);
+    }
+    for(let i=0;i<3;i++)box(0,.56+i*.131,.24,w-.14,.115,.052,boards[i]);
+    if(kind==='bench'){
+      for(let i=0;i<4;i++)box(0,.45,-.22+i*.12,w-.06,.05,.11,boards[i]);
+    }else{
+      box(0,.425,-.035,w-.07,.05,.49,frame);
+      box(0,.481,-.035,w-.164,.075,.48,0xf3c17c);
+    }
   }else if(kind==='trough'){
     box(0,h/2,0,w-.04,h-.06,d-.04,0x5d412a);
     for(let i=0;i<3;i++)box(0,.10+i*.108,0,w,.10,d,cedar[i]);
@@ -94,8 +128,8 @@ export function backyardMeshes(buildings){
         const id=kind+variant;
         if(!plants.has(id))plants.set(id,plantGeometry(kind,variant));
         parts.push({geometry:plants.get(id),transform:base.scale(scale.set(width,height,depth))});
-      }else hardscape(item,(x,y,z,w,h,d,tint)=>{
-        const transform=new THREE.Matrix4().makeTranslation(x,y,z).scale(scale.set(w,h,d)).premultiply(base);
+      }else hardscape(item,(x,y,z,w,h,d,tint,tilt=0)=>{
+        const transform=new THREE.Matrix4().makeRotationZ(tilt).setPosition(x,y,z).scale(scale.set(w,h,d)).premultiply(base);
         parts.push({geometry:cube,transform,tint});
       });
     }

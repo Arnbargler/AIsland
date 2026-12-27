@@ -14,6 +14,18 @@ A stable seed gives each Sim a preferred bedtime between 22:00 and 23:59 and a w
 
 Assigned clerks keep their initial commute. From 08:00 to 17:00 they prefer returning to their counter over discretionary visits when domestic needs permit. They can finish an ongoing conversation or trip before taking an ordinary exit route. From 17:00 to 20:00 Sims give a little more weight to meals, rest and social visits. Light and curtain decisions use the changing daylight and each Sim’s own threshold. N displays that threshold and the preferred sleep interval.
 
+## Backyard activities
+
+Residents of [medium houses](MEDIUM_HOUSES.md#backyards) consider their own yard from 07:00 until 20:00 while server daylight is at least 75%. The local sky preview does not affect their choices. Needs, unfinished meals and work take priority. Clerks with active shop assignments wait until 17:00. The initial opportunity is staggered by 5–95 game minutes. Choosing an outing defers the next opportunity by three to five game hours. Curiosity favours exploring, laziness favours a chair, and less lazy Sims favour gardening.
+
+| Activity | Typical game minutes | Target | Benefits |
+|---|---:|---|---|
+| Gardening | 18 | One shrub or group of flowers, including planter flowers | Comfort, privacy |
+| Exploring | 4 | A clear place to look around the lawn | Comfort, privacy |
+| Relaxing outside | 25 | A chair or either side of a bench | Comfort, privacy, energy |
+
+Each destination has its own claim. The same clearance and facing rules as indoor furniture apply. Housemates can share a bench if both positions are free. A new outing waits while a housemate is making the trip. Sims walk through the rear door, start their timer on arrival and return through the door. Durations vary with laziness. The capsule shows the activity in **N** and faces the target. Seating and gardening have no dedicated animation yet. Plants do not grow or decay.
+
 ## Ownership
 
 - `Residents` remains the single writer of stable identity, personality, owning home, permanent bed assignment and job assignment.
@@ -32,8 +44,8 @@ All needs are satisfaction 0–100 (100 = satisfied, including hunger). Initial 
 | Energy | 4 | Sleep; limited rest |
 | Hygiene | 4 | Bathe or wash |
 | Social | 3 | Complete real existing shop conversations |
-| Comfort | 5 | Rest, sleep or bathe |
-| Privacy | 2 | Quiet domestic downtime at seat/bed |
+| Comfort | 5 | Rest, sleep, bathe or spend time in the yard |
+| Privacy | 2 | Quiet time at a seat, in bed or in the yard |
 
 `NEEDS` and `ACTIONS` in life.js define the rates and role-to-action table. Analytically compute `clamp(lastValue + elapsedGameHours * (activeGain - passiveDrain), 0, 100)` when consulted; only settle stored levels on transitions/decisions. Read-only stats/inspection compute current values without writing state. No per-tick need scans or per-resident decision loops. An action's gains accrue only after physical arrival; canceling before arrival earns nothing. Sleep targets roughly 93 energy and may extend to the preferred morning. Other durations vary ±10% by laziness around one minute retrieve, eight prepare, fifteen eat/bathe, four wash, thirty rest. Fridge/cooking/table stages are deliberately an abstract per-resident meal token, not household stocks or grocery purchases. Hunger is restored through actually spending time at the table, not just deciding to eat. The privacy value models domestic downtime away from public activities, not an exact count of people within the room. Existing completed shop chats give both participants +15 social satisfaction; aborted encounters are not credited. If lonely and not working, a resident can intentionally seek a nearby browsing slot; normal shop decisions and clerk/shopper conversation rules still decide what happens there. A conversation is not guaranteed just because the Sim visited.
 

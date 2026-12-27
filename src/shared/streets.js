@@ -563,7 +563,7 @@ export function validateBuildingCorridors(buildings,pedestrian){
     }
   }
   const margin=WALK_RADIUS,seen=new Set();
-  for(const b of buildings)for(const wall of b.walls){
+  for(const b of buildings)for(const wall of b.yard?[...b.walls,...b.yard.solids]:b.walls){
     const minX=wall.minX-margin-1e-6,maxX=wall.maxX+margin+1e-6,minZ=wall.minZ-margin-1e-6,maxZ=wall.maxZ+margin+1e-6;
     const hit=r=>r.minX<=maxX&&r.maxX>=minX&&r.minZ<=maxZ&&r.maxZ>=minZ;
     seen.clear();

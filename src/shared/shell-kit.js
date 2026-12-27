@@ -10,8 +10,14 @@ export function shellLevel(d,parts,level=0){
   const prefix=level?'upper-':'',base=level*H;
   const X=x=>x-width/2,Z=z=>z-depth;
   const entryZ=recess?.[2]??depth;
-  const door={x:X(entry),z:Z(entryZ),jambDepth:T,leaves:d.paired?2:1,clearWidth:d.paired?1.42:1.10,clearHeight:2.34};
-  const jambWidth=.09,halfOpening=door.clearWidth/2+jambWidth;
+  const jambWidth=.09;
+  function opening(x,z,paired=false){
+    const door={x:X(x),z:Z(z),jambDepth:T,leaves:paired?2:1,clearWidth:paired?1.42:1.10,clearHeight:2.34};
+    const half=door.clearWidth/2+jambWidth;
+    return {key:'door',a:x-half,b:x+half,doorway:door};
+  }
+  const entrance=opening(entry,entryZ,d.paired),door=entrance.doorway;
+  const rearEntrance=!level&&d.rearEntry!==undefined?opening(d.rearEntry,0):null;
   const porchLights=d.sconces.map(x=>[X(x),door.z+.131]);
   function part(id,material,x,y,z,u,v,w,props={}){
     parts.push({id:prefix+id,kind:'box',material,minX:X(x),minY:base+y,minZ:Z(z),maxX:X(u),maxY:base+v,maxZ:Z(w),
@@ -34,12 +40,13 @@ export function shellLevel(d,parts,level=0){
       if(a<cursor||b>end)throw Error('Overlapping opening '+key);
       if(a>cursor)wall(id+'-pier-'+key,cursor,0,a,H);
       if(doorway){
-        const h=door.clearHeight,jamb={finishRole:'door',solid:true};
+        const name=side==='back'?'rear-door':'front-door',h=doorway.clearHeight;
+        const trim={finishRole:'door',doorSide:side},jamb={...trim,solid:true};
         // A real aperture. Painted reveals end at the edge of the clear path.
-        box('front-door-left','house-trim',a,0,a+jambWidth,h,jamb);
-        box('front-door-right','house-trim',b-jambWidth,0,b,h,jamb);
-        box('front-door-cap','house-trim',a,h,b,h+.11,{finishRole:'door'});
-        wall('front-door-header',a,h+.11,b,H,{solid:false});
+        box(name+'-left','house-trim',a,0,a+jambWidth,h,jamb);
+        box(name+'-right','house-trim',b-jambWidth,0,b,h,jamb);
+        box(name+'-cap','house-trim',a,h,b,h+.11,trim);
+        wall(name+'-header',a,h+.11,b,H,{solid:false});
       }else if(garage){
         // The vehicle shutter is a closed solid. Recess the panel, with
         // separate slats and a painted reveal on the street side only.
@@ -74,6 +81,5 @@ export function shellLevel(d,parts,level=0){
   }
   const windows=name=>(elevation[name]??[]).map(([a,b,low=.83,high=2.24,bars=b-a>2?[.5]:[],transom=false],i)=>
     ({a,b,low,high,bars,transom,key:name+'-'+i}));
-  const entrance={key:'door',a:entry-halfOpening,b:entry+halfOpening,doorway:true};
-  return {part,strip,windows,door,entrance,porchLights};
+  return {part,strip,windows,door,entrance,rearEntrance,porchLights};
 }

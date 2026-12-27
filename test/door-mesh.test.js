@@ -34,7 +34,7 @@ test('one mixed door batch, both faces clickable, central seam sealed even on an
       for(const side of [-1,1]){
         assert.equal(hit(-width/4,side).instanceId,first);
         assert.equal(hit( width/4,side).instanceId,first+leaves-1);
-        for(const offset of [-width/4,0,width/4])assert.equal(view.buildingIndex(hit(offset,side).instanceId),i,b.recipe);
+        for(const offset of [-width/4,0,width/4])assert.equal(view.entranceIndex(hit(offset,side).instanceId),i,b.recipe);
       }
       view.setOpen(i,1);
       assert.deepEqual(mesh.instanceMatrix.updateRanges.at(-1),{start:first*16,count:leaves*16});

@@ -20,7 +20,7 @@ export function interiorPaths(recipe,spine){
 }
 function floorPaths(recipe,spine,level=0){
   const onFloor=p=>(p.level??0)===level;
-  const {width,depth,door,parts,id}=recipe;
+  const {width,depth,door,rearDoor,parts,id}=recipe;
   const walls=parts.filter(p=>p.solid&&onFloor(p));
   const furniture=compileFurniture(recipe.furniture.filter(onFloor),{id,storeys:recipe.stairs?2:1,origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1},
     walls,bounds:{minX:-width/2,maxX:width/2,minZ:-depth,maxZ:0}});
@@ -28,10 +28,16 @@ function floorPaths(recipe,spine,level=0){
   const obstacles=[...walls,...furniture.map(f=>f.bounds)].map(w=>expanded(w,WALK_RADIUS+.002));
   // Keep the interior branch points and control stances beyond the whole
   // inward swing. Only the straight threshold link should enter this area.
-  const pivot=door.z+doorPivotZ(recipe);
   if(recipe.stairs)obstacles.push(expanded(recipe.stairs,WALK_RADIUS+.002));
-  if(!level)obstacles.push(expanded({minX:door.x-door.clearWidth/2,maxX:door.x+door.clearWidth/2,
-    minZ:pivot-door.clearWidth/(door.leaves??1),maxZ:pivot},WALK_RADIUS+DOOR_HALF_DEPTH));
+  function reserveSwing(d,sign){
+    const pivot=d.z+sign*doorPivotZ({kind:recipe.kind,door:d}),tip=pivot-sign*d.clearWidth/d.leaves;
+    obstacles.push(expanded({minX:d.x-d.clearWidth/2,maxX:d.x+d.clearWidth/2,
+      minZ:Math.min(pivot,tip),maxZ:Math.max(pivot,tip)},WALK_RADIUS+DOOR_HALF_DEPTH));
+  }
+  if(!level){
+    reserveSwing(door,1);
+    if(rearDoor)reserveSwing(rearDoor,-1);
+  }
   const nodes=[],links=[],regions=[];
   function connect(point,anchors){
     let best;
@@ -58,6 +64,7 @@ function floorPaths(recipe,spine,level=0){
     nodes.push({id,x,z});
   }else nodes.push(inside);
   for(const [key,x,z] of spine)connect({id:key,x,z},nodes);
+  if(!level&&rearDoor)connect({id:'rear-inside',x:rearDoor.x,z:rearDoor.z+1.85},nodes);
   const anchors=nodes.slice();
   function serve(key,p){
     if(!regions.some(r=>contains(r,p.x,p.z)))connect({id:key,...p},anchors);

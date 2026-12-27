@@ -152,6 +152,12 @@ export function compileBuildings(placements,lots,ids,seed=42){
     const {x:doorX,z:doorZ=0,clearWidth:width,clearHeight:height,leaves=1,jambDepth=0}=recipe.door;
     if(![1,2].includes(leaves)||![doorX,doorZ,width,height,jambDepth].every(Number.isFinite)||jambDepth<0||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
     b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height,leaves,jambDepth};
+    if(recipe.rearDoor){
+      const {x,z,clearWidth:width,clearHeight:height,jambDepth=0,leaves=1}=recipe.rearDoor;
+      if(!b.yard||![x,z,width,height,jambDepth].every(Number.isFinite)||height<1.8||
+          width<.9||jambDepth<0||z!==-recipe.depth||Math.abs(x)+width/2>b.yard.width/2)fail('invalid rear entrance '+p.id);
+      b.rearDoor={id:b.id+':rear',center:transformPoint(b,x,z),width,height,jambDepth,leaves};
+    }
     b.navigation={outside:transformPoint(b,doorX,n.outside),inside:transformPoint(b,doorX,n.inside),back:transformPoint(b,doorX,n.back),
       ...(recipe.style?{threshold:b.door.center,doorX:doorX+offset,setback:recipe.frontSetback}:{}),
       portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...(p.level?{level:p.level}:{}),...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};

@@ -109,13 +109,15 @@ function juniper({ground,upper,stairs,entry,parkingSpace,table,lounge}){
   room('hall','hall','Hall',[3.67,3.5,8,5.05],[6.37,4.2],[5.39,3.585,0,1],[5.32,4.21]);
   room('living','living','Living room',[0,5.05,4.55,8.8],[2.7,6.85],[.185,5.36,1,0],[.87,5.12]);
   entry([4.55,5.05,8,8.8],[5.93,7.04]);
-  f('kitchen','kitchen-counter-v2',2.2,.49);f('fridge','fridge-v1',.55,1.25,1);
+  f('kitchen','kitchen-counter-v2',1.31,.49);f('fridge','fridge-v1',.51,1.25,1);
   f('wc-toilet','toilet-v2',4.2,.52);f('wc-sink','sink-v2',5.27,1.35,3);f('washer','washing-machine-v1',5.21,2.25,3);
   f('coat','wardrobe-196-v1',7.53,7.02,3);
-  table(1.89,3.47);lounge(3.7,6.93,.39,7.36);
+  // Diners stand at the table ends. Turn them away from the path
+  // between the lobby and the kitchen's garden door.
+  table(1.30,3.68,1);lounge(3.7,6.93,.39,7.36);
   path(['lobby',5.1,5.14],['wc-door',4.42,4.27],['wc',4.42,2.77],['laundry',4.35,1.66],
-    ['light-turn',3.58,4.78],['living-aisle',3.00,4.78],['sofa-side',2.78,6.03],['dining',3.11,3.65],['kitchen',3.11,1.76],
-    ['kitchen-aisle',1.78,2.02],['kitchen-west',.63,2.02],['table-west',.63,3.65],['window',.92,5.08]);
+    ['light-turn',3.58,4.78],['living-aisle',3.00,4.78],['sofa-side',2.78,6.03],['dining',3.11,3.65],['kitchen',3.11,2.08],
+    ['kitchen-aisle',2.25,1.92],['counter-turn',1.94,1.80],['counter',1.90,1.39],['window',.92,5.08]);
   const u=upper;
   u.wall('bath-side',3.67,.16,3.67,3.5);
   u.wall('primary-front',.16,3.5,2.24,3.5);u.wall('bath-west',3.37,3.5,3.84,3.5);u.wall('bath-east',4.92,3.5,5.64,3.5);
@@ -141,12 +143,16 @@ function juniper({ground,upper,stairs,entry,parkingSpace,table,lounge}){
 function canyon({ground,entry,parkingSpace,table,lounge}){
   const {wall,f,room,path,double,single,bath}=ground;
   parkingSpace(.35,4.5);
+  // A separate passage along the west double keeps trips to the yard
+  // outside every bedroom, including when the beds are occupied.
+  wall('garden-side',3.67,.16,3.67,2.44);wall('garden-jamb',3.67,3.60,3.67,4);
   wall('primary-side',5.03,.16,5.03,4);wall('single-side',7.94,.16,7.94,4);wall('bath-side',10.14,.16,10.14,4);
   wall('primary-front',.16,4,3.76,4);wall('single-jamb',4.88,4,5.29,4);wall('single-front',6.39,4,8.12,4);
   wall('bath-front',9.23,4,10.44,4);wall('double-front',11.55,4,13.84,4);
   wall('garage-jamb',3.6,4,3.6,4.21);wall('garage-side',3.6,5.31,3.6,10.04);
   wall('hall-front',6.87,5.38,13.84,5.38);
-  room('primary','bedroom','West double bedroom',[0,0,5.03,4],[2.64,2.46],[3.55,3.915,0,-1],[4.14,3.21]);
+  room('garden-hall','hall','Garden passage',[3.67,0,5.03,4],[4.34,2.26],[3.755,2.07,1,0],[4.34,2.10]);
+  room('primary','bedroom','West double bedroom',[0,0,3.67,4],[1.93,2.46],[3.55,3.915,0,-1],[3.19,3.01]);
   room('single','bedroom','Single bedroom',[5.03,0,7.94,4],[6.07,2.05],[5.115,3.46,1,0],[5.79,3.19]);
   room('bath','bath','Bathroom',[7.94,0,10.14,4],[8.83,2.05],[9.48,3.915,0,-1],[8.93,3.39]);
   room('double','bedroom','East double bedroom',[10.14,0,14,4],[12.03,2.46],[11.71,3.915,0,-1],[11.1,3.29]);
@@ -156,14 +162,14 @@ function canyon({ground,entry,parkingSpace,table,lounge}){
   entry([5.5,5.38,6.60,10.2],[5.82,8.87]);
   room('dining','kitchen','Dining',[6.60,5.38,9.57,10.2],[8.23,7.58],[7.18,5.465,0,1],[7.35,6.36]);
   room('living','living','Living room',[9.57,5.38,14,10.2],[11.63,7.78],[9.93,5.465,0,1],[9.6,6.24]);
-  double('primary',2.83,1.18);single('single',7.1,1.18);double('double',12.06,1.18);
-  f('desk','writing-desk-v1',.49,.82,1);f('wardrobe','wardrobe-152-v1',1.15,3.59,2);
+  double('primary',1.88,1.18);single('single',7.1,1.18);double('double',12.06,1.18);
+  f('desk','writing-desk-v1',2.48,3.65,2);f('wardrobe','wardrobe-152-v1',1.15,3.59,2);
   f('single-robe','wardrobe-112-v1',7.18,3.59,2);f('double-robe','wardrobe-196-v1',12.79,3.59,2);
   bath(7.94,0,2.2);
   f('kitchen','kitchen-counter-v2',4.03,6.64,1);f('fridge','fridge-v1',4.05,8.24,1);
   table(8.28,7.65,1);lounge(10.58,7.89,13.61);
   path(['kitchen',5.59,6.87],['hall-turn',5.84,4.71],['garage-door',4.33,4.71],['garage',2.71,4.71],['garage-bay',1.8,7.34],
-    ['primary',4.33,2.82],['primary-foot',1.41,2.82],['single',5.84,2.95],['bath-door',8.68,4.71],['bath',8.68,2.78],['tub',8.72,1.45],
+    ['garden-passage',4.34,3.01],['primary',3.19,3.01],['primary-foot',.57,2.74],['single',5.84,2.95],['bath-door',8.68,4.71],['bath',8.68,2.78],['tub',8.72,1.45],
     ['double-door',11,4.71],['double',10.8,2.78],['double-foot',13.34,2.78],['dining',6.92,7.63],['rear-seat',7.17,6.13],['front-seat',6.82,8.47],
     ['living',9.69,6.16],['living-aisle',9.69,9.56],['window',11.51,9.56],['sofa-side',11.51,8.29]);
 }
@@ -174,18 +180,19 @@ function driftwood({ground,upper,stairs,entry,parkingSpace,table,lounge}){
   path(['crossing',5.22,4.75],['stair-crossing',2.75,4.75],['stair-edge',2.28,4.16]);stairs(0,2.36,2.61);
   wall('bath-back',6.8,.16,6.8,1.22);wall('bath-jamb',6.8,2.36,6.8,2.6);
   wall('garage-back',6.8,2.6,10.24,2.6);wall('garage-jamb',6.8,2.6,6.8,4.58);wall('garage-side',6.8,5.68,6.8,8.64);
-  room('kitchen-dining','kitchen','Kitchen and dining',[2.36,0,6.8,4.72],[4.68,2.46],[6.715,1.04,-1,0],[6.07,1.71]);
+  room('kitchen-dining','kitchen','Kitchen and dining',[2.36,0,6.8,4.72],[4.68,2.46],[6.715,2.52,-1,0],[6.07,1.95]);
   room('lower-bath','bath','Downstairs bathroom',[6.8,0,10.4,2.6],[8.18,1.34],[6.885,1.04,1,0],[7.58,1.8]);
   room('garage','garage','Garage',[6.8,2.6,10.4,8.8],[8.6,5.7],[6.885,4.35,1,0],[7.54,5.11]);
   room('hall','hall','Hall',[0,3.5,2.36,4.72],[1.38,4.13],[.185,3.91,1,0],[.94,4.14]);
   room('living','living','Living room',[0,4.72,4.29,8.8],[2.69,6.83],[6.715,4.35,-1,0],[6.09,4.84]);
   entry([4.29,4.72,6.8,8.8],[5.15,6.35]);
-  f('kitchen','kitchen-counter-v2',4.95,.52);f('fridge','fridge-v1',2.83,.55);
+  f('kitchen','kitchen-counter-v2',4.29,.52);f('fridge','fridge-v1',2.84,.55);
   f('lower-tub','bath-v2',9.81,1.37,3);f('lower-toilet','toilet-v2',7.51,.55);f('lower-sink','sink-v2',8.56,.48);
   f('coat','wardrobe-196-v1',6.35,7.42,3);
-  table(4.22,3.3);lounge(3.64,6.89,.39);
-  path(['lobby',5.54,5.04],['garage',7.55,5.11],['garage-bay',8.6,6.06],['kitchen',5.78,1.78],['lower-bath',7.57,1.78],['tub',8.89,1.68],
-    ['dining-west',2.92,1.67],['table-west',2.92,3.28],['living-aisle',2.67,5.21],['sofa-side',2.75,6.03]);
+  table(4.17,3.3);lounge(3.64,6.89,.39);
+  path(['lobby',5.54,5.04],['garage',7.55,5.11],['garage-bay',8.6,6.06],
+    ['garden-turn',6.27,4.23],['garden-aisle',6.27,2.54],['kitchen',5.78,1.87],['lower-bath',7.57,1.87],['tub',8.89,1.68],
+    ['dining-west',2.92,1.75],['table-west',2.92,3.28],['living-aisle',2.67,5.21],['sofa-side',2.75,6.03]);
   const u=upper;
   u.wall('single-divider',5.27,.16,5.27,3.5);u.wall('bath-side',8.16,.16,8.16,3.5);
   u.wall('west-front',2.36,3.5,3.95,3.5);u.wall('single-jamb',5.05,3.5,5.5,3.5);u.wall('east-front',6.6,3.5,8.36,3.5);u.wall('bath-front',9.45,3.5,10.24,3.5);
@@ -222,15 +229,15 @@ function tern({ground,upper,stairs,entry,parkingSpace,table,lounge}){
   room('living','living','Living room',[0,3.5,3.76,5.92],[2.28,4.64],[.185,5.68,1,0],[.93,5.97]);
   room('dining','kitchen','Dining',[0,5.92,3.76,8.8],[2.24,7.58],[.185,6.41,1,0],[.93,6.32]);
   entry([3.76,5.92,7.4,8.8],[5.52,7.61]);
-  f('fridge','fridge-v1',.61,.54);f('kitchen','kitchen-counter-v2',2.08,.49);
+  f('fridge','fridge-v1',.51,2.75,1);f('kitchen','kitchen-counter-v2',.49,1.28,1);
   f('wc-toilet','toilet-v2',3.78,.52);f('wc-sink','sink-v2',4.67,1.33,3);f('washer','washing-machine-v1',4.61,2.09,3);
   f('coat','wardrobe-196-v1',6.94,7.08,3);
-  table(2.24,7.58);lounge(3.30,4.68,.38,4.68,[.40,3.55,1]);
+  table(2.24,7.58);lounge(3.30,4.68,.38,4.68,[.41,3.65,1]);
   path(['lobby',4.39,6.20],['wc-door',4.33,4.14],['wc',4.21,2.96],['wc-turn',3.80,2.96],['laundry',3.80,1.73],
     // Enter the kitchen along the TV wall. The other side of the coffee
     // table serves the two sofa seats and can be occupied for hours.
-    ['living-aisle',2.42,6.20],['dining-west',1.01,6.20],['tv-aisle',1.01,3.80],
-    ['kitchen-west',1.01,2.35],['kitchen',2.42,2.35],['sofa-side',2.42,4.52],
+    ['living-aisle',2.42,6.20],['dining-west',1.01,6.20],['tv-aisle',1.01,3.64],['fridge-turn',1.70,3.60],['kitchen-turn',2.46,3.22],
+    ['kitchen',2.50,2.52],['kitchen-west',1.48,1.80],['sofa-side',2.42,4.52],
     ['table-west',.93,7.58],['table-east',3.55,7.58]);
   const u=upper;
   u.wall('primary-front',.16,3.5,3.34,3.5);u.wall('primary-jamb',4.47,3.5,5.04,3.5);

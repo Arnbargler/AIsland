@@ -1,5 +1,6 @@
+import {contains} from '../shared/planar.js';
 import {WALK_RADIUS} from '../shared/mobility.js';
-import {DOOR_REACH,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorPivotZ,doorSwingSign,crossesDoor} from '../shared/doors.js';
+import {exteriorDoorFrames,DOOR_REACH,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorPivotZ,doorSwingSign,crossesDoor} from '../shared/doors.js';
 import {profileHash,residentPersonality} from './personality.js';
 
 const margin=WALK_RADIUS+DOOR_HALF_DEPTH+.01;
@@ -19,18 +20,26 @@ export class Doors {
     this.leftOpen=0;this.closedByOthers=0;
     this.doors=new Map();this.byLink=new Array(k.street.net.links.length);
     const buildings=new Map();
-    for(const b of k.world.streetGeometry.buildings){
+    for(const b of k.world.streetGeometry.buildings.flatMap(exteriorDoorFrames)){
       const {id,center,width}=b.door,pivot=doorPivotZ(b),tip=pivot+doorSwingSign(b)*doorLeafWidth(b.door);
       const d={id,b,home:b.kind==='home',center,front:b.front,right:b.right,side:width/2+margin,portal:-1,
         inside:Math.min(pivot,tip)-margin,outside:Math.max(pivot,tip)+margin,tip,
         open:false,held:false,readyAt:0,closeAt:0,opener:null,closer:null,crossings:0};
-      this.doors.set(id,d);buildings.set(b.id,d);
+      this.doors.set(id,d);
+      if(!buildings.has(b.id))buildings.set(b.id,[]);
+      buildings.get(b.id).push(d);
     }
     k.street.net.links.forEach((l,index)=>{
-      const d=buildings.get(l.building??l.shopApproach??l.homeApproach);
-      if(!d||l.level||l.flight)return;
-      this.byLink[index]=d;
-      if(l.kind==='doorway')d.portal=index;
+      const entries=buildings.get(l.building??l.shopApproach??l.homeApproach);
+      if(!entries||l.level||l.flight)return;
+      // A ground-floor aisle can pass either panel. Map the crossing
+      // itself to exactly one entrance, preserving legacy front portals.
+      this.byLink[index]=entries;
+      if(l.kind==='doorway'){
+        const d=l.door?this.doors.get(l.door):entries[0];
+        if(!entries.includes(d)||d.portal!==-1)throw Error('Invalid exterior portal '+l.id);
+        d.portal=index;d.passing=l.passing;
+      }
     });
   }
   traits(id){return this.k.residents?.traits(id)??residentPersonality(this.k.config.seed,id);}
@@ -60,9 +69,41 @@ export class Doors {
   // Called after the route's waypoint transfer. Stop at the handle on entry
   // and just beyond the inward arc on exit. A deliberate pause is neither
   // collision failure nor a reason to start a recovery manoeuvre.
-  pause(i){
-    const k=this.k,d=this.byLink[k.walkLink[i]];
-    if(!d?.home||(d.open&&k.tick>=d.readyAt))return false;
+  steer(i,point){
+    const k=this.k,link=k.walkLink[i],entries=this.byLink[link];
+    if(entries)for(const d of entries){
+      if(!d.home)continue;
+      if(this.pauseAt(d,i))return null;
+      if(d.passing&&link===d.portal&&depth(d,point.x,point.z)<0)return this.yieldToExit(d,i,point);
+    }
+    return point;
+  }
+  // Only walkers entering through a narrow garden doorway need to
+  // check for someone coming out. Wait on the side opposite their next
+  // turn. As soon as they clear the landing, line up to come back in.
+  // Keep the live route intact and let ordinary swept steps do the work.
+  yieldToExit(d,i,point){
+    const k=this.k,g=k.grid,{landing,left,right}=d.passing;
+    const link=k.street.net.links[d.portal],x=k.x[i],z=k.z[i],a=depth(d,x,z);
+    if(a<d.inside||a<0&&!d.open)return point;
+    const c0=g.col(d.center.x-3),c1=g.col(d.center.x+3),r0=g.row(d.center.z-3),r1=g.row(d.center.z+3);
+    for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)for(let j=g.head[r*g.width+c];j!==-1;j=g.next[j]){
+      if(j===i||!k.active[j])continue;
+      const route=k.street.routes[j],next=k.walkCursor[j];
+      const gate=k.walkLink[j]===d.portal?next:route[next-1]?.link===d.portal?next-1:next+1;
+      const p=route[gate];
+      if(p?.link!==d.portal||depth(d,p.x,p.z)<=0)continue;
+      const along=depth(d,k.x[j],k.z[j]);
+      if(along< -2.5||along>1.55||Math.abs(lateral(d,k.x[j],k.z[j]))>1)continue;
+      if(!contains(link.pockets[0],x,z))return landing;
+      const after=route[gate+1]??p,wait=lateral(d,after.x,after.z)>0?left:right;
+      return Math.hypot(x-wait.x,z-wait.z)<.04?null:wait;
+    }
+    return contains(link.safe,x,z)?point:landing;
+  }
+  pauseAt(d,i){
+    const k=this.k;
+    if(d.open&&k.tick>=d.readyAt)return false;
     const x=k.x[i],z=k.z[i],a=depth(d,x,z);
     // Leave one maximum walking step of clearance on the swing side.
     if(a>.72||a<d.inside-k.speed[i]/k.config.hz||Math.abs(lateral(d,x,z))>d.side||!this.crossing(d,i,a))return false;
@@ -82,8 +123,12 @@ export class Doors {
   }
   // A recovery step must obey the same solid leaf as a direct walk.
   clear(i,x,z,nx,nz){
-    const d=this.byLink[this.k.walkLink[i]];
-    if(!d?.home)return true;
+    const entries=this.byLink[this.k.walkLink[i]];
+    if(!entries)return true;
+    for(const d of entries)if(d.home&&!this.clearOf(d,x,z,nx,nz))return false;
+    return true;
+  }
+  clearOf(d,x,z,nx,nz){
     const a=depth(d,nx,nz);
     if(a<d.inside&&depth(d,x,z)<d.inside||a>d.outside&&depth(d,x,z)>d.outside)return true;
     const side=lateral(d,nx,nz);
@@ -91,15 +136,17 @@ export class Doors {
     return !crossesDoor(d.b,Number(d.open),x,z,nx,nz,WALK_RADIUS);
   }
   moved(i,x,z){
-    const k=this.k,d=this.byLink[k.walkLink[i]];
-    if(!d)return;
+    const entries=this.byLink[this.k.walkLink[i]];
+    if(entries)for(const d of entries)if(!d.home||d.open)this.passed(d,i,x,z);
+  }
+  passed(d,i,x,z){
+    const k=this.k;
     if(!d.home){
       if(d.held||!this.needsClearance(d,i,x,z))return;
       if(!d.open)this.change(d,true);
       this.schedule(d,k.tick+k.config.hz);
       return;
     }
-    if(!d.open)return;
     const a=depth(d,x,z),id=k.id[i];
     if(k.walkLink[i]===d.portal&&(a<0)!==(depth(d,k.x[i],k.z[i])<0)){
       // The last person through takes over, including someone following

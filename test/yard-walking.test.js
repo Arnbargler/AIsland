@@ -56,12 +56,15 @@ test('all four generated yards block outdoor Sims and the camera while retaining
   for(const {yard,front,right} of buildings){
     assert.ok(yard.solids.length);
     for(const {kind,id,x,z} of yard.items){
-      if(['screen','tree','shrub','trough'].includes(kind)){
+      if(['screen','tree','shrub','trough','chair','bench'].includes(kind)){
         assert.equal(k.free.clear(0,x,z,x,z),false,id);
         assert.equal(camera.clear(x,z),false,id);
       }else if(['pavers','deck','step'].includes(kind)){
         assert.ok(k.free.clear(0,x,z,x,z)&&camera.clear(x,z),id);
       }
+    }
+    for(const {position:{x,z},id} of yard.seats){
+      assert.ok(k.free.clear(0,x,z,x,z)&&camera.clear(x,z),id);
     }
     // The last 1.4 m are open across the full width of each design.
     const side=d=>({x:yard.center.x+front.x*(yard.depth/2-.7)+right.x*d,

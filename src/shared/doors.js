@@ -1,8 +1,8 @@
 import {span} from './planar.js';
 
-// Hinges sit at the jambs of the clear opening. Looking in from the
-// street, a single leaf hangs on the left. Pairs meet in the centre.
-// Offsets are measured along local +Z, towards the street, in metres.
+// Hinges sit at the jambs of the clear opening. Looking in from
+// outside, a single leaf hangs on the left. Pairs meet in the centre.
+// Offsets are measured along the outward normal of each door in metres.
 export const DOOR_REACH=1.5;
 export const DOOR_SWING_SECONDS=.36;
 export const DOOR_PIVOT_Z=.01;
@@ -12,6 +12,17 @@ export const DOOR_HALF_DEPTH=DOOR_THICKNESS/2+.015; // includes pull hardware
 const SINGLE=Object.freeze([-1]),PAIR=Object.freeze([-1,1]);
 export const doorHinges=door=>door.leaves===2?PAIR:SINGLE;
 export const doorLeafWidth=door=>door.width/door.leaves;
+
+// The front entrance already faces outwards. Reverse both axes at the
+// rear so opening, picking, collision and hinge placement use the same
+// local coordinates. Keep the original building for its finishes and rooms.
+export function exteriorDoorFrames(b){
+  if(!b.door)return [];
+  if(!b.rearDoor)return [b];
+  const {id,kind,front,right}=b;
+  return [b,{id,kind,building:b,door:b.rearDoor,
+    front:{x:-front.x,z:-front.z},right:{x:-right.x,z:-right.z}}];
+}
 
 // Mount a residential leaf at the indoor edge of the jamb so it clears
 // the wall as it swings in. Shop leaves still open onto the pavement.

@@ -124,7 +124,7 @@ async function until(fn){
   }
 }
 for(const mode of ['inline','worker'])test(mode+' house openings replicate, survive reconnect and reset with the world',async()=>{
-  const service=await createService({config,mode,port:0,token:'private-test',log:()=>{}});
+  const service=await createService({config:{...config,mediumHomes:1},mode,port:0,token:'private-test',log:()=>{}});
   const sockets=[];
   const connect=()=>{
     const ws=new WebSocket('ws://127.0.0.1:'+service.address.port+'/ws'),messages=[];
@@ -137,7 +137,8 @@ for(const mode of ['inline','worker'])test(mode+' house openings replicate, surv
   };
   try{
     const a=connect(),b=connect();await until(()=>a.find('world')&&b.find('world'));
-    const world=a.find('world'),id=compileWorld(world.definition).streetGeometry.buildings.find(b=>b.kind==='home').door.id;
+    const world=a.find('world'),home=compileWorld(world.definition).streetGeometry.buildings.find(b=>b.rearDoor);
+    const id=mode==='worker'?home.rearDoor.id:home.door.id;
     assert.deepEqual(world.doors,{sequence:0,open:[],held:[]});
     a.hold(id,true);
     await until(()=>a.find('door-result')&&b.find('door-state'));
@@ -264,4 +265,73 @@ test('a new route starting in a recessed doorway can back onto the porch and sti
   assert.ok(backedOut);
   assert.equal(k.active[0]+k.active[1],0);
   assert.ok(k.verify());
+});
+
+test('rear trips pause, open, cross and close independently of the front entrance',()=>{
+  const k=new Kernel({...config,mediumHomes:4,homes:0,shops:0,residents:true,freeWalking:true,irregularRoads:true,curvedRoads:true});
+  const n=k.street.net,person=k.residents.people.get(1);
+  person.traits={...person.traits,rebelliousness:0};
+  assert.equal(k.doors.stats().total,8);
+  for(const b of k.world.streetGeometry.buildings){
+    const d=k.doors.doors.get(b.rearDoor.id),front=k.doors.doors.get(b.door.id);
+    assert.notEqual(front.portal,d.portal);
+    assert.equal(n.links[d.portal].door,d.id);
+    const inside=b.navigation.nodes.find(p=>p.id==='rear-inside');
+    const link=n.links.find(l=>l.kind==='interior'&&l.building===b.id&&
+      [l.a,l.b].some(i=>n.points[i].id===b.id+':rear-inside'));
+    const garden=b.yard.slots.find(s=>s.role==='explore').position;
+    place(k,0,inside,link.id);k.free.refresh(0);k.speed[0]=1.44;
+    // The adjacent aisle still checks both leaves during local detours.
+    for(const entrance of [front,d]){
+      const a=local(entrance.b,-1.85),q=local(entrance.b,.65);
+      assert.equal(k.doors.clear(0,a.x,a.z,q.x,q.z),false);
+    }
+    for(const [trip,p] of [garden,inside].entries()){
+      const before=k.arrivals;
+      assert.ok(k.setTarget(1,p.x,p.z));
+      let opened;
+      for(let tick=0;tick<1800&&k.arrivals===before;tick++){
+        k.step();
+        if(d.open&&opened===undefined)opened=k.tick;
+        if(k.tick-opened<k.config.hz*DOOR_SWING_SECONDS){
+          assert.equal(k.x[0],k.prevX[0]);assert.equal(k.z[0],k.prevZ[0]);
+        }
+      }
+      assert.ok(opened!==undefined,b.recipe);
+      assert.equal(k.arrivals,before+1,b.recipe);
+      assert.equal(d.crossings,trip+1,b.recipe);
+      k.active[0]=0;
+      for(let i=0;i<2*k.config.hz;i++)k.step();
+      assert.equal(d.open,false,b.recipe);
+      assert.equal(front.crossings,0);
+      assert.deepEqual(k.doors.drain().changes,[{id:d.id,open:false,held:false}]);
+      assert.ok(k.verify(),b.recipe);
+    }
+  }
+});
+
+test('opposing residents pass at the rear landing without changing routes or crossing twice',()=>{
+  const k=new Kernel({...config,mediumHomes:4,homes:0,shops:0,count:8,freeWalking:true,irregularRoads:true,curvedRoads:true});
+  const {buildings}=k.world.streetGeometry,n=k.street.net,goals=[];
+  for(const [i,b] of buildings.entries()){
+    const door=k.doors.doors.get(b.rearDoor.id),gate=n.links[door.portal];
+    const lawn=b.yard.slots.find(s=>s.role==='explore');
+    place(k,2*i,n.points[gate.b],gate.id);
+    place(k,2*i+1,n.points[gate.a],gate.id);
+    goals.push(lawn.position,b.navigation.inside);
+  }
+  for(const [i,p] of goals.entries()){
+    k.free.refresh(i);
+    assert.ok(k.street.plan(i,p.x,p.z));
+  }
+  for(let t=0;t<k.config.hz*30&&goals.some((_,i)=>k.active[i]);t++){
+    k.step();
+    for(const [i,p] of goals.entries()){
+      assert.ok(Math.hypot(k.x[i]-k.prevX[i],k.z[i]-k.prevZ[i])<=k.speed[i]/k.config.hz+1e-8);
+      if(Math.hypot(k.x[i]-p.x,k.z[i]-p.z)<.08)k.active[i]=0;
+    }
+    if(t%30===0)assert.ok(k.verify());
+  }
+  for(const [i,p] of goals.entries())assert.ok(Math.hypot(k.x[i]-p.x,k.z[i]-p.z)<.08);
+  for(const b of buildings)assert.equal(k.doors.doors.get(b.rearDoor.id).crossings,2);
 });

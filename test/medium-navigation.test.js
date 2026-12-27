@@ -117,7 +117,7 @@ test('multilevel snapshot and collision keep stacked Sims separate and vehicle o
 function place(k,i,{x,z},link){
   k.x[i]=k.prevX[i]=x;k.z[i]=k.prevZ[i]=z;k.walkLink[i]=link;
   k.street.assign(i,[{x,z,link}]);
-  k.active[i]=0;k.grid.move(i,x,z);
+  k.active[i]=0;k.grid.move(i,x,z);k.free?.refresh(i);
 }
 test('one sleeping partner leaves a walkable path to the other side of every double',()=>{
   const k=new Kernel({...config,count:2,pedestrianRecovery:true});
@@ -160,6 +160,31 @@ test('Tern kitchen stays accessible with both sofa places occupied',()=>{
       assert.ok(k.street.plan(0,p.x,p.z,link));
       for(let n=0;n<2000&&k.arrivals===before;n++)k.step();
       assert.equal(k.arrivals,before+1,role+' via '+k.street.net.links[k.walkLink[0]].id);
+      assert.ok(k.verify());
+    }
+  }
+});
+
+test('backyard access stays open while the kitchen and adjacent seating are in use',()=>{
+  const k=new Kernel({...config,count:4,pedestrianRecovery:true,freeWalking:true,irregularRoads:true,curvedRoads:true});
+  const {buildings,lots}=k.world.streetGeometry,net=k.street.net;
+  for(const b of buildings){
+    // Occupy the fridge and both positions next to the main aisle. Tern
+    // passes the sofa on the way in, the other plans pass the dining area.
+    const roles=['fridge',b.style==='tern'?'sit':'eat'];
+    const occupied=b.slots.filter(s=>roles.includes(s.role));
+    assert.equal(occupied.length,3);
+    for(const [j,{position:p,link}] of occupied.entries()){
+      const aisle=link??net.links.findIndex(l=>l.building===b.id&&l.kind==='interior'&&walkPoint(l,p.x,p.z));
+      place(k,j+1,p,aisle);
+    }
+    const street={position:lots.find(l=>l.id===b.lot).sidewalkPort,link:net.links.findIndex(l=>l.id===b.lot+':approach')};
+    place(k,0,street.position,street.link);
+    for(const {position:p,link} of [b.yard.slots.find(s=>s.role==='explore'),street]){
+      const before=k.arrivals;
+      assert.ok(k.street.plan(0,p.x,p.z,link));
+      for(let n=0;n<2600&&before===k.arrivals;n++)k.step();
+      assert.equal(k.arrivals,before+1,b.recipe);
       assert.ok(k.verify());
     }
   }

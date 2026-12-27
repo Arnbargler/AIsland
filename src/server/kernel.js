@@ -216,9 +216,10 @@ export class Kernel {
       if(!this.active[i]){this.recovery?.cancelDecision(this.id[i]);continue;}
       let dx,dz,distance,waypoint;
       if(this.street){
-        const p=this.street.waypoint(i);if(!p){this.recovery?.cancelDecision(this.id[i]);continue;}waypoint=p;
-        if(this.doors?.pause(i)){this.recovery?.cancelDecision(this.id[i]);continue;}
-        dx=p.x-this.x[i];dz=p.z-this.z[i];distance=Math.hypot(dx,dz);
+        waypoint=this.street.waypoint(i);
+        if(waypoint&&this.doors)waypoint=this.doors.steer(i,waypoint);
+        if(!waypoint){this.recovery?.cancelDecision(this.id[i]);continue;}
+        dx=waypoint.x-this.x[i];dz=waypoint.z-this.z[i];distance=Math.hypot(dx,dz);
         if(distance<=1e-8&&!this.traffic?.egress.has(this.id[i])){
           // A transfer that leaves no steering distance bypasses the normal
           // blocked-move counters. Count it separately from final arrivals.
@@ -294,7 +295,9 @@ export class Kernel {
       const p=this.residents.bedSlots.get(r.home.slotId)?.position,route=this.street?.routes[i]?.at(-1);
       if(p&&route&&Math.hypot(p.x-route.x,p.z-route.z)<.01)return {activity:'home',phase:'travel'};
     }
-    if(this.street?.net.links[this.walkLink[i]]?.kind==='interior')return {activity:'indoors',phase:'moving'};
+    const link=this.street?.net.links[this.walkLink[i]];
+    if(link?.kind==='yard')return {activity:'yard',phase:'moving'};
+    if(link?.kind==='interior')return {activity:'indoors',phase:'moving'};
     return {activity:'outdoor',phase:'moving'};
   }
   inspectResidentRoster(){

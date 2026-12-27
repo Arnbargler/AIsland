@@ -52,18 +52,58 @@ function manual(id,available,seed=42){
   checkYard(b,lot);
   return b;
 }
-test('authored lots cap at shell depth, fit old shallow saves and seed plants independently of hardscape',()=>{
+test('authored lots cap at shell depth, fit old shallow saves and retain designed terraces, paths and beds',()=>{
   for(const {id} of MEDIUM_HOUSES){
     const a=manual(id,20).yard,other=manual(id,20,13).yard;
     assert.equal(a.depth,BUILDING_CATALOG[id].depth);
     assert.deepEqual(a,manual(id,20).yard);
-    assert.notDeepEqual(a.items,other.items);
-    const hard=p=>p.variant===undefined;
+    const plant=p=>p.variant!==undefined;
+    assert.notDeepEqual(a.items.filter(plant),other.items.filter(plant));
+    const hard=p=>['pavers','deck','step','trough','mulch'].includes(p.kind);
     assert.deepEqual(a.items.filter(hard),other.items.filter(hard));
     assert.equal(manual(id,.8).yard.items.length,0);
     assert.ok(manual(id,2.4).yard.items.every(p=>['mulch','shrub','flowers'].includes(p.kind)));
     for(const depth of [4.66,5,5.5,6.2])manual(id,depth);
   }
+});
+
+test('seeded fence runs share one style and finish, with no phantom obstacles in open gardens',()=>{
+  const styles=new Set(),finishes=new Set();
+  for(let seed=0;seed<40;seed++){
+    const {yard}=manual('canyon-v1',4.8,seed);
+    const runs=yard.items.filter(p=>p.kind==='screen');
+    const solids=yard.solids.filter(s=>s.id.includes(':screen-')||s.id.includes(':side-'));
+    assert.equal(solids.length,runs.length);
+    if(!runs.length){styles.add('open');continue;}
+    assert.equal(runs.length,4);
+    assert.ok(runs.every(p=>p.style===runs[0].style&&p.finish===runs[0].finish));
+    styles.add(runs[0].style);finishes.add(runs[0].finish);
+  }
+  assert.deepEqual(styles,new Set(['open','slats','rails','crossbuck']));
+  assert.equal(finishes.size,5);
+});
+
+test('garden seating provides separate clear use positions on the lawn side of each physical seat',()=>{
+  const counts=new Set();
+  for(const {id} of MEDIUM_HOUSES)for(const depth of [4.7,5.4,6.2])for(let seed=0;seed<8;seed++){
+    const {yard,front}=manual(id,depth,seed);
+    const furniture=yard.items.find(p=>p.kind==='chair'||p.kind==='bench');
+    const solid=yard.solids.find(s=>s.id===furniture?.id);
+    assert.equal(yard.seats.length,furniture?(furniture.kind==='chair'?1:2):0);
+    counts.add(yard.seats.length);
+    for(const {id,position:p,target:t} of yard.seats){
+      assert.ok(contains(solid,t.x,t.z),id);
+      assert.ok(contains(yard.bounds,p.x,p.z,-.35),id);
+      assert.ok(!yard.solids.some(s=>contains(s,p.x,p.z,.35)),id);
+      assert.ok((t.x-p.x)*front.x+(t.z-p.z)*front.z>.7,id);
+    }
+    if(yard.seats.length===2){
+      const [a,b]=yard.seats;
+      assert.notEqual(a.id,b.id);
+      assert.ok(Math.hypot(a.position.x-b.position.x,a.position.z-b.position.z)>.88);
+    }
+  }
+  assert.deepEqual(counts,new Set([0,1,2]));
 });
 
 test('rendered screens, terraces and all foliage fit even after rotation, with one batch per occupied cell',()=>{

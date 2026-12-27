@@ -54,7 +54,9 @@ function finishedShell(b){
       const key=w.axis==='x'?(w.outward>0?'maxX':'minX'):(w.outward>0?'maxZ':'minZ');
       part[key]+=w.outward*(p.finishRole==='sill'?.106:.034);
     }
-    if(p.finishRole==='door')part.maxZ+=.074;
+    if(p.finishRole==='door'){
+      if(p.doorSide==='back')part.minZ-=.074;else part.maxZ+=.074;
+    }
     if(p.id==='front-door-cap'&&b.style==='cedar'){
       trim('canopy','fascia',p.minX-.18,p.maxY+.04,-.025,p.maxX+.18,p.maxY+.185,.62,true);
       trim('canopy-lining','deck',p.minX-.145,p.maxY+.004,0,p.maxX+.145,p.maxY+.04,.585,true);
@@ -64,7 +66,11 @@ function finishedShell(b){
   const {minX:x,maxX:u,minZ:z,maxZ:v}=floor,t=.029;
   const base=(id,a,b,c,d)=>trim('base-'+id,'fascia',a,floor.maxY,b,c,.118,d);
   const terrace=b.parts.find(p=>p.id==='terrace'),door=b.parts.find(p=>p.id==='front-door-cap');
-  base('rear',x-t,z-t,u+t,z);
+  const rear=b.parts.find(p=>p.id==='rear-door-cap');
+  if(rear){
+    base('rear-left',x-t,z-t,rear.minX,z);
+    base('rear-right',rear.maxX,z-t,u+t,z);
+  }else base('rear',x-t,z-t,u+t,z);
   base('west',x-t,z,x,v);
   base('east',u,z,u+t,v);
   if(terrace){

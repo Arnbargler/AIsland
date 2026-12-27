@@ -9,8 +9,7 @@ const CELL=8;
 const key=(x,z)=>Math.floor(x/CELL)+65536*Math.floor(z/CELL);
 const ease=t=>t*t*(3-2*t);
 export function makeDoorView(buildings,lighting){
-  const entries=buildings.filter(b=>b.door);
-  const batch=makeDoorMesh(entries,lighting),{meshes}=batch,group=new THREE.Group();
+  const batch=makeDoorMesh(buildings,lighting),{entries,meshes}=batch,group=new THREE.Group();
   group.name='exterior-doors';
   // Exclude moving leaves from the permanent static depth tiles.
   for(const m of meshes)group.add(m);
@@ -112,7 +111,7 @@ export function makeDoorView(buildings,lighting){
     if(!hit)return null;
     raycaster.far=Math.max(0,hit.distance-.002);
     if(raycaster.intersectObjects(blockers.filter(m=>m.visible),false).length)return null;
-    const s=states[batch.buildingIndex(hit.instanceId)];
+    const s=states[batch.entranceIndex(hit.instanceId)];
     // Measure to the visible panel rather than the centre of the doorway.
     // A click on the top or bottom of a panel has the same horizontal reach.
     const tooFar=walking&&!s.automatic&&Math.hypot(hit.point.x-ray.origin.x,hit.point.z-ray.origin.z)>DOOR_REACH;

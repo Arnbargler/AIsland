@@ -12,7 +12,7 @@ const vetoNames=Object.keys(WALK_VETO);
 const ROAD_REASONS=['crossing-detour','traffic-detour','person-detour','vehicle-detour','static-detour','road-preference-detour','vehicle-refuge','corner-route','guide-transition','other'];
 export const FREE_WALK_POLICY=Object.freeze({maxReach:2.8,rejoinDistance:.16,roadLookAhead:.35,grassCost:1.25});
 const angles=[0,Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2,2*Math.PI/3,-2*Math.PI/3,5*Math.PI/6,-5*Math.PI/6,Math.PI];
-export const outdoorLink=l=>!!l&&l.kind!=='doorway'&&l.kind!=='interior';
+export const outdoorLink=l=>!!l&&l.kind!=='doorway'&&l.kind!=='interior'&&l.kind!=='yard';
 export function walkingPreferences(t){
   const patience=t.patience/100,anxiety=t.anxiety/100,rebellious=t.rebelliousness/100,assertive=t.assertiveness/100,persistence=t.persistence/100;
   const roadWaitSeconds=Math.max(0,1.5+5*patience+5*anxiety-6*rebellious);

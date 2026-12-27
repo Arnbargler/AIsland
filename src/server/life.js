@@ -1,5 +1,6 @@
 // Domestic intentions and lazy needs. Activity records/physical claims remain
 // owned by Activities, and only Kernel can move a resident.
+import {daylightAt} from '../shared/daylight.js';
 import {profileHash} from './personality.js';
 const clamp=v=>Math.max(0,Math.min(100,v));
 export const NEEDS=Object.freeze({hunger:6,energy:4,hygiene:4,social:3,comfort:5,privacy:2});
@@ -13,6 +14,9 @@ export const ACTIONS=Object.freeze({
   eat:{role:'eat',seconds:15*60,gains:{hunger:260}},
   bathe:{role:'bathe',seconds:15*60,gains:{hygiene:280,comfort:50}},
   wash:{role:'wash',seconds:4*60,gains:{hygiene:360}},
+  gardening:{role:'garden',seconds:18*60,gains:{comfort:74,privacy:38}},
+  explore:{role:'explore',seconds:4*60,gains:{comfort:55,privacy:40}},
+  'outdoor-rest':{role:'yard-seat',seconds:25*60,gains:{comfort:115,energy:12,privacy:65}},
   rest:{role:'sit',seconds:30*60,gains:{comfort:115,energy:12,privacy:65}}
 });
 const KEYS=Object.keys(NEEDS),BUDGET=4;
@@ -42,6 +46,7 @@ export class Life{
     for(const b of k.world.streetGeometry.buildings){
       if(b.kind==='home'){
         const slots=[...this.a.makeSlots(b),...(k.lighting?.slots.get(b.id)??[])];
+        for(const s of b.yard?.slots??[])slots.push({...s,yard:true});
         // The same position claim/conflict rule as ordinary furniture use.
         for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&Math.hypot(p.position.x-s.position.x,p.position.z-s.position.z)<.88).map(p=>p.id);
         this.homes.set(b.id,slots);
@@ -58,6 +63,9 @@ export class Life{
     if(this.k.tick===0)need.energy=90+profileHash(seed,id,'need:energy')%11;
     const wakeMinute=6*60+profileHash(seed,id,'wake-minute')%120;
     const r={id,need,wakeMinute,at:this.k.clock.elapsed,actionStart:null,explicit:false,meal:0,reason:'Initial needs',retry:null};
+    const unit=this.k.residents.people.get(id)?.home?.unitId;
+    const home=this.k.residents.homes.get(unit);
+    if(home&&this.homes.get(home.building)?.some(s=>s.yard))r.yardDue=this.k.clock.second+300+profileHash(seed,id,'first-yard')%5400;
     this.people.set(id,r);this.decisions.set(id,this.k.clock.second+1+profileHash(seed,id,'first-life')%300);
   }
   action(id){return this.a.people.get(id);}
@@ -80,8 +88,43 @@ export class Life{
     const a=this.a.record(r.id);
     if(!this.a.travel(i,a,s,kind,steps))throw Error('Interaction claim changed within owner step');
     r.reason=reason;r.retry=null;this.counters.plans++;
+    if(s.yard){
+      // Space out outings without polling or rerolling a failed approach.
+      r.lastYard=s.id;
+      r.yardDue=this.k.clock.second+10800+profileHash(this.k.config.seed,r.id,'yard-break:'+s.id)%7200;
+    }
     if(!isDomestic(a))this.schedule(r,180);
     return true;
+  }
+  yardOptions(r,person,home,slots){
+    const k=this.k,clock=k.clock;
+    if(!home||r.yardDue===undefined||clock.second<r.yardDue||clock.hour<7||clock.hour>=20||
+       (person.jobId&&k.config.activities&&clock.hour<17)||
+       daylightAt(clock.hour,clock).daylight<.75)return [];
+    // A seated housemate may have company. Give an approaching or returning
+    // resident room to pass the door before starting a new optional outing.
+    for(const other of k.residents.members.get(home.id)??[]){
+      if(other===r.id)continue;
+      const j=k.slots.get(other),action=this.action(other);
+      if((action?.slot?.yard&&action.phase==='travel')||
+          (k.active[j]&&k.street.net.links[k.walkLink[j]]?.yard))return [];
+    }
+    const t=person.traits,key='yard:'+r.yardDue;
+    const pick=name=>profileHash(k.config.seed,r.id,key+name);
+    const garden=45+(100-t.laziness)*.28,look=18+t.curiosity*.25,rest=20+t.laziness*.25;
+    const roll=pick('outing')%10000/10000*(garden+look+rest);
+    const first=roll<garden?'gardening':roll<garden+look?'explore':'outdoor-rest';
+    const options=[];
+    for(const kind of new Set([first,'gardening','explore','outdoor-rest'])){
+      const pool=slots.filter(s=>s.role===ACTIONS[kind].role&&s.id!==r.lastYard);
+      if(!pool.length)continue;
+      const start=pick(kind)%pool.length;
+      for(let n=0;n<pool.length;n++){
+        const s=pool[(start+n)%pool.length];
+        options.push({kind,s,reason:kind==='gardening'?'Tend a plant at home':kind==='explore'?'Explore the backyard':'Relax on the terrace'});
+      }
+    }
+    return options;
   }
   options(r,person,need){
     const t=person.traits,hour=this.k.clock.hour,remaining=untilWake(r,hour);
@@ -97,8 +140,10 @@ export class Life{
     ];
     // Food already retrieved/prepared is per-resident temporary state, not
     // a real inventory. A meal resumes if a table/counter is busy.
-    return scores.filter(([,score])=>score>0).sort((a,b)=>b[1]-a[1]).flatMap(([kind,score])=>
+    // Satisfy needs and finish preparing a meal before optional yard time.
+    const choices=scores.filter(([,score])=>score>0).sort((a,b)=>b[1]-a[1]).flatMap(([kind,score])=>
       slots.filter(s=>s.role===ACTIONS[kind].role&&(kind!=='sleep'||s.id===person.home?.slotId)).map(s=>({s,kind,reason:'Need '+kind+' · score '+score.toFixed(1)})));
+    return choices.length||r.meal?choices:this.yardOptions(r,person,home,slots);
   }
   decide(r){
     const k=this.k,i=k.slots.get(r.id),p=k.residents.people.get(r.id),a=this.action(r.id);

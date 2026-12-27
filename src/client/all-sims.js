@@ -13,6 +13,10 @@ export function activityText(activity,phase){
     case 'eat':return travel?'Going to table':'Eating';
     case 'bathe':return travel?'Going to bath':'Bathing';
     case 'wash':return travel?'Going to sink':'Washing';
+    case 'yard':return 'Walking in backyard';
+    case 'explore':return travel?'Exploring backyard':'Looking around backyard';
+    case 'gardening':return travel?'Going to garden':'Gardening';
+    case 'outdoor-rest':return travel?'Going to outdoor seat':'Relaxing in backyard';
     case 'rest':return travel?'Going to rest':'Resting';
     case 'work':return travel?'Travelling to work':using?'Working':'Work';
     case 'browse':return travel?'Walking to display':'Browsing';
