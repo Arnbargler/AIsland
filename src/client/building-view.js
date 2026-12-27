@@ -82,6 +82,12 @@ function addBeam(batch,b,p){
     polygon(batch,b,points,out,uv);
   }
 }
+// Shingle rows run parallel to the eave. Measure the second coordinate
+// up the slope, including the two triangular ends of a hip roof.
+function shingleUV([x,y,z],[u,,v]){
+  const length=Math.hypot(u-x,v-z),dx=(u-x)/length,dz=(v-z)/length;
+  return ([a,h,b])=>[(a-x)*dx+(b-z)*dz,Math.hypot((a-x)*dz-(b-z)*dx,h-y)];
+}
 // Four pitches meet at a short longitudinal ridge. Offset the underside
 // only in height so each fascia joins its neighbour without a gap.
 function addHip(batch,b,p){
@@ -93,7 +99,7 @@ function addHip(batch,b,p){
   for(let i=0;i<4;i++){
     const j=(i+1)%4,u=corners[i],v=corners[j];
     polygon(batch,b,ridge[i]===ridge[j]?[u,v,ridge[i]]:[u,v,ridge[j],ridge[i]],
-      [0,p.soffit?-1:1,0],([x,,z])=>i%2?[x,z*.55]:[z,x*.55]);
+      [0,p.soffit?-1:1,0],p.material==='home-shingles'?shingleUV(u,v):([x,,z])=>i%2?[x,z*.55]:[z,x*.55]);
     if(!p.soffit)polygon(batch,b,[u,v,[v[0],c,v[2]],[u[0],c,u[2]]],
       [u[0]-a+v[0]-d,0,u[2]-e+v[2]-g],([x,y,z])=>[i%2?z:x,y]);
   }
@@ -110,7 +116,7 @@ function addPart(batch,b,p){
     const ridge=alongZ?[[peak,f,e],[peak,f,g]]:[[a,f,mz],[d,f,mz]];
     if(p.kind==='gable'){
       if(p.thickness){
-        // A standing-seam cap per slope, including the visible fascia.
+        // A weather cap per slope, including the visible fascia.
         // The high side of a mono-pitch has a wall instead of a slope.
         const raise=([x,y,z])=>[x,y+p.thickness,z];
         for(const edge of p.mono?[p.riseRight?lowA:lowB]:[lowA,lowB]){
@@ -118,7 +124,8 @@ function addPart(batch,b,p){
           if(p.soffit){
             polygon(batch,b,slope,[0,-1,0],([x,,z])=>[x,z]);continue;
           }
-          polygon(batch,b,slope.map(raise),[0,1,0],([x,,z])=>[x,z*.55]);
+          const top=slope.map(raise);
+          polygon(batch,b,top,[0,1,0],p.material==='home-shingles'?shingleUV(top[0],top[1]):([x,,z])=>[x,z*.55]);
           for(const i of [0,1])polygon(batch,b,[edge[i],ridge[i],raise(ridge[i]),raise(edge[i])],[0,0,i?1:-1],([x,y])=>[x,y]);
         }
         if(p.soffit)return;
@@ -158,7 +165,7 @@ function addPart(batch,b,p){
       quad(batch,b,points,[0,sign,0],xz);
     }
   }
-  horizontal(f,1,p.id==='floor');
+  if(!p.topFinishRole)horizontal(f,1,p.id==='floor');
   horizontal(c,-1,p.id==='roof-slab');
 }
 export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas,options={}){

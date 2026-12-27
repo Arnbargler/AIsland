@@ -35,7 +35,7 @@ export function smallShell(style){
     part('terrace','house-trim',a,0,z,b,FLOOR_THICKNESS,depth,{kind:'top',finishRole:'deck'});
   }else strip('front','front',depth,0,width,[...front,entrance].sort((a,b)=>a.a-b.a));
   strip('left','left',0,T,depth-T,windows('left'));
-  strip('right','right',width,T,depth-T,windows('right'),'accent');
+  strip('right','right',width,T,depth-T,windows('right'),recess?'accent':'cladding');
   const rear=windows('rear');
   if(recess){
     // Carry each wing's colour around the rear elevation. The bathroom
@@ -55,10 +55,10 @@ export function smallShell(style){
     height=Math.max(height,top+.14+(mono?.20*rise/(b-a):0));
   }
   if(style==='cedar'||style==='sage'){
-    pitch('main',0,width,style==='sage'?1.62:1.65,'cladding',style==='sage');
+    pitch('main',0,width,style==='sage'?1.62:1.65,'accent',style==='sage');
   }else{
     const [a,b,z]=recess;
-    const cap=(id,x,y,u,v,h,role)=>part(id,'house-trim',x,H,y,u,h,v,{finishRole:role,roof:true});
+    const cap=(id,x,y,u,v,h,role)=>part(id,'house-trim',x,H,y,u,h,v,{finishRole:role,roof:true,topFinishRole:role==='fascia'?undefined:'cover'});
     if(style==='twin'){
       pitch('west',0,a,1.32,'cladding');pitch('east',b,width,1.64,'accent');
       cap('entry-cap',a,0,b,depth,H+.19,'fascia');

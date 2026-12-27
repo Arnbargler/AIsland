@@ -49,6 +49,12 @@ function finishedShell(b){
       parts.push({...part,id:'soffit-'+p.id,finishRole:'deck',...surfaceProps(roles.deck),soffit:true});
     }
     if(p.projection)part.maxZ+=p.projection;
+    // Flat roofs keep the wall finish on the parapet. Move the existing
+    // top face to the roofing material, even on a brick house.
+    if(p.topFinishRole){
+      const {topFinishRole,...box}=part;
+      parts.push({...box,id:'top-'+p.id,kind:'top',finishRole:topFinishRole,...surfaceProps(roles[topFinishRole])});
+    }
     if(p.windowPart){
       const w=byWindow.get(p.windowPart);
       const key=w.axis==='x'?(w.outward>0?'maxX':'minX'):(w.outward>0?'maxZ':'minZ');

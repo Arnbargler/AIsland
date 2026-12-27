@@ -4,6 +4,19 @@ import {MAX_TEST_HOMES,MAX_TEST_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES} from '../share
 
 export function makeBuildingControls($,onEdit){
   const picker=$('homeStyle'),ranges=[];
+  let instances=[],index=0;
+  // Look at real placements without changing the seed or repainting a
+  // house locally. Start with the home nearest the centre as before.
+  function selectDesign(homes){
+    instances=homes.filter(h=>h.recipe===picker.value).sort((a,b)=>
+      Math.hypot(a.origin.x,a.origin.z)-Math.hypot(b.origin.x,b.origin.z));
+    index=0;
+  }
+  function current(){return {home:instances[index],index,count:instances.length};}
+  function next(){
+    if(instances.length)index=(index+1)%instances.length;
+    return current();
+  }
   const options=[...SMALL_HOUSES,...MEDIUM_HOUSES].map(design=>{
     const option=picker.ownerDocument.createElement('option');
     option.value=design.id;option.textContent=design.name;
@@ -57,5 +70,5 @@ export function makeBuildingControls($,onEdit){
     if(!counts.has(picker.value))picker.value=options.find(({option})=>!option.disabled)?.design.id??'';
     return rows;
   }
-  return {update,install};
+  return {update,install,selectDesign,current,next};
 }

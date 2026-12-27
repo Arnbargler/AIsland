@@ -1,6 +1,7 @@
 import {walkPoint} from '../shared/mobility.js';
 import {hitsRect,staticClear} from '../shared/world.js';
 import {roomAt} from '../shared/lighting.js';
+import {coveringLabel} from '../shared/windows.js';
 import {daylightAt} from '../shared/daylight.js';
 import {profileHash} from './personality.js';
 const COOLDOWN=20*60,REACH=1.65;
@@ -166,7 +167,7 @@ export class Lighting{
     if(outside&&state(outside).on!==(night&&p.outdoorOn)&&due(outside))return stage(outside,night&&p.outdoorOn,'Exterior preference');
     const closed=night?p.curtainsNightClosed:p.curtainsClosed;
     for(const slot of slots)if(slot.device==='curtain'&&k.curtains.windows.get(slot.id).closed!==closed&&due(slot))
-      return {slot,on:closed,reason:'Curtain preference',night};
+      return {slot,on:closed,reason:'Window covering preference',night};
     return null;
   }
   attempted(id,option,success){
@@ -183,7 +184,7 @@ export class Lighting{
     const changed=c?unchanged&&!alreadyLit&&this.setBySim(i,slot.id,option.on):
       stillRelevant&&this.k.curtains.setBySim(i,slot.id,option.on);
     s.last[slot.id]=this.k.clock.second;
-    s.lastAction={device:slot.id,kind:slot.device,label:c?.label??'Curtain',on:option.on,reason:option.reason,changed,tick:this.k.tick};
+    s.lastAction={device:slot.id,kind:slot.device,label:c?.label??coveringLabel(this.k.curtains.windows.get(slot.id).window.style),on:option.on,reason:option.reason,changed,tick:this.k.tick};
     if(changed&&option.bedtime){
       if(option.on)this.counters.bedroomLampUses++;else this.counters.bedtimeOff++;
     }

@@ -249,7 +249,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         const reply=obj=>json(ws,{type:'curtain-result',revision:m.revision,windowId:m.windowId,...obj},true);
         if(!Number.isInteger(m.revision)||typeof m.windowId!=='string'||m.windowId.length>160||typeof m.closed!=='boolean')return;
         if(m.revision!==world.definition.revision){reply({ok:false,error:'World changed; click again'});return;}
-        if(c.curtainPending||now-c.curtainAt<120){reply({ok:false,error:'Curtain control busy; click again'});return;}
+        if(c.curtainPending||now-c.curtainAt<120){reply({ok:false,error:'Window control busy, click again'});return;}
         c.curtainAt=now;c.curtainPending=true;
         try{const result=await command('set-curtain',{revision:m.revision,windowId:m.windowId,closed:m.closed});
           reply({ok:result.ok,error:result.error});}

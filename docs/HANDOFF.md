@@ -1,6 +1,14 @@
 # Handoff — 2026-12-27
 
-## Current milestone — [working backyards](MEDIUM_HOUSES.md#backyards)
+## Current milestone — [house exteriors](HOME_SHELL_FINISHES.md) and [window coverings](WINDOWS_AND_CURTAINS.md)
+
+Pull and restart Colossus, then hard-refresh Thinker so the browser picks up the enlarged blind and curtain atlas. In **G → Home design**, choose **Home close-up**, then **Next home** to compare real placements of one floor plan. This also works in the floor and backyard views. The button appears for designs with multiple examples. Left-click exposed glass to open or close a blind or curtain. **N** shows preferences and the last control, and **B → Buildings** counts covering changes.
+
+The four small and four medium plans share 20 coordinated primary schemes, with additional trim, entrance, garage and roof variation. The world seed and placement ID repeat the choices. Pin a scheme with the placement’s `appearance.palette` for authored maps. Room finishes stay independent. Each room picks one of four horizontal blinds, four vertical blinds or four fabrics, weighted by room use. Shops keep the existing selection. The texture carries slats and folds. Open and closed states change instantly, with no tilt control. The 16 light slots, 12 m instant radius, window transmission and Sim reach are unchanged.
+
+**Local verification** — All 371 tests passed, including all 160 plan and palette combinations. Chromium with software WebGL cycled 40 placements across the eight designs, rendered examples of each primary material family, checked flat and sloping roofs, and confirmed open and close clicks and status messages for all three covering types on a worker server. The seed 42 default has 150 brick, 126 stone or render, 121 vertical siding and 103 horizontal siding homes. Its 4,410 residential panes use 1,990 horizontal blinds, 1,318 vertical blinds and 1,102 curtains. All 12 covering options occur. The building view retains 2,298,332 triangles with 931 meshes, up from 916 before culling. Check FPS on Thinker.
+
+### Previous milestone — [working backyards](MEDIUM_HOUSES.md#backyards)
 
 Pull and restart Colossus, then hard-refresh Thinker. Choose a medium design under **G → Home design → Backyard**. In first person, walk to the rear kitchen door in Juniper, Driftwood or Tern, or use Canyon’s new lit passage beside the bedroom. Click a door panel from within 1.5 m and allow room for the inward swing. Each [entrance](EXTERIOR_DOORS.md) has an independent state, click target and personality-based close decision. The 150 rear doors share the existing instanced draw. The 16 shadow slots and 12 m instant radius are unchanged.
 

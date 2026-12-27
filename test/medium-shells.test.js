@@ -21,7 +21,7 @@ const designs=[
 for(const [id,width,depth,storeys,roof,accent,door] of designs)test(id+' shell, apertures and floor cutaways',()=>{
   const r=BUILDING_CATALOG[id],lot={id:'lot',entrance:{x:0,z:1},sidewalkPort:{x:0,z:3},
     bounds:{minX:-r.fit.width/2,maxX:r.fit.width/2,minZ:3-r.fit.depth,maxZ:3}};
-  const [b]=compileBuildings([{id:'home',lot:'lot',recipe:id}],[lot],new Set());
+  const [b]=compileBuildings([{id:'home',lot:'lot',recipe:id,appearance:{palette:r.style}}],[lot],new Set());
   const parts=homeAppearance(b);
   assert.equal(new Set(parts.map(p=>p.id)).size,parts.length);
   assert.deepEqual([r.width,r.depth,b.storeys],[width,depth,storeys]);

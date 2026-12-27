@@ -17,7 +17,7 @@ function face(emit,p,axis,sign,finish=p){
     sign>0?[[a,f,g],[d,f,g],[d,f,e],[a,f,e]]:[[a,c,e],[d,c,e],[d,c,g],[a,c,g]];
   // Rotate the padded siding tile on an exterior plane, including all
   // header and sill fragments, so seams line up across the whole wall.
-  const uv=p.verticalBoards&&axis!=='y'?([x,y,z])=>[y*.62,(axis==='x'?z:x)*1.3]:axis==='x'?([,y,z])=>[z,y]:axis==='z'?([x,y])=>[x,y]:([x,,z])=>[x,z];
+  const uv=finish.verticalBoards&&axis!=='y'?([x,y,z])=>[y*.62,(axis==='x'?z:x)*1.3]:axis==='x'?([,y,z])=>[z,y]:axis==='z'?([x,y])=>[x,y]:([x,,z])=>[x,z];
   emit({...finish,roof:p.roof,level:p.level},points,normal(axis,sign),uv);
 }
 function splitRoomFace(b,p,axis,sign,emit){

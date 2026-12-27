@@ -64,3 +64,19 @@ test('medium house controls use a combined limit and clear stale errors after co
   ui.install({homes:20},[]);ui.update(true);
   assert.equal(mediumHomesValue.value,'0');assert.ok(mediumHomesValue.validity.valid);
 });
+
+test('next home visits only the selected design, wraps and resets on a new selection',()=>{
+  const {ui,homeStyle}=controls();
+  const homes=[8,2,4,1].map((x,i)=>({origin:{x,z:0},recipe:SMALL_HOUSES[i===3?1:0].id}));
+  ui.install({homes:4},homes);
+  ui.selectDesign(homes);
+  assert.deepEqual(ui.current(),{home:homes[1],index:0,count:3});
+  assert.equal(ui.next().home,homes[2]);
+  assert.equal(ui.next().home,homes[0]);
+  assert.equal(ui.next().home,homes[1]);
+  homeStyle.value=SMALL_HOUSES[1].id;
+  ui.selectDesign(homes);
+  assert.deepEqual(ui.next(),{home:homes[3],index:0,count:1});
+  ui.selectDesign([]);
+  assert.deepEqual(ui.next(),{home:undefined,index:0,count:0});
+});

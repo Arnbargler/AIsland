@@ -19,6 +19,8 @@ import {createTrafficInspector} from '/traffic-inspector.js';
 import {createResidentInspector} from '/resident-inspector.js';
 import {createTextureCache} from '/theme-loader.js';
 import {BUILDING_CATALOG} from '/shared/buildings.js';
+import {HOME_FINISHES} from '/shared/home-finishes.js';
+import {coveringLabel} from '/shared/windows.js';
 import {makeBuildingControls} from '/building-controls.js';
 import {createWalkSpace,createWalkCamera,createWalkMouseLook} from '/walk-camera.js';
 import {LAMP_BASE_RADIUS} from '/shared/streets.js';
@@ -35,7 +37,7 @@ const surfaceBase=new Float32Array(10000),currentHeight=new Float32Array(10000),
 let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
 const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
 const buildingControls=makeBuildingControls($,()=>fleetSettings());
-let homeDesignCounts=[];
+let homeDesignCounts=[],homeView='front';
 function decorateLighting(){
   daylight.decorate(scene);
   headlights.decorate(streetView,buildingView,vehicleView,mesh);
@@ -205,13 +207,26 @@ function curveClose(){
 }
 // Keep all the inspection views on the same instance of a design.
 function selectedBuilding(kind){
-  const recipe=$('homeStyle').value;
-  const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind&&(kind!=='home'||b.recipe===recipe));
+  if(kind==='home')return buildingControls.current().home;
+  const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind);
   if(!candidates?.length)return;
   return candidates.reduce((a,b)=>Math.hypot(b.origin.x,b.origin.z)<Math.hypot(a.origin.x,a.origin.z)?b:a);
 }
+function selectHomeDesign(){
+  buildingControls.selectDesign(streetView?.compiled.buildings??[]);
+  homeView='front';
+  updateHomeViews();
+}
 function updateHomeViews(){
-  const b=selectedBuilding('home'),two=BUILDING_CATALOG[b?.recipe]?.storeys===2;
+  const {home:b,index,count}=buildingControls.current(),two=BUILDING_CATALOG[b?.recipe]?.storeys===2;
+  const finish=HOME_FINISHES[b?.appearance?.roles.cladding];
+  $('homeFinishRow').hidden=!finish;
+  $('nextHome').hidden=count<2;
+  if(finish){
+    const label=finish.surface==='home-siding-photo'?(finish.horizontal?'Horizontal siding':'Vertical siding'):
+      finish.surface==='home-brick'?'Brick':finish.surface==='home-wood'?'Wood':'Render';
+    $('homeFinish').textContent=(index+1)+' / '+count+' · '+label;
+  }
   $('homeUpper').hidden=!two;
   $('homeBackyard').hidden=!b?.yard;
   $('homeInterior').textContent=two?'Ground floor':'Home interior';
@@ -227,6 +242,7 @@ function buildingClose(kind,view='front'){
   leaveWalk();follower.stop();
   const upper=view==='upper',interior=upper||view==='interior';
   if(kind==='home'){
+    homeView=view;
     const {width,depth}=BUILDING_CATALOG[b.recipe];
     const {x,z}=b.origin, f=b.front, r=b.right;
     setRoofVisibility(interior,upper);
@@ -342,7 +358,7 @@ function setWorld(m){
   if(world.schemaVersion===2){
     streetView=makeStreetView(world,status=>{$('textureStatus').textContent=status==='loaded'?'Street atlas loaded':status;},undefined,{themeManaged:true});scene.add(streetView.group);
     if(streetView.compiled.buildings.length){
-      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading curtain fabrics…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,groundLights:streetView.groundLights,lamps:streetView.compiled.lamps,relief:streetView.relief,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Curtain fabrics loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);if(m.lighting)buildingView.applyLightSnapshot(m.lighting.on);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);buildingView.hideUpperFloor($('hideRoofs').checked);
+      $('buildingTextureStatus').textContent='Loading building atlas…';$('curtainTextureStatus').textContent='Loading blinds and curtains…';buildingView=makeBuildingView(streetView.compiled.buildings,s=>{$('buildingTextureStatus').textContent=s==='loaded'?'Building/sign atlas loaded':s;},undefined,{themeManaged:true,groundLights:streetView.groundLights,lamps:streetView.compiled.lamps,relief:streetView.relief,baseY:BUILDING_BASE_Y,onInteriorStatus:s=>{$('interiorTextureStatus').textContent=s==='loaded'?'Home interior atlas loaded':s;},onHomeStatus:s=>{$('homeTextureStatus').textContent=s==='loaded'?'Home colour and normal atlases loaded':s;},onCurtainStatus:s=>{$('curtainTextureStatus').textContent=s==='loaded'?'Blinds and curtains loaded · left-click a window':s;}});if(m.curtains)buildingView.applyCurtainSnapshot(m.curtains.closed);if(m.lighting)buildingView.applyLightSnapshot(m.lighting.on);scene.add(buildingView.group);buildingView.hideRoofs($('hideRoofs').checked);buildingView.hideUpperFloor($('hideRoofs').checked);
     }
     if((config.cars??0)+(config.buses??0)>0){
       vehicleView=makeVehicleView(config.cars,config.buses);scene.add(vehicleView.group);
@@ -364,7 +380,7 @@ function setWorld(m){
   $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
   $('homeStyleRow').hidden=$('homeClose').hidden=$('homeInterior').hidden=$('homeTextureStatus').hidden=$('interiorTextureStatus').hidden=!homes.length;$('homeShadowsRow').hidden=!streetView?.compiled.buildings.length;
   if(homes.length)$('homeTextureStatus').textContent='Loading home material atlases…';
-  homeDesignCounts=buildingControls.install(config,homes);updateHomeViews();
+  homeDesignCounts=buildingControls.install(config,homes);selectHomeDesign();
   $('showLotsRow').hidden=!streetView;
   $('roofRow').hidden=$('buildingTextureStatus').hidden=$('curtainTextureStatus').hidden=!buildingView;for(const id of ['walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}renderer.toneMapping=streetView?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;updateClock(m.clock,true);lighting(performance.now());lightQuality();streetDebug();
   grid=new THREE.GridHelper(Math.max(w,h),Math.max(4,Math.min(200,Math.round(Math.max(w,h)/10))),0x4f6e68,0x69847c);
@@ -467,7 +483,11 @@ function connect(){
           if(m.revision===world?.revision&&m.sequence>curtainSequence){curtainSequence=m.sequence;for(const c of m.changes)buildingView?.setCurtain(c.id,c.closed);}
           break;
         case 'curtain-result':
-          if(m.revision===world?.revision){const state=buildingView?.windows.windows.get(m.windowId);curtainMessage(m.ok?(state?.closed?'Curtain closed':'Curtain opened'):(m.error||'Curtain change failed'));}
+          if(m.revision===world?.revision){
+            const state=buildingView?.windows.windows.get(m.windowId);
+            if(m.ok&&state)curtainMessage(coveringLabel(state.descriptor.style)+(state.closed?' closed':' opened'));
+            else curtainMessage(m.error||'Window covering change failed');
+          }
           break;
         case 'light-state':
           if(m.revision===world?.revision&&m.sequence>lightSequence){
@@ -543,7 +563,8 @@ $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true
 $('showLots').onchange=streetDebug;
 $('shopClose').onclick=()=>buildingClose('shop');
 $('shopInterior').onclick=()=>buildingClose('shop','interior');
-$('homeStyle').onchange=updateHomeViews;
+$('homeStyle').onchange=selectHomeDesign;
+$('nextHome').onclick=()=>{buildingControls.next();updateHomeViews();buildingClose('home',homeView);};
 $('homeClose').onclick=()=>buildingClose('home');
 $('homeInterior').onclick=()=>buildingClose('home','interior');
 $('homeUpper').onclick=()=>buildingClose('home','upper');
@@ -758,11 +779,11 @@ function updateUI(){
         ['Lit / total fixtures',l.litFixtures+' / '+l.fixtures],['Switches / circuits',l.switches+' / '+l.circuits],
         ['Switch changes (player / Sim)',l.playerChanges+' / '+l.simChanges],['Control trips / unavailable',l.controlTrips+' / '+l.controlFailures],
         ['Bedtime lamp uses',l.bedroomLampUses??0],['Switch-offs stopped at arrival',l.protectedOff??0],
-        ['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim curtain operations',l.curtainOperations]]);
+        ['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim blind / curtain changes',l.curtainOperations]]);
     }
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,['Home bed positions',b.bedSlots],
       ...(b.gardens?[['Backyards / unfenced',b.gardens.yards+' / '+b.gardens.open],['Outdoor seats / garden plants',b.gardens.seats+' / '+b.gardens.plants]]:[]),
-      ['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],...(s.doors?[['Doors open / held / total',[s.doors.open,s.doors.held,s.doors.total].join(' / ')],['Home doors left open / closed by others',s.doors.leftOpen+' / '+s.doors.closedByOthers]]:[]),['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / closed curtains',s.curtains.windows+' / '+s.curtains.closed],['Curtain changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
+      ['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],...(s.doors?[['Doors open / held / total',[s.doors.open,s.doors.held,s.doors.total].join(' / ')],['Home doors left open / closed by others',s.doors.leftOpen+' / '+s.doors.closedByOthers]]:[]),['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / coverings closed',s.curtains.windows+' / '+s.curtains.closed],['Covering changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;
     if(s.residents){const r=s.residents;rows('rosterStats',[
       ['Residents (male / female)',r.total+' ('+r.male+' / '+r.female+')'],['Housed / no home assigned',r.housed+' / '+r.unassignedHome],

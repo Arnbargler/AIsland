@@ -2,7 +2,9 @@
 
 Every new small house has one storey, two bedrooms, one bathroom and **three bed spaces**. A double has separate approaches on the two sides. A single has its own bedside lamp and a plain writing desk. The reusable banker’s lamp is reserved for other designs. Small houses have no parking bay, driveway or curb cut.
 
-| Design | Shell width × depth | Street view | Layout |
+The table shows the original catalogue colours. All plans can use any [exterior scheme](HOME_SHELL_FINISHES.md). Use **Next home** under **G → Home design** to compare examples on the same island.
+
+| Design | Shell width × depth | Catalogue example | Layout |
 |---|---|---|---|
 | Cedar | 9.4 × 10 m | Honey timber and teal, front gable | Front lounge and kitchen, bedrooms either side of a short rear hall |
 | Sage | 7.6 × 12.2 m | Sage and oak, sloping roof | Side passage from an offset entry to a rear kitchen and lounge |

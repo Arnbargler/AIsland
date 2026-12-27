@@ -1,59 +1,50 @@
-# Procedural home exterior colours (2026-12-26)
+# Contemporary home exteriors
 
-The user requested more variation in the brick bungalow and Cape Cod cottage without more textures, including selective brick recolouring and **no aesthetic compatibility restrictions** between walls, roof, trim and curtains. Grocery appearance remains the unchanged control. The selected house recipe, floor plan, wall/roof shape, windows, furnishings, physical materials, parking, navigation, traffic and Sim behaviours are unchanged.
+Choose a design in **G → Home design**. **Home close-up** shows the nearest example to the island centre. **Next home** visits another placement of that design and keeps the exterior, floor or garden view. The counter gives the current index, number of examples and main cladding. The button appears when there are at least two examples. Changing the view leaves the shared world untouched.
 
-## Choices and generation
+## Generation
 
-`src/shared/home-finishes.js` is the sole catalogue of finish IDs, surface IDs and target sRGB albedos. These new finishes reference the existing photo tiles:
+All four small and four medium plans can use every scheme in `HOME_EXTERIORS` in `src/shared/home-finishes.js`. The first eight schemes preserve the catalogue colour combinations. Each row chooses the main wall, accent, entry and a matching set of joinery colours. The house plan determines where each role appears.
 
-| Surface | Finish IDs |
-| --- | --- |
-| Brick, `home-brick` | brick-red, brick-brown, brick-burgundy, brick-copper, brick-buff |
-| Clapboard, `home-siding-photo` | siding-white, siding-cream, siding-sage, siding-blue, siding-yellow, siding-grey |
-| Shingles, `home-shingles` | roof-charcoal, roof-grey, roof-brown, roof-slate-green |
+| Primary surface | Schemes |
+|---|---|
+| Brick | Canyon, Sandstone, Orchard, Copper, Espresso, Merlot |
+| Vertical siding | Cedar, Sage, Twin, Tern, Woodland |
+| Horizontal siding | Harvest, Estuary, Fern, Coastal |
+| Render or stone | Clay, Juniper, Driftwood, Dune, Lagoon |
 
-Each role uses `windowHash(seed, buildingId + ':home-shell-v1:' + role) % choices.length`. No use of the simulation RNG, no conditionals or weights to enforce tasteful combinations, no dependence on order of placement, no changes to the existing trim palette or curtain hashes. Every home has a resolved `appearance.shell` record; only the wall surface used by its recipe is rendered. Trim still uses its previously established five internally coordinated palettes; curtains use the eight existing unit-level fabrics. Thus there are 5 × 4 × 5 × 8 = 800 brick-bungalow combinations and 6 × 4 × 5 × 8 = 960 clapboard-cottage combinations, or **1,760** theoretical recipe/finish/fabric combinations before individual authored overrides. This is not a uniqueness guarantee: random duplicates are expected, and curtains only visibly contribute when closed. Roof shade choice and house wall choice are independent, including any unfortunate aesthetic pairings.
+The shared compiler hashes the world seed and stable placement ID with a separate key for each decision. The default main scheme is an equal choice among the 20 rows. Frames, sills and fascia share a finish. Doors, exterior timber and garage panels draw from coordinated alternatives. Gable and hip roofs can use shingles or standing seams. Shed and flat roofs use the seam finishes. The flat roof surface is separate from the parapet, so brick stays on the vertical faces. Each [room chooses its window covering](WINDOWS_AND_CURTAINS.md) independently of the exterior.
 
-The existing optional home placement `appearance` contract accepts e.g.:
+Rebuilding the same definition repeats the choices. Previously unpinned homes get the new appearance on compilation. These choices consume no simulation or layout random numbers. They leave room finishes, furnishings, yard, navigation, collision, lighting, door behaviour and capacities alone.
+
+## Authored placements
+
+A placement can pin a complete scheme by name, even one originally associated with a different house size. Any of the following fields can also be used on their own. Omitting the palette keeps the seeded choices for all unspecified roles.
 
 ```json
 {
   "appearance": {
-    "shell": {
-      "brick": "brick-buff",
-      "siding": "siding-blue",
-      "roof": "roof-brown"
-    }
+    "palette": "orchard",
+    "shell": { "cladding": "brick-copper", "accent": "siding-cream", "cover": "spruce-seam" },
+    "roles": { "door": "deep-teal", "garage": "stain-walnut" }
   }
 }
 ```
 
-Each field is optional; unspecified roles use the seeded choices. The shared compiler validates that each finish exists within the appropriate surface family; unknown keys, wrong families, or shell finishes used as trim/window overrides are errors. The compiled record does not modify the authored world. Existing maps remain valid; rebuilding them adds the new seeded colours while preserving previous trim and curtain choices. A future editor can expose these IDs as paint selectors without needing per-colour models or textures. No live repaint/editor UI in this slice.
+Use finish IDs from `HOME_FINISHES`. Wall roles are `cladding`, `accent` and `entry`. The `cover` role accepts seam or shingle finishes. The compiler also supports individual trim, window and [room overrides](HOME_INTERIORS.md). The [earlier prototype homes](HOME_FINISHES.md) retain their own palette and shell keys. The G inspector has no live repaint control.
 
-## Rendering
+## Rendering and cost
 
-- `homeAppearance` resolves each existing wall, gable end and roof to its physical texture surface and selected tint. The existing vertex RGB attribute stores the target colour in linear-light space; siding/roof retain the existing contact shading multiplier, while brick stores the target separately from shading.
-- `homeAtlasMaterial` uses the existing padded metre-UV atlas and normal map, and the same texture sample and derivative-based LOD. Siding and shingles multiply target colour by the sampled photo luminance divided by the original tile's mean luminance. This keeps grain, shadows, seams and normal relief while permitting lighter colours and different hues rather than darkening the source photo only. Distant LOD transitions to the target albedo.
-- **Selective brick tint:** the original photograph has relatively saturated warm clay and much less saturated grey-beige mortar. The mask is `smoothstep(.40, .60, (r-g)/max(r,.001))` in linear RGB. It blends only the detected pigment toward its chosen colour, preserving luminance variation relative to the mean pigment luminance. Pixels classified as mortar retain their source RGB, not a colour-multiplied mortar. Smooth transitions avoid hard edges. This is a photo-specific approximate colour classifier: reddish pixels at the joints may be partially tinted, and changing the source brick image may require retuning the thresholds in `home-material.js`.
-- On the one-time canvas tile read, compute the coverage, pigment-weighted mean luminance and unmasked RGB contribution. The distant LOD is the mathematically matched average of the recoloured tile: `mortarMean + targetRGB * pigmentCoverage`. The brick contact shade is calculated using the same position/normal rule as the original geometry builder, in the vertex shader, and interpolated as one extra scalar varying. No new mask texture, texture layer, UV set or extra sample. Existing normal detail fade is unaffected. The standard grocery/street atlas path is unchanged.
-- Regional batches are still keyed by surface and existing roof visibility, **not** by finish ID, so differently coloured homes share the same materials/meshes. The shader has separate brick and shell program variants; it adds small fragment arithmetic and a one-off 256² tile analysis rather than per-house or per-tick work. This is not a claim of literally zero GPU cost. Before atlas loading, the same target vertex colours provide a flat fallback.
+The client resolves each role to an existing surface tile and vertex tint. Horizontal and vertical siding use different texture coordinates on the same tile. Interior wall coordinates are independent. Shingle rows follow each eave, with spacing measured along the actual roof slope. The brick shader tints the clay using the red and green channels of the source photograph and preserves the mortar. The far colour uses the measured pigment coverage and mortar contribution. Changing the source brick photograph may require retuning the thresholds in `src/client/home-material.js`.
 
-To add/change colours, edit the relevant entries in `HOME_FINISHES`. Keep catalogue order stable if preserving seeded appearance matters; append intentionally or version the salt if a new distribution is wanted. The old trim palette mechanism is described in [Home finishes](HOME_FINISHES.md). The two houses can continue sharing the same window, roof, door and other modular geometry.
+Meshes are grouped by surface, 256 m region and roof visibility. Paint colours share a batch. Additional materials within a region can add batches. The following counts compare the seed 42 default with 500 homes and 100 shops against commit `8f85082`. The counts cover the building view before culling and include instanced triangles.
 
-## Cost / verification
+| Measurement | Previous | Current |
+|---|---:|---:|
+| Building view mesh count | 916 | 931 |
+| Exterior meshes | 93 | 108 |
+| Window meshes | 12 | 12 |
+| Building view triangles | 2,298,332 | 2,298,332 |
+| Window triangles | 9,220 | 9,220 |
 
-Using the normal seed-42, 1 km default startup (500 homes, 100 shops), before frustum culling:
-
-| Measurement | Before shell variation | After |
-| --- | ---: | ---: |
-| Building/furniture/window triangles | 1,282,600 | 1,282,600 |
-| Regional mesh/instance batches | 444 | 444 |
-| Raw geometry/index/instance attribute buffers | 87.79 MiB | 87.79 MiB |
-| Home colour/normal atlas dimensions (each) | 864 × 576 | 864 × 576 |
-| Estimated decoded RGBA8 atlas pair incl. mipmaps | 5.06 MiB | 5.06 MiB |
-
-All original texture asset bytes are unchanged. In the 500-home seed-42 city the 250 brick houses have 37 red, 53 brown, 60 burgundy, 55 copper and 45 buff; the 250 siding houses have 39 white, 45 cream, 42 sage, 36 blue, 38 yellow and 50 grey. All homes together have 128 charcoal, 134 grey, 124 brown and 114 slate-green roofs. All eight curtain fabrics occur; there are 439 distinct recipe/visible-wall/roof/trim-palette/curtain-fabric combinations among the 500 homes. All choices occur in shared mesh buffers; no extra triangles or regional batches from colour variation.
-
-All 136 automated tests passed, including eight focused home-appearance tests. The focused automated tests check deterministic selection, override validation, palette/curtain independence, all shell colours in the existing geometry batches, texture identity, shader hook structure, real-source mask and matched near/far pigment averages. See `test/home-appearance.test.js`. These are headless geometry/shader-source checks; actual browser shader compilation, appearance and FPS must still be checked on Thinker (no working local browser executable). No extended soak required: this is a compile-time/renderer-only change.
-
-Pull/restart on Colossus with the usual `npm start`; fly along residential streets and use G → Home design / Home close-up for both home recipes. Try daytime and night, near and far, and compare to Shop close-up. No extra asset-generation command or new setting is required.
+The blind and curtain atlas grew from 512 × 256 to 512 × 512. The home colour and normal atlases are unchanged. Measure frame rate separately on the target hardware. Run `node --test test/contemporary-finishes.test.js test/windows.test.js test/building-controls.test.js` for the focused generation, geometry, window and inspection checks.

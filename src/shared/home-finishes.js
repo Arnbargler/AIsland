@@ -13,6 +13,12 @@ const contemporary={
   'ivory-render':{surface:'home-stone',color:0xffefd4},
   'terracotta':{surface:'home-stone',color:0xcd7855},
   'bronze-seam':{surface:'home-siding-photo',color:0x5c463a},
+  'spruce-seam':{surface:'home-siding-photo',color:0x364e48},
+  'ink-seam':{surface:'home-siding-photo',color:0x333e45},
+  'sand-render':{surface:'home-stone',color:0xe3bb8d},
+  'sea-glass':{surface:'home-stone',color:0xb8cabb},
+  'oxblood':{surface:'home-wood',color:0x8b392c},
+  'ink-blue':{surface:'home-wood',color:0x293f51},
   'smoked-bronze':{surface:'home-wood',color:0x422f24},
   'honey-oak':{surface:'home-wood',color:0xe3a258},
   'deep-teal':{surface:'home-wood',color:0x196a61},
@@ -42,12 +48,12 @@ export const HOME_FINISHES=freeze({
   'brick-burgundy': {surface:'home-brick',color:0x814155},
   'brick-copper': {surface:'home-brick',color:0xc17b48},
   'brick-buff': {surface:'home-brick',color:0xc7a67c},
-  'siding-white': {surface:'home-siding-photo',color:0xf3f3e9},
-  'siding-cream': {surface:'home-siding-photo',color:0xe4d8bc},
-  'siding-sage': {surface:'home-siding-photo',color:0x9fae91},
-  'siding-blue': {surface:'home-siding-photo',color:0x8da5b9},
-  'siding-yellow': {surface:'home-siding-photo',color:0xe7d79c},
-  'siding-grey': {surface:'home-siding-photo',color:0xa2a5a3},
+  'siding-white': {surface:'home-siding-photo',horizontal:true,color:0xf3f3e9},
+  'siding-cream': {surface:'home-siding-photo',horizontal:true,color:0xe4d8bc},
+  'siding-sage': {surface:'home-siding-photo',horizontal:true,color:0x9fae91},
+  'siding-blue': {surface:'home-siding-photo',horizontal:true,color:0x8da5b9},
+  'siding-yellow': {surface:'home-siding-photo',horizontal:true,color:0xe7d79c},
+  'siding-grey': {surface:'home-siding-photo',horizontal:true,color:0xa2a5a3},
   'roof-charcoal': {surface:'home-shingles',color:0x41454a},
   'roof-grey': {surface:'home-shingles',color:0x777b80},
   'roof-brown': {surface:'home-shingles',color:0x715342},
@@ -60,21 +66,52 @@ export const HOME_PALETTES=freeze({
   cottage:{windowFrame:'paint-green',windowSill:'paint-cream',door:'paint-green',fascia:'paint-cream',shutter:'paint-green'},
   suburban:{windowFrame:'paint-cream',windowSill:'paint-cream',door:'paint-cream',fascia:'paint-white',shutter:'paint-cream'}
 });
-const trim=(cladding,accent,entry,door)=>({
-  cladding,accent,entry,door,cover:'bronze-seam',windowFrame:'smoked-bronze',windowSill:'smoked-bronze',fascia:'smoked-bronze',deck:'honey-oak'
+// The first eight names also reproduce the original catalogue examples
+// when pinned on a placement. Every scheme fits either house size.
+const trim=(cladding,accent,entry,door,frame='smoked-bronze',garage='honey-oak')=>({
+  cladding,accent,entry,door,cover:'bronze-seam',windowFrame:frame,windowSill:frame,fascia:frame,deck:'honey-oak',garage
 });
-export const SMALL_HOME_PALETTES=freeze({
+export const HOME_EXTERIORS=freeze({
   cedar:trim('cedar-honey','cedar-honey','cedar-honey','deep-teal'),
   sage:trim('eucalyptus','eucalyptus','eucalyptus','honey-oak'),
   clay:trim('ivory-render','terracotta','ivory-render','saffron'),
-  twin:trim('barn-red','vanilla','honey-oak','saffron')
+  twin:trim('barn-red','vanilla','honey-oak','saffron'),
+  juniper:trim('limestone','pine','limestone','persimmon'),
+  canyon:trim('fired-brick','fired-brick','fired-brick','pale-mint'),
+  driftwood:trim('ivory-render','ocean-blue','ivory-render','marigold','smoked-bronze','paint-white'),
+  tern:trim('pale-ash','marine-teal','pale-ash','apricot'),
+  sandstone:trim('brick-buff','pine','pale-ash','oxblood'),
+  orchard:trim('brick-red','siding-cream','siding-cream','paint-green','paint-cream','paint-cream'),
+  copper:trim('brick-copper','marine-teal','cedar-honey','deep-teal'),
+  espresso:trim('brick-brown','pale-ash','pale-ash','pale-mint','paint-cream','stain-walnut'),
+  merlot:trim('brick-burgundy','siding-white','siding-white','ink-blue','paint-white','paint-white'),
+  dune:trim('sand-render','cedar-honey','ivory-render','deep-teal'),
+  lagoon:trim('sea-glass','vanilla','honey-oak','ink-blue','stain-walnut','stain-walnut'),
+  harvest:trim('siding-yellow','siding-white','siding-white','oxblood','paint-white','paint-white'),
+  estuary:trim('siding-blue','pale-ash','ivory-render','apricot','paint-cream','paint-cream'),
+  fern:trim('siding-sage','siding-cream','siding-cream','oxblood','paint-cream','paint-cream'),
+  coastal:trim('siding-white','marine-teal','cedar-honey','deep-teal','ink-blue','paint-white'),
+  woodland:trim('pine','pale-ash','cedar-honey','marigold','paint-cream','honey-oak')
 });
-export const MEDIUM_HOME_PALETTES=freeze({
-  juniper:{...trim('limestone','pine','limestone','persimmon'),garage:'honey-oak'},
-  canyon:{...trim('fired-brick','fired-brick','fired-brick','pale-mint'),garage:'honey-oak'},
-  driftwood:{...trim('ivory-render','ocean-blue','ivory-render','marigold'),garage:'paint-white'},
-  tern:{...trim('pale-ash','marine-teal','pale-ash','apricot'),garage:'honey-oak'}
-});
+const exteriorIds=Object.keys(HOME_EXTERIORS);
+const seams=['bronze-seam','spruce-seam','ink-seam'];
+const roofs=[...seams,'roof-charcoal','roof-brown','roof-slate-green','roof-grey'];
+// Authored maps can also specify standing-seam metal on a wall.
+const wallIds=Object.keys(HOME_FINISHES).filter(id=>HOME_FINISHES[id].surface!=='home-shingles');
+const exteriorTrim=['windowFrame','windowSill','door','fascia','garage','deck','shutter'];
+// Keep these choices independent of placement order and the simulation RNG.
+// A roof gets courses only on pitched volumes. A shallow shed keeps seams.
+function varyTrim(b,seed,roles){
+  const pick=(part,choices)=>choices[windowHash(seed,b.id+':exterior-v1:'+part)%choices.length];
+  const pitched=b.parts.some(p=>p.finishRole==='cover'&&(p.kind==='hip'||p.kind==='gable'&&!p.mono));
+  roles.cover=pick('cover',pitched?roofs:seams);
+  const light=roles.windowFrame==='paint-white'||roles.windowFrame==='paint-cream';
+  const frame=pick('frame',[roles.windowFrame,roles.windowFrame,light?'paint-white':'stain-walnut',light?'paint-cream':'ink-blue']);
+  roles.windowFrame=roles.windowSill=roles.fascia=frame;
+  roles.deck=pick('timber',['honey-oak','stain-oak','stain-walnut']);
+  roles.garage=pick('garage',[roles.garage,roles.deck,frame]);
+  roles.door=pick('door',[roles.door,roles.door,light?'deep-teal':'honey-oak',light?'ink-blue':'oxblood']);
+}
 const paletteIds=Object.freeze(Object.keys(HOME_PALETTES));
 const roleIds=Object.freeze(Object.keys(HOME_PALETTES.traditional));
 const windowRoles=['frame','sill','shutter'];
@@ -95,12 +132,16 @@ function overrides(o,keys,name){
 // Old authored maps omit appearance and get a deterministic palette.
 export function compileHomeFinishes(b,seed,authored={}){
   record(authored,['palette','roles','windows','shell','rooms'],'appearance');
-  const palettes=!b.style?HOME_PALETTES:Object.hasOwn(MEDIUM_HOME_PALETTES,b.style)?MEDIUM_HOME_PALETTES:SMALL_HOME_PALETTES;
-  const palette=Object.hasOwn(authored,'palette')?authored.palette:b.style??paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
+  const palettes=b.style?HOME_EXTERIORS:HOME_PALETTES;
+  const pinned=Object.hasOwn(authored,'palette');
+  const palette=pinned?authored.palette:b.style?exteriorIds[windowHash(seed,b.id+':exterior-v1:walls')%exteriorIds.length]:
+    paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
   if(typeof palette!=='string'||!Object.hasOwn(palettes,palette))fail('palette');
   const roleOverrides=Object.hasOwn(authored,'roles')?authored.roles:{};
-  overrides(roleOverrides,roleIds,'roles');
-  const roles={...palettes[palette],...roleOverrides};
+  overrides(roleOverrides,b.style?exteriorTrim:roleIds,'roles');
+  const roles={...palettes[palette]};
+  if(b.style&&!pinned)varyTrim(b,seed,roles);
+  Object.assign(roles,roleOverrides);
   const windowOverrides=Object.hasOwn(authored,'windows')?authored.windows:{};
   record(windowOverrides,b.windows.map(w=>w.part),'windows');
   for(const [id,finishes] of Object.entries(windowOverrides))overrides(finishes,windowRoles,'windows.'+id);
@@ -109,9 +150,9 @@ export function compileHomeFinishes(b,seed,authored={}){
   const windows=b.windows.map(w=>({...w,finish:Object.freeze({...windowDefaults,...(windowOverrides[w.part]??{})})}));
   const shellOverrides=Object.hasOwn(authored,'shell')?authored.shell:{};
   if(b.style){
-    record(shellOverrides,['cladding','accent','entry'],'shell');
+    record(shellOverrides,['cladding','accent','entry','cover'],'shell');
     for(const [role,id] of Object.entries(shellOverrides)){
-      if(typeof id!=='string'||!Object.hasOwn(contemporary,id))fail('shell.'+role);
+      if(!(role==='cover'?roofs:wallIds).includes(id))fail('shell.'+role);
       roles[role]=id;
     }
     return {appearance:Object.freeze({palette,roles:Object.freeze(roles),rooms:compileRoomFinishes(b,seed,Object.hasOwn(authored,'rooms')?authored.rooms:{})}),windows};

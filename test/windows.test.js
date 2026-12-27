@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import {generateWorld,compileWorld} from '../src/shared/world.js';
-import {CURTAIN_STYLES,windowHash} from '../src/shared/windows.js';
+import {CURTAIN_ATLAS,CURTAIN_STYLES,assignHomeCoverings,coveringLabel,curtainRegion,windowHash} from '../src/shared/windows.js';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
 import {buildCurtainTextures} from '../tools/curtain-textures.js';
 import {assertSamePixels,decodeGeneratedPng} from './helpers/generated-png.js';
 const config={...DEFAULT_CONFIG,layout:'streets',shops:6,homes:6,count:1,cars:0,buses:0};
 
-test('stable window IDs, unit-matched fabric, physical glass unchanged, and original atlas regenerates',()=>{
+test('stable window IDs, initial state, shop fabrics, physical glass and regenerated atlas',()=>{
   const definition=generateWorld(config),buildings=compileWorld(definition).streetGeometry.buildings;
   assert.equal(buildings.length,12);
   const panes=buildings.flatMap(b=>b.windows);
@@ -18,22 +18,77 @@ test('stable window IDs, unit-matched fabric, physical glass unchanged, and orig
   assert.ok(new Set(panes.map(w=>w.style)).size>=4);
   assert.ok(panes.some(w=>w.closed));
   for(const b of buildings){
-    assert.ok(b.windows.length>0);assert.equal(new Set(b.windows.map(w=>w.style)).size,1);
+    assert.ok(b.windows.length>0);
     assert.equal(b.parts.filter(p=>p.material==='glass').length,b.windows.length);
     for(const w of b.windows){
       assert.ok(w.style>=0&&w.style<CURTAIN_STYLES.length);
       assert.ok(b.walls.some(a=>a.id===w.part||a.id.endsWith(':'+w.part)),w.part+' physical glass');
-      if(b.kind!=='home')assert.equal(w.closed,false);
+      assert.equal(w.closed,b.kind==='home'&&windowHash(config.seed,w.id)%4===0);
+      if(b.kind!=='home'){
+        assert.equal(w.style,windowHash(config.seed,w.unit)%8);
+        assert.equal(coveringLabel(w.style),'Curtains');
+      }
     }
   }
   const reversed=structuredClone(definition);reversed.streets.buildings.reverse();
   assert.deepEqual(compileWorld(reversed).streetGeometry.buildings,buildings);
   const atlas=buildCurtainTextures();
-  assert.equal(atlas.image.width,512);assert.equal(atlas.image.height,256);
+  assert.equal(atlas.image.width,512);assert.equal(atlas.image.height,512);
+  assert.equal(CURTAIN_STYLES.length,CURTAIN_ATLAS.columns*CURTAIN_ATLAS.rows);
   for(const [name,bytes] of atlas.files){
     const committed=readFileSync(new URL('../assets/textures/curtains/'+name,import.meta.url));
     if(name.endsWith('.png'))assertSamePixels(decodeGeneratedPng(committed),atlas.image,name);
     else assert.equal(committed.toString(),bytes);
+  }
+});
+
+test('all eight homes coordinate coverings by room, independently of pane order or state',()=>{
+  const spec={...config,size:500,seed:42,homes:4,mediumHomes:4,shops:0};
+  const homes=compileWorld(generateWorld(spec)).streetGeometry.buildings;
+  assert.equal(new Set(homes.map(b=>b.recipe)).size,8);
+  for(const b of homes){
+    const replay=structuredClone(b);
+    replay.windows.reverse();replay.lighting.rooms.reverse();
+    assignHomeCoverings(replay,spec.seed);
+    assert.deepEqual(replay.windows.reverse(),b.windows);
+    const rooms=new Map(b.lighting.windows.map(w=>[w.id,b.lighting.rooms.find(r=>r.id===w.room)]));
+    const styles=new Set();
+    for(let seed=0;seed<32;seed++){
+      assignHomeCoverings(replay,seed);
+      const byRoom=new Map();
+      for(const w of replay.windows){
+        const room=rooms.get(w.id),type=coveringLabel(w.style);
+        if(byRoom.has(room.id))assert.equal(w.style,byRoom.get(room.id));
+        byRoom.set(room.id,w.style);
+        if(room.use==='bath'||room.use==='garage')assert.equal(type,'Horizontal blinds');
+        if(room.use==='kitchen')assert.notEqual(type,'Curtains');
+        styles.add(type);
+      }
+    }
+    assert.deepEqual(styles,new Set(['Curtains','Vertical blinds','Horizontal blinds']));
+    const withoutStyles=panes=>panes.map(({style,...w})=>w);
+    assert.deepEqual(withoutStyles(replay.windows),withoutStyles(b.windows));
+  }
+});
+
+test('blind tiles have the correct slat direction and crop small panes within atlas gutters',()=>{
+  const {image,manifest}=buildCurtainTextures();
+  for(const [index,style] of CURTAIN_STYLES.entries()){
+    const {x,y,width,height}=manifest.materials[index].atlasRegionPx;
+    const [u,v,du,dv]=curtainRegion(index),small=curtainRegion(index,.75,.66);
+    assert.deepEqual([u*image.width,(1-v)*image.height,du*image.width,dv*image.height],
+      [x+.5,y+height-.5,width-1,height-1]);
+    const horizontal=style.pattern==='horizontal',vertical=style.pattern==='vertical';
+    assert.equal(small[2]<du,vertical);assert.equal(small[3]<dv,horizontal);
+    assert.equal(small[0],u);assert.equal(small[1]+small[3],v+dv);
+    if(!horizontal&&!vertical)continue;
+    let dx=0,dy=0;
+    for(let j=12;j<height-14;j++)for(let i=1;i<width-1;i++){
+      const k=3*((y+j)*image.width+x+i);
+      dx+=Math.abs(image.data[k]-image.data[k+3]);
+      dy+=Math.abs(image.data[k]-image.data[k+image.width*3]);
+    }
+    assert.ok(horizontal?dy>dx*3:dx>dy*3,style.id);
   }
 });
 
@@ -52,9 +107,10 @@ test('one two-triangle pane, shared shader, four flag changes, accurate ray pick
     assert.match(shader.fragmentShader,/diffuseColor.a = 0\.90/);
     assert.match(shader.fragmentShader,/diffuseColor.a = 0\.16/);
     assert.equal(shader.uniforms.curtainAtlas.value,curtainTexture);
-    for(const kind of ['home','shop']){
-      const b=buildings.find(b=>b.kind===kind);assert.ok(b,kind);
-      const w=b.windows[0],s=v.windows.get(w.id),old=s.closed,flags=s.attribute.array.slice();
+    for(const [kind,type] of [['home','Horizontal blinds'],['home','Vertical blinds'],['home','Curtains'],['shop','Curtains']]){
+      const match=w=>coveringLabel(w.style)===type;
+      const b=buildings.find(b=>b.kind===kind&&b.windows.some(match));assert.ok(b,kind+' '+type);
+      const w=b.windows.find(match),s=v.windows.get(w.id),old=s.closed,flags=s.attribute.array.slice();
       assert.ok(v.set(w.id,!old));assert.equal(v.set(w.id,!old),false);
       assert.equal(s.attribute.array.filter((x,i)=>x!==flags[i]).length,4);
       const p=b.parts.find(p=>p.id===w.part),center=new THREE.Vector3(w.center.x,(p.minY+p.maxY)/2,w.center.z),n=w.axis==='x'?b.right:b.front;

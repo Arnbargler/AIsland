@@ -16,7 +16,7 @@ const expected={
 for(const {id,name} of SMALL_HOUSES)test(name+' shell, glazing, entry clearance and cutaway',()=>{
   const recipe=BUILDING_CATALOG[id],{door,width,depth,fit}=recipe;
   const lot={id:'a',entrance:{x:0,z:1},sidewalkPort:{x:0,z:3},bounds:{minX:-fit.width/2,maxX:fit.width/2,minZ:3-fit.depth,maxZ:3}};
-  const [b]=compileBuildings([{id:'test',lot:'a',recipe:id}],[lot],new Set());
+  const [b]=compileBuildings([{id:'test',lot:'a',recipe:id,appearance:{palette:recipe.style}}],[lot],new Set());
   const {area,panes,pitches}=expected[b.style],parts=homeAppearance(b);
   assert.equal(b.appearance.palette,b.style);
   assert.equal(new Set(parts.map(p=>p.id)).size,parts.length);

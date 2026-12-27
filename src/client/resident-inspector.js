@@ -92,7 +92,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         ['Home',l.home??'—'],...(l.circuits??[]).map(c=>[c.label??c.id,c.on?'On':'Off']),
         ['Low light threshold',Math.round(p.lightThreshold*100)+'% of peak daylight'],
         ['Exterior after dark',p.outdoorOn?'On':'Off'],['Awake after dark',p.bright?'Lights on':'Prefers dim'],
-        ['Curtains by day',p.curtainsClosed?'Closed':'Open'],['Curtains at night',p.curtainsNightClosed?'Closed':'Open'],
+        ['Window coverings by day',p.curtainsClosed?'Closed':'Open'],['Window coverings at night',p.curtainsNightClosed?'Closed':'Open'],
         ['Last control',action??'—']]);
     }
     $('residentNeedsPanel').hidden=!r.life;

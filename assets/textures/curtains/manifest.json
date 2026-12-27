@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "seed": 42,
   "colorSpace": "sRGB",
-  "provenance": "Original procedural AIsland curtain fabric, pleats, seams and woven patterns; no external art.",
+  "provenance": "Original procedural AIsland fabrics, horizontal slats and vertical louvres.",
   "atlas": {
     "file": "curtain-atlas.png",
     "width": 512,
-    "height": 256,
+    "height": 512,
     "paddingPixels": 4,
     "origin": "top-left"
   },
@@ -106,6 +106,102 @@
         "height": 120
       },
       "rgbSha256": "a890c64efbdd640759749064683c5869d9452b4dd976593823f7c6f147a6eb73"
+    },
+    {
+      "id": "venetian-pearl",
+      "color": 15460574,
+      "pattern": "horizontal",
+      "atlasRegionPx": {
+        "x": 4,
+        "y": 260,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "982d65490ed53bdaacee75077b18d7191b5a79fe4f7a5a690a96267f385294c7"
+    },
+    {
+      "id": "venetian-maple",
+      "color": 14199669,
+      "pattern": "horizontal",
+      "atlasRegionPx": {
+        "x": 132,
+        "y": 260,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "64aace53f7c7c68c08dd3f2e33eadbe6811799fba0817fed64978c1baa971429"
+    },
+    {
+      "id": "venetian-walnut",
+      "color": 9988940,
+      "pattern": "horizontal",
+      "atlasRegionPx": {
+        "x": 260,
+        "y": 260,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "901e321a28b56f624e3946366cdbac043506ec2399eee3a395888e28d849df95"
+    },
+    {
+      "id": "venetian-oat",
+      "color": 14273461,
+      "pattern": "horizontal",
+      "atlasRegionPx": {
+        "x": 388,
+        "y": 260,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "e8796a314dd932c19a71103593b6525c52b8c0c2702a2e4f372010a6a6b65b6a"
+    },
+    {
+      "id": "vertical-porcelain",
+      "color": 15657697,
+      "pattern": "vertical",
+      "atlasRegionPx": {
+        "x": 4,
+        "y": 388,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "0a079f919b35e4fd1636126577c3435378be90bdefd959e047929b47a85263c2"
+    },
+    {
+      "id": "vertical-flax",
+      "color": 14008223,
+      "pattern": "vertical",
+      "atlasRegionPx": {
+        "x": 132,
+        "y": 388,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "bf737cb5ef3ff8a58a198ab7c8bb8518b38ef6d4a3e223c7b909c37639ccd2cc"
+    },
+    {
+      "id": "vertical-eucalyptus",
+      "color": 10663081,
+      "pattern": "vertical",
+      "atlasRegionPx": {
+        "x": 260,
+        "y": 388,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "2568b0604380fc770d7222cacdc76b889089cc5480af6377328c55e932211c0c"
+    },
+    {
+      "id": "vertical-sand",
+      "color": 15062716,
+      "pattern": "vertical",
+      "atlasRegionPx": {
+        "x": 388,
+        "y": 388,
+        "width": 120,
+        "height": 120
+      },
+      "rgbSha256": "f92bf4c738f2d9d0e52958fa98dbcd7411a7ab08ace3be6611ca587370201dec"
     }
   ]
 }

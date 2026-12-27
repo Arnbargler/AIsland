@@ -96,7 +96,7 @@ if (closedCurtain > 0.5) {
         const z=(e+g)/2,x0=s===1?a:d,x1=s===1?d:a;
         points=[[x0,c,z],[x1,c,z],[x1,f,z],[x0,f,z]];nx=0;nz=s;
       }
-      const base=batch.positions.length/3,region=curtainRegion(w.style);
+      const base=batch.positions.length/3,region=curtainRegion(w.style,Math.max(d-a,g-e),f-c);
       color.setHex(CURTAIN_STYLES[w.style].color);
       for(const [i,[x,y,z]] of points.entries()){
         const q=transformPoint(b,x,z);batch.positions.push(q.x,y,q.z);batch.normals.push(nx*b.right.x+nz*b.front.x,0,nx*b.right.z+nz*b.front.z);
@@ -117,7 +117,7 @@ if (closedCurtain > 0.5) {
     mesh.userData.groundCount=batch.ids.filter(id=>!windows.get(id).descriptor.level).length;batch.mesh=mesh;meshes.push(mesh);
     for(const id of batch.ids){const s=windows.get(id);s.attribute=g.getAttribute('curtainClosed');s.tintAttribute=g.getAttribute('curtainTint');s.inside=g.getAttribute('paneInside');s.outside=g.getAttribute('paneOutside');delete s.batch;}
   }
-  if(!themeManaged&&windows.size)loader().then(t=>{if(!disposed){atlas.value=t;ready.value=1;onStatus('loaded');}}).catch(e=>{if(!disposed)onStatus('Curtain colour fallback: '+e.message);});
+  if(!themeManaged&&windows.size)loader().then(t=>{if(!disposed){atlas.value=t;ready.value=1;onStatus('loaded');}}).catch(e=>{if(!disposed)onStatus('Window covering colour fallback: '+e.message);});
   function set(id,closed){
     const s=windows.get(id);if(!s||typeof closed!=='boolean'||s.closed===closed)return false;
     s.closed=closed;
