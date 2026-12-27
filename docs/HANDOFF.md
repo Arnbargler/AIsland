@@ -2,11 +2,17 @@
 
 ## Current milestone — [four small houses](PHASE3_HOMES.md)
 
-The user wants to test Cedar, Sage, Clay and Twin Gables on Thinker before starting medium houses. Each has one storey, one double bed with independent sides, a single bed, three bedside lamps, a desk lamp and a floor lamp. Wall switches operate room and porch lights. Entrances remain open. There are no residential driveways or parking spaces. The street-facing window in Sage stays clear of the wardrobe. The original homes remain available for authored regression fixtures only. The [contemporary palette](VISUAL_THEMES.md) replaces the era picker. Keep 16 high-quality shadow lights and a 12 m instant radius.
+The user liked Cedar, Sage, Clay and Twin Gables on Thinker. Medium houses remain future work. Each small design has one storey, one double bed with independent sides, a single bed, three bedside lamps, a plain desk and a floor lamp. The banker’s lamp stays available in the catalogue. Wall switches operate room and porch lights. Houses and groceries have [working exterior doors](EXTERIOR_DOORS.md). Include doors on future designs. Interior openings stay clear. There are no residential driveways or parking spaces. The street-facing window in Sage stays clear of the wardrobe. The original homes remain available for authored regression fixtures only. The [contemporary palette](VISUAL_THEMES.md) replaces the era picker. Keep 16 high-quality shadow lights and a 12 m instant radius.
 
 Pull and restart Colossus, then hard-refresh Thinker. No new dependencies. In **G → Buildings on reset**, drag or enter **Small houses** (0–500) and **Small shops** (0–100). Reset with four houses for one of each. Select **Home design** for a close-up or roofless view. B reports counts. The seed shuffles each group of four on standard lots. Shops remain groceries. The usual 500/100 start has 1,500 bed spaces and 200 shop parking spaces. The [planned size rules](VISUAL_DIRECTION.md) leave medium and large homes for later.
 
 Local checks covered street-to-furniture and switch trips, sleeping pairs, tilted lots, all four roof cutaways and WebGL rendering. Chromium covered resets including 13 homes and no shops. A 3,600-tick seed-42 run with 1,000 residents and 550 vehicles housed everyone, placed 125 of each design and passed clearance before and after with no failed plans. These are short development checks. Verify first-person lighting, performance and shared-room traffic on Thinker and Colossus. Roof joints can show fine lines in direct front views. Unlit rooms may look dark with roofs hidden.
+
+### Door and lamp checks
+
+Walk to a door in F or click a panel in either camera mode to hold it open for all viewers. Click again to release. The server handles Sim approaches and checks for occupants before closing. Door meshes share one instanced draw and use moving shadow geometry. Keep High · 16 and 12 m. A default city now has 600 exterior door pairs and 6,500 home lighting controls, plus 200 shop controls.
+
+All 320 automated tests passed. A local 3,600-tick default run recorded 11 crossings, 22 door changes and no failed routes or stalled transfers. The shortest lead from the opening signal to a crossing was 70 ticks. A separate 120-walker A/B run with 29 crossings matched movement with and without door tracking. Software Chromium exercised clicks and releases on all five designs with the 16-light setting. Verify GPU performance and walking feel on Thinker.
 
 ## Earlier milestones
 

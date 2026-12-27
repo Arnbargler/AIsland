@@ -37,13 +37,16 @@ test('static depth tiles reproduce building, pane and furniture geometry includi
     assert.ok(view.windows.meshes.length&&view.furnitureInstances.size&&view.roofs.length);
     view.realShadows(true);view.group.updateMatrixWorld(true);
     const count=shadow.stats().triangles;
+    const moving=faces(view.doors.group).length;
+    assert.ok(moving>0);
     assert.ok(count>0&&shadow.stats().tiles>1);
     assert.ok(shadow.stats().bytes<24*count,'position sharing removes duplicated vertices at material seams');
     const meshes=new Set();
     for(const hidden of [false,true,false]){
       view.hideRoofs(hidden);
       const original=faces(view.group);
-      assert.equal(hidden,original.length<count);
+      if(hidden)assert.ok(original.length<count+moving);
+      else assert.equal(original.length,count+moving);
       shadow.begin([sun]);
       assert.ok(shadow.group.visible);
       for(const m of shadow.group.children){

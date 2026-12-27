@@ -130,6 +130,7 @@ const additions=[
   ...[-1,1].map(d=>({...single,id:'single-'+(d<0?'left':'right')+'-v1',width:1.04,
     parts:single.parts.map(p=>({...p,minX:p.minX*1.04/1.35,maxX:p.maxX*1.04/1.35})),
     slots:[slot('sleep','sleep',1.04*d,.31,-d,0)]})),
+  {...base['reading-desk-v1'],id:'writing-desk-v1',lamp:null},
   {...base['reading-desk-v1'],id:'reading-desk-v2',lamp:{...base['reading-desk-v1'].lamp,approach:[0,1.01]}},
   {...base['floor-lamp-v1'],id:'floor-lamp-v2',lamp:{model:'floor',x:0,z:0,approach:[0,.93]}},
   {...base['dining-table-v1'],id:'family-table-v1',width:1.62,depth:.86,lamp:null,

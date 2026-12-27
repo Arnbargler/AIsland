@@ -17,7 +17,7 @@ and furniture block the click. Hiding roofs also hides ceiling fixtures.
 | --- | --- | ---: |
 | Living room by the sofa | Floor lamp | 3.8 m |
 | Double bedroom | Two independent bedside lamps | 2.7 m each |
-| Single bedroom | Bedside lamp and desk lamp | 2.7 m and 3.0 m |
+| Single bedroom | Bedside lamp | 2.7 m |
 | Bathroom, kitchen, dining and circulation areas | Ceiling lights only | |
 
 The support model in `src/shared/furniture.js` supplies the bulb position,
@@ -27,9 +27,10 @@ list keeps its contents. Only present supports provide lamps. The shared
 room lookup allows two lamps alongside a home ceiling light. A recipe
 can specify an off-centre ceiling fixture, plate normal, reachable switch
 position and porch fixture positions independently of roof or door shape.
-Older authored bungalow and cottage plans retain their table globe and
-single porch light. Grocery
-interiors keep their two ceiling fixtures on one circuit, initially on,
+Small houses use the plain `writing-desk-v1`. The reading desks retain
+the green banker's lamp for other designs and existing authored placements.
+Older bungalow and cottage plans retain their table globe and single porch
+light. Grocery interiors keep their two ceiling fixtures on one circuit, initially on,
 and a separate exterior switch, initially off. Unit-scoped IDs distinguish
 devices and rooms within each home. There is no apartment layout yet.
 

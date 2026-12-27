@@ -78,7 +78,7 @@ function cedar({room,wall,path,f,beds,dining,lounge,bathroom,kitchen}){
   room('living','living','Living room',[0,6.45,5.16,10],[2.42,8.2],[4.39,9.815,0,-1],[5.29,8.9]);
   room('kitchen-dining','kitchen','Kitchen and dining',[5.16,4.25,9.4,10],[7.04,6.67],[6.19,4.335,0,1],[5.19,5.23]);
   beds(2.16,1.18,8.55,1.18);
-  f('desk','reading-desk-v2',6.76,.46);f('wardrobe','wardrobe-196-v1',1.29,3.85,2);f('single-robe','wardrobe-152-v1',8.36,3.85,2);
+  f('desk','writing-desk-v1',6.76,.46);f('wardrobe','wardrobe-196-v1',1.29,3.85,2);f('single-robe','wardrobe-152-v1',8.36,3.85,2);
   f('linen','wardrobe-112-v1',5.2,.47);
   bathroom([.58,5.49,1],[1.42,4.69],[2.33,4.64]);
   dining(6.62,5.72);lounge(.64,8.24,3.87,8.45,.86,6.96,1);
@@ -102,7 +102,7 @@ function sage({room,wall,path,f,beds,dining,lounge,bathroom,kitchen}){
   room('entry','hall','Entry',[0,8.1,3.5,12.2],[1.8,10.11],[.80,12.015,0,-1],[1.70,11.1]);
   room('primary','bedroom','Double bedroom',[3.5,8.1,7.6,12.2],[5.36,10.2],[3.585,9.98,1,0],[4.07,10.52]);
   beds(5.33,9.18,6.73,5.56);
-  f('desk','reading-desk-v2',4.85,4.81);f('wardrobe','wardrobe-90-v1',7.16,11.54,3);f('single-robe','wardrobe-152-v1',6.47,7.68,2);
+  f('desk','writing-desk-v1',4.85,4.81);f('wardrobe','wardrobe-90-v1',7.16,11.54,3);f('single-robe','wardrobe-152-v1',6.47,7.68,2);
   f('linen','wardrobe-152-v1',1.04,7.78,2);f('entry-bench','base-cabinet-v1',.54,9.84,1);
   bathroom([1.15,4.97,0],[.55,6.81,1],[.49,5.98,1]);
   dining(2.89,2.08,1);lounge(6.94,2.05,5.84,4.06,6.97,3.31,3,2);
@@ -127,7 +127,7 @@ function clay({room,wall,path,f,beds,dining,lounge,bathroom,kitchen}){
   room('table','kitchen','Dining table',[6.52,4.11,10.4,6.2],[8.41,4.78],[6.435,6.65,-1,0],[5.67,5.91]);
   room('single','bedroom','Single bedroom',[6.52,6.2,10.4,10.4],[8.52,8.44],[6.605,6.55,1,0],[7.47,7.11]);
   beds(2.07,1.18,9.45,7.4);
-  f('desk','reading-desk-v2',6.94,9.48,1);f('wardrobe','wardrobe-196-v1',1.27,3.72,2);f('single-robe','wardrobe-112-v1',9.93,9.50,3);
+  f('desk','writing-desk-v1',6.94,9.48,1);f('wardrobe','wardrobe-196-v1',1.27,3.72,2);f('single-robe','wardrobe-112-v1',9.93,9.50,3);
   f('coat','wardrobe-112-v1',6.12,7.25,3);
   bathroom([6.68,1.34,3],[5.92,.55],[5.1,.51]);
   dining(8.32,4.7);lounge(.72,7.25,3.44,6.27,.67,9.06,1);
@@ -151,7 +151,7 @@ function twin({room,wall,path,f,beds,dining,lounge,bathroom,kitchen}){
   room('dining','kitchen','Dining',[5.6,2.68,11.2,5.05],[8.63,4.50],[6.36,2.765,0,1],[6.11,3.58]);
   room('living','living','Living room',[5.6,5.05,11.2,8.6],[8.46,6.82],[5.685,5.43,1,0],[6.56,5.17]);
   beds(2.1,1.18,.97,5.34,true);
-  f('desk','reading-desk-v2',3.39,6.99,3);f('wardrobe','wardrobe-196-v1',1.28,3.77,2);f('single-robe','wardrobe-112-v1',.48,7.56,1);
+  f('desk','writing-desk-v1',3.39,6.99,3);f('wardrobe','wardrobe-196-v1',1.28,3.77,2);f('single-robe','wardrobe-112-v1',.48,7.56,1);
   bathroom([6.9,1.33,3],[5.98,.56],[5.14,.49]);
   dining(8.63,4.50);lounge(10.47,6.84,5.96,6.64,10.87,5.27,3);
   kitchen([10.7,1.96,3],[7.94,.59,0],[9.43,.54,0]);

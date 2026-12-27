@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
+import {Doors} from './doors.js';
 import {Curtains} from './curtains.js';
 import {Lighting} from './lighting.js';
 import {Residents} from './residents.js';
@@ -72,6 +73,7 @@ export class Kernel {
     for(let i=0;i<config.count;i++) this.spawn();
     this.residents=this.config.residents?new Residents(this):null;
     this.activities=this.config.activities||this.config.life?new Activities(this):null;
+    this.doors=this.curtains?new Doors(this):null;
     this.lighting=this.curtains?new Lighting(this):null;
     this.life=this.config.life?new Life(this):null;
     // Reserve nearby existing walkers for the new residential inspection
@@ -185,6 +187,7 @@ export class Kernel {
       ((this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||(this.traffic&&!this.traffic.canWalk(i,x,z,nx,nz))||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER));
     if(timing)timing.collision(t);
     if(blocked)return false;
+    this.doors?.moved(i,nx,nz);
     if(this.street?.hasBuildings)this.street.recordThreshold(i,x,z,nx,nz);
     this.free?.moved(i,x,z,nx,nz,guided);
     this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);return true;
@@ -252,6 +255,7 @@ export class Kernel {
       if(ok){this.moved++;this.blocked[i]=0;}
       else {this.blockedSteps++;this.blockedNow++;this.blocked[i]++;this.maxStopped=Math.max(this.maxStopped,this.blocked[i]);}
     }
+    this.doors?.advance();
     if(timing){timing.sample=false;timing.phase('pedestrians');}
     this.traffic?.step(dt);
     if(timing){timing.phase('vehicles');timing.endStep(this.grid.candidates,this.moved,this.blockedNow);}
@@ -266,6 +270,7 @@ export class Kernel {
       ...(this.residents?{residents:this.residents.stats()}:{}),
       ...(this.recovery?{pedestrianRecovery:this.recovery.stats()}:{}),
       ...(this.free?{freeWalking:this.free.stats()}:{}),
+      ...(this.doors?{doors:this.doors.stats()}:{}),
       ...(this.curtains?{curtains:this.curtains.stats()}:{}),
       ...(this.lighting?{lighting:this.lighting.stats()}:{}),
       ...(this.world.streetGeometry?.buildings.length?{buildings:this.street.buildingStats()}:{}),
@@ -345,7 +350,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||(this.free&&!this.free.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.life||this.life.verify())&&(!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.lighting||this.lighting.verify())&&(!this.residents||this.residents.verify())&&(!this.free||this.free.advanced.verify());
+    return (!this.life||this.life.verify())&&(!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.doors||this.doors.verify())&&(!this.lighting||this.lighting.verify())&&(!this.residents||this.residents.verify())&&(!this.free||this.free.advanced.verify());
   }
   digest(){
     const hash=createHash('sha256');
@@ -356,6 +361,7 @@ export class Kernel {
     if(this.activities)hash.update(JSON.stringify(this.activities.digest()));
     if(this.recovery)hash.update(JSON.stringify(this.recovery.digest()));
     if(this.free)hash.update(JSON.stringify(this.free.digest()));
+    if(this.doors)hash.update(JSON.stringify(this.doors.digest()));
     if(this.curtains)hash.update(JSON.stringify(this.curtains.digest()));
     if(this.lighting)hash.update(JSON.stringify(this.lighting.digest()));
     if(this.residents)hash.update(JSON.stringify(this.residents.digest()));

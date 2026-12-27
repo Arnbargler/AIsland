@@ -2,6 +2,8 @@
 
 AIsland uses a [warm contemporary palette](VISUAL_THEMES.md) with original modular low-poly architecture. The four approved small homes are Cedar, Sage, Clay and Twin Gables. Keep each silhouette and footprint distinct. Use honey wood, natural green, terracotta, warm cream and rust to distinguish façades, with vivid door and trim accents.
 
+Include [working exterior doors](EXTERIOR_DOORS.md) on new buildings and keep interior passages open. Reserve a clear swing and leave the porch switch accessible from inside.
+
 Plan from the furniture outward. Reserve actual space for circulation, separate double-bed approaches, lamps and wall switches. Design light and window positions at the same time as the room layout. Preserve common geometry and controls across procedural and future editor placements.
 
 | Housing | Bed spaces | Storeys | Parking | Garage |

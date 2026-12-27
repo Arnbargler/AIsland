@@ -7,7 +7,7 @@ The header **First person** button (or **F**) drops the current orbit camera's X
 | WASD | Walk forward/back/strafe at 1.8 m/s |
 | Shift + WASD | Run at 4.5 m/s |
 | Mouse movement | Free look without pressing a button; pitch clamped just short of vertical |
-| Left click (captured mouse) | Existing window/vehicle/Sim inspection along the centre aiming dot |
+| Left click (captured mouse) | Use the centre aiming dot for doors, windows, switches, lamps and inspections |
 | Escape | Release the mouse and stay at the current first-person position |
 | Click the scene after Esc | Capture the mouse again |
 | F or header Orbit view | Return to orbit above the current location |
@@ -16,7 +16,7 @@ The user requested button-free mouse look. The header button and F request brows
 
 ## Client-only architecture
 
-`src/client/walk-camera.js` provides a small testable camera pose/controller and indexed static clear-space query. The browser uses the compiled building wall/door/window and independent furniture rectangles, original primitive obstacles and lamp bases. Radius 0.24 m is the observer clearance, not a change to the simulation's Sim radius. An eight-metre grid of expanded rectangles is built lazily once per world revision, not rebuilt per frame. Conservative segment/rectangle sweeps avoid clipping through solid walls and furniture; on contact the camera attempts axis-aligned sliding, with bounded bisection to approach the obstacle. The geometry is at grade, so no physics engine, jumping, stairs, vehicle boarding, dynamic collider sync or network input needed. Near clipping is 0.08 m in walk mode, restoring orbit clipping on exit.
+`src/client/walk-camera.js` provides a small testable camera pose/controller and indexed static clear-space query. The browser uses the compiled building wall/door/window and independent furniture rectangles, original primitive obstacles and lamp bases. Radius 0.24 m is the observer clearance, not a change to the simulation's Sim radius. An eight-metre grid of expanded rectangles is built lazily once per world revision, not rebuilt per frame. Conservative segment/rectangle sweeps avoid clipping through solid walls and furniture; on contact the camera attempts axis-aligned sliding, with bounded bisection to approach the obstacle. An additional local check uses the current [door panel angles](EXTERIOR_DOORS.md) for walking, sliding and safe entry from orbit. Walk toward a door to open it locally or click it to hold it open across browsers. Near clipping is 0.08 m in walk mode, restoring orbit clipping on exit.
 
 The camera is a **non-authoritative local observer**, not a resident or collision body in the simulation. Sims and vehicles may pass through it; it does not make them yield, reserve roads, occupy a furniture use slot or otherwise change behaviour. That is deliberate for this inspection slice, not final player-character mechanics. A future real multiplayer/avatar milestone must implement server-owned player movement, snapshots, physical interaction and traffic rules separately; this observer should remain available for inspection.
 

@@ -5,6 +5,7 @@ import {FURNITURE_FINISHES} from '../shared/furniture-finishes.js';
 import {FURNITURE_MATERIALS,FURNITURE_TEXTURES} from '../shared/furniture.js';
 import {makeAtlasLoader,atlasMaterial} from './street-view.js';
 import {makeLightingView,shopInteriorBounds} from './lighting-view.js';
+import {makeDoorView} from './door-view.js';
 import {makeWindowView} from './window-view.js';
 import {homeAppearance,HOME_COLORS,HOME_TEXTURE_IDS,isHomeMaterial} from './home-appearance.js';
 import {INTERIOR_SURFACES} from '../shared/home-interiors.js';
@@ -223,6 +224,9 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor){mesh.instanceColor.needsUpdate=true;mesh.userData.furnitureFinish=true;mesh.userData.finishRole=batch.role;tintInstances.push({mesh,items:batch.items.map(({tint,finishId})=>({tint,finishId}))});}mesh.computeBoundingSphere();group.add(mesh);
   }
   const opaque=group.children.slice(),windows=makeWindowView(buildings,{onStatus:options.onCurtainStatus,loader:options.curtainLoader,regionSize:REGION,themeManaged:options.themeManaged});
+  const doors=makeDoorView(buildings,lighting);
+  group.add(doors.group);
+  const solid=[...opaque,...doors.meshes],doorBlockers=[...opaque,...windows.meshes];
   if(windows.meshes.length)group.add(...windows.meshes);
   lighting.attach(windows);group.add(lighting.group);for(const m of materials.values())lighting.decorate(m);
   group.position.y=options.baseY??0;group.updateMatrixWorld(true);
@@ -267,11 +271,12 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     windows.applyVisualTheme(pack);
     onStatus('loaded');options.onHomeStatus?.('loaded');options.onInteriorStatus?.('loaded');
   }
-  function realShadows(enabled){for(const m of [...opaque,...windows.meshes]){m.castShadow=m.receiveShadow=enabled;m.material.shadowSide=THREE.DoubleSide;}}
-  function homeShadows(enabled){for(const mesh of homeMeshes)mesh.castShadow=mesh.receiveShadow=enabled;}
+  function realShadows(enabled){doors.shadows(enabled);for(const m of [...opaque,...windows.meshes]){m.castShadow=m.receiveShadow=enabled;m.material.shadowSide=THREE.DoubleSide;}}
+  function homeShadows(enabled){doors.shadows(enabled);for(const mesh of homeMeshes)mesh.castShadow=mesh.receiveShadow=enabled;}
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;lighting.hideRoofs(hidden);}
   function night(enabled){lighting.dayNight(enabled);}
-  function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
-  return {group,roofs,furnitureInstances,windows,lighting,hideRoofs,homeShadows,realShadows,night,dispose,applyVisualTheme,
-    pickWindow:ray=>windows.pick(ray,opaque),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,opaque),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
+  function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();doors.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
+  return {group,roofs,furnitureInstances,windows,doors,lighting,hideRoofs,homeShadows,realShadows,night,dispose,applyVisualTheme,
+    pickDoor:ray=>doors.pick(ray,doorBlockers),
+    pickWindow:ray=>windows.pick(ray,solid),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,solid),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }

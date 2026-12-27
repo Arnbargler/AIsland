@@ -34,6 +34,13 @@ test('clicking an actual lampshade and a wall plate selects its own circuit, wit
       const mesh=view.lighting.group.children.find(m=>m.userData.controlIds?.includes(sw.id));
       const index=mesh.userData.controlIds.indexOf(sw.id);
       assert.equal(mesh.isInstancedMesh,true);assert.equal(mesh.visible,true);
+      if(lamp.model==='desk'){
+        // The reusable banker's shade must turn with a side-facing desk.
+        const desk=b.furniture.find(f=>f.id===lamp.support),pose=new THREE.Matrix4();
+        mesh.getMatrixAt(index,pose);
+        assert.equal(pose.elements[0],desk.right.x);
+        assert.equal(pose.elements[2],desk.right.z);
+      }
       assert.equal(mesh.geometry.getAttribute('fixtureOn').getX(index),1);
       const mask=mesh.geometry.getAttribute('shadeGlow').array;
       assert.ok(mask.some(x=>x>0)&&mask.some(x=>x===0));

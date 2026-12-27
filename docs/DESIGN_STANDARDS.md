@@ -41,6 +41,10 @@ No detailed art until moving-entity milestone passes. Then use simple placeholde
 
 See [Phase 2B](PHASE2_MOBILITY.md) for measured/validated geometry: 7 m straight road, junction-only 0.8 m apron, clear 2.2 m walkway, compact car/shuttle rear-axle swept turns, standard 12/16/24 m frontage ×18 m deep lots and 2 m entrance approaches. These are provisional tested envelopes, not final building or bus designs.
 
+## Exterior openings
+
+Include [working exterior doors](EXTERIOR_DOORS.md) at every pedestrian entrance on new buildings. Preserve the full navigation clearance with the panels open, keep their swing free of furniture and leave interior openings clear.
+
 ## First tested shop
 
 [Phase 3A](PHASE3_SHOP.md) uses an 8 × 12 m shell, 3.3 m walls, at-grade 1.70 m clear doorway and 2.36 m clear height on standard lots. Initial walking corridor has 1.6 m width leaving margin for the 0.35 m agent radius; actual solid wall parts and the compiled center-safe graph are validated together. These are prototype dimensions, not a universal door or building standard.
@@ -52,4 +56,4 @@ See [Phase 2B](PHASE2_MOBILITY.md) for measured/validated geometry: 7 m straight
 
 ## First residential lot compatibility
 
-User explicitly prefers flexible plot dimensions over universal standard lots. [Phase 3D](PHASE3_HOMES.md) validates the bungalow/cottage's 8 × 10.5 m shell against its own 5.5 m front, 1 m side and 0.75 m rear clearance, minimum 10 × 16.75 m plot. Any larger compatible authored plot is allowed, including fractional dimensions. Generated homes use varied compact plots while retaining road frontage midpoints; the shop-specific 12 × 18 m prototype does not define an island-wide standard. Maintain independent driveway and walkway geometry and reject physical fit failures rather than shrinking a building or parking space to force a placement.
+User explicitly prefers flexible plot dimensions over universal standard lots. [Small houses](PHASE3_HOMES.md) each use their own footprint with a 3 m front setback, 0.38 m minimum side clearance, 0.8 m rear clearance and no driveway. Any larger compatible authored plot is allowed, including fractional dimensions. Generated homes use varied compact plots while retaining road frontage midpoints; the shop-specific 12 × 18 m prototype does not define an island-wide standard. Maintain independent driveway and walkway geometry and reject physical fit failures rather than shrinking a building or parking space to force a placement.

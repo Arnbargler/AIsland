@@ -31,6 +31,7 @@ const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
   ['/shared/planar.js','src/shared/planar.js'],['/shared/road-path.js','src/shared/road-path.js'],['/shared/junctions.js','src/shared/junctions.js'],['/shared/streets.js','src/shared/streets.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/shared/lighting.js','src/shared/lighting.js'],['/lighting-view.js','src/client/lighting-view.js'],['/local-lights.js','src/client/local-lights.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
+  ['/door-mesh.js','src/client/door-mesh.js'],['/door-view.js','src/client/door-view.js'],['/shared/doors.js','src/shared/doors.js'],
   ['/building-controls.js','src/client/building-controls.js'],
   ['/shared/small-houses.js','src/shared/small-houses.js'],['/shared/small-shells.js','src/shared/small-shells.js'],
   ['/shared/interior-paths.js','src/shared/interior-paths.js'],
@@ -99,6 +100,15 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     }else if(msg.type==='clock-state'){
       if(msg.revision!==world?.definition.revision)return;
       world={...world,clock:msg.clock};
+      for(const [ws] of clients)json(ws,msg,true);
+    }else if(msg.type==='door-state'){
+      if(world?.definition.revision!==msg.revision||!world.doors||msg.sequence<=world.doors.sequence)return;
+      const open=new Set(world.doors.open),held=new Set(world.doors.held);
+      for(const change of msg.changes){
+        if(change.open)open.add(change.id);else open.delete(change.id);
+        if(change.held)held.add(change.id);else held.delete(change.id);
+      }
+      world={...world,doors:{sequence:msg.sequence,open:[...open].sort(),held:[...held].sort()}};
       for(const [ws] of clients)json(ws,msg,true);
     }else if(msg.type==='curtain-state'){
       if(world?.definition.revision!==msg.revision||!world.curtains||msg.sequence<=world.curtains.sequence)return;
@@ -181,7 +191,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     const path=(req.url||'').split('?')[0];
     if(path==='/health'){
       res.setHeader('Content-Type','application/json');res.writeHead(ownerError?503:200);
-      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,lighting:world?.lighting,clock:world?.clock,meta,stats,error:ownerError}));return;
+      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,doors:world?.doors,lighting:world?.lighting,clock:world?.clock,meta,stats,error:ownerError}));return;
     }
     const rel=staticFiles.get(path);
     if(!rel){res.writeHead(404);res.end('Not found');return;}
@@ -202,7 +212,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
   });
   wss.on('connection',ws=>{
-    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,curtainAt:-Infinity,curtainPending:false,lightAt:-Infinity,lightPending:false};
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,doorAt:-Infinity,doorPending:false,curtainAt:-Infinity,curtainPending:false,lightAt:-Infinity,lightPending:false};
     clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
     ws.on('pong',()=>{c.alive=true;});
     json(ws,{type:'hello',meta},true);sendWorld(ws,c);
@@ -222,6 +232,15 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         if(Number.isFinite(m.ageMs)&&m.ageMs>=0&&m.ageMs<60000&&c.ackDelay.length<240)c.ackDelay.push(m.ageMs);
       }else if(m.type==='ping'&&Number.isFinite(m.clientTime)){
         json(ws,{type:'pong',clientTime:m.clientTime,serverTime:Date.now()});
+      }else if(m.type==='set-door'){
+        const reply=obj=>json(ws,{type:'door-result',revision:m.revision,doorId:m.doorId,...obj},true);
+        if(!Number.isInteger(m.revision)||typeof m.doorId!=='string'||m.doorId.length>160||typeof m.held!=='boolean')return;
+        if(m.revision!==world.definition.revision){reply({ok:false,error:'World changed; click again'});return;}
+        if(c.doorPending||now-c.doorAt<120){reply({ok:false,error:'Door control busy; click again'});return;}
+        c.doorAt=now;c.doorPending=true;
+        try{const result=await command('set-door',{revision:m.revision,doorId:m.doorId,held:m.held});
+          reply({ok:result.ok,error:result.error});}
+        catch(e){reply({ok:false,error:e.message});}finally{c.doorPending=false;}
       }else if(m.type==='set-curtain'){
         const reply=obj=>json(ws,{type:'curtain-result',revision:m.revision,windowId:m.windowId,...obj},true);
         if(!Number.isInteger(m.revision)||typeof m.windowId!=='string'||m.windowId.length>160||typeof m.closed!=='boolean')return;

@@ -6,6 +6,7 @@ import {FLOOR_THICKNESS} from './surface-relief.js';
 import {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES,houseRecipe} from './houses.js';
 export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
+import {DOOR_HALF_DEPTH} from './doors.js';
 import {compileWindows} from './windows.js';
 import {compileHomeFinishes} from './home-finishes.js';
 import {compileLighting} from './lighting.js';
@@ -41,8 +42,8 @@ function mainStreet(furnished=false){
     for(const [suffix,y0,y1] of [['sill',.65,.74],['head',2.36,2.45]])box(name+'-frame-'+suffix,'shop-green',a+.09,y0,-.19,b-.09,y1,-.08,true);
     box(name+'-stone-sill','cream-stone',a-.02,.56,-.18,b+.02,.65,0,true);
   }
-  // Clear opening 1.70 m, at grade: no door leaf until physical door state
-  // and two-way portal capacity are tested. Frame is outside the opening.
+  // The frame stays outside the clear 1.70 m opening. Moving door leaves
+  // are separate from the static wall and furniture collision index.
   wall('door-header',-.85,2.45,.85,3.3);
   box('door-left-frame','shop-green',-.95,0,-.19,-.85,2.45,0,true);
   box('door-right-frame','shop-green',.85,0,-.19,.95,2.45,0,true);
@@ -136,9 +137,13 @@ export function compileBuildings(placements,lots,ids,seed=42){
         front:{x:-b.front.x,z:-b.front.z},local:s,setback:recipe.frontSetback};
     });
     const n=recipe.navigation;
-    const {x:doorX,z:doorZ=0}=recipe.door;
+    // Every recipe supplies its exterior opening. Reuse the same threshold
+    // for the leaves, access sensors, sidewalk spur and navigation portal.
+    const {x:doorX,z:doorZ=0,clearWidth:width,clearHeight:height}=recipe.door;
+    if(![doorX,doorZ,width,height].every(Number.isFinite)||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
+    b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height};
     b.navigation={outside:transformPoint(b,doorX,n.outside),inside:transformPoint(b,doorX,n.inside),back:transformPoint(b,doorX,n.back),
-      ...(recipe.style?{threshold:transformPoint(b,doorX,doorZ),doorX,setback:recipe.frontSetback}:{}),
+      ...(recipe.style?{threshold:b.door.center,doorX,setback:recipe.frontSetback}:{}),
       portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};
     b.lighting=compileLighting(b,recipe);
     out.push(b);

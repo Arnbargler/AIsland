@@ -16,7 +16,7 @@ function intersects(x,z,nx,nz,r){
 }
 // Index once per world or first entry; grid entries contain radius-expanded
 // conservative rectangles. Sweeps never pass through walls/furniture.
-export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS){
+export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null){
   const b={minX:bounds.minX+radius,maxX:bounds.maxX-radius,minZ:bounds.minZ+radius,maxZ:bounds.maxZ-radius},cells=new Map();
   const within=(x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
   function visit(x,z,nx,nz,fn){
@@ -30,7 +30,7 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS){
     visit(p.minX,p.minZ,p.maxX,p.maxZ,(x,z)=>{const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);});
   }
   function clear(x,z,nx=x,nz=z){
-    if(!within(x,z)||!within(nx,nz))return false;
+    if(!within(x,z)||!within(nx,nz)||doors?.blocked(x,z,nx,nz,radius))return false;
     return !visit(x,z,nx,nz,(ix,iz)=>cells.get(key(ix,iz))?.some(r=>intersects(x,z,nx,nz,r)));
   }
   function drop(x,z){
@@ -66,7 +66,7 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS){
     }
     return {x,z};
   }
-  return {clear,drop,step};
+  return {clear,drop,step,approach:doors?.approach};
 }
 export function createWalkCamera(space,origin,direction,heightAt=()=>0){
   const p=space.drop(origin.x,origin.z);if(!p)return null;
@@ -80,6 +80,8 @@ export function createWalkCamera(space,origin,direction,heightAt=()=>0){
     if(length){
       const speed=(keys.has('shift')?4.5:1.8)*Math.min(.1,dt)/length;
       const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed,dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*side)*speed;
+      const seconds=Math.min(.1,dt);
+      space.approach?.(x,z,dx/seconds,dz/seconds);
       const next=space.step(x,z,dx,dz);x=next.x;z=next.z;
     }
     // Smooth the small vertical changes without changing horizontal speed

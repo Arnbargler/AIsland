@@ -25,9 +25,10 @@ for a visual check. Sims need actual evening on the server clock.
 2. In the double bedroom, turn on the bedside lamps separately. Try the
    ceiling and both lamps together, then switch each one off in turn.
    Check the remaining spill on the nightstands and around the window.
-3. Click the floor lamp by the sofa and the bedside lamp and green desk
-   lamp in the single bedroom. Check the bathroom and bedroom wall plates. From
-   close up, selected shadows should appear as the lights come on.
+3. Click the floor lamp by the sofa and the bedside lamp in the single
+   bedroom. Check that the writing desk is clear and the home has four
+   clickable lamps in total. Try the bathroom and bedroom wall plates.
+   From close up, selected shadows should appear as the lights come on.
 4. Compare with **0 m** at the same position, then restore **12 m**.
    Watch **B → Browser** for approximate and powered lamps, shadow
    slots and handovers. **N** lists the circuits for a resident's home,

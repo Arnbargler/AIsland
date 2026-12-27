@@ -4,8 +4,8 @@ import {sunCasterRadius} from './sun-shadow.js';
 // Visible geometry stays in island-wide batches. For a shadow camera copy
 // only the displayed instances within reach, keeping their exact transforms.
 // Rigid batches share one root pose per actor (including all four wheels).
-export function makeActorShadows(sim,vehicles){
-  const batches=[{root:sim,parts:[sim],radius:0},...(vehicles?.shadowBatches??[])];
+export function makeActorShadows(sim,vehicles,doors){
+  const batches=[{root:sim,parts:[sim],radius:0},...(vehicles?.shadowBatches??[]),...(doors?.shadowBatches??[])];
   const group=new THREE.Group(),copies=[];
   group.name='actor-shadow-batches';group.visible=false;
   const capacity=batches.reduce((n,b)=>n+b.root.instanceMatrix.count,0);
@@ -25,6 +25,12 @@ export function makeActorShadows(sim,vehicles){
   function capture(){
     length=0;tallestChange=0;
     for(const b of batches){
+      // Doors only upload when a leaf actually moves. A static street
+      // needs no per-instance comparison until that batch changes.
+      if(b.trackVersion){
+        if(b.version===b.root.instanceMatrix.version)continue;
+        b.version=b.root.instanceMatrix.version;
+      }
       const a=b.root.instanceMatrix.array,p=b.previous,count=b.root.count;
       for(let i=0,n=Math.max(count,b.previousCount);i<n;i++){
         const j=i*16;

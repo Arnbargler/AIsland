@@ -19,7 +19,7 @@ export class Runner {
     this.kernel?.timing?.close();
     this.kernel=next;this.sequence=0;this.busy=null;this.phase=0;
     this.next=performance.now()+1000/c.hz;this.resetWindow();
-    this.emit({type:'world',definition:next.world.definition,config:c,clock:next.clock.snapshot(),...(next.curtains?{curtains:next.curtains.snapshot()}:{}),...(next.lighting?{lighting:next.lighting.snapshot()}:{})});
+    this.emit({type:'world',definition:next.world.definition,config:c,clock:next.clock.snapshot(),...(next.doors?{doors:next.doors.snapshot()}:{}),...(next.curtains?{curtains:next.curtains.snapshot()}:{}),...(next.lighting?{lighting:next.lighting.snapshot()}:{})});
   }
   resetWindow(){
     this.windowStart=performance.now();this.windowTick=this.kernel.tick;
@@ -44,10 +44,11 @@ export class Runner {
       this.phase+=k.config.publishHz;
       if(this.phase>=k.config.hz){this.phase-=k.config.hz;this.publish();}
     }
-    this.flushCurtains();this.flushLighting();
+    this.flushDoors();this.flushCurtains();this.flushLighting();
     if(performance.now()-this.windowStart>=1000)this.report();
     this.schedule();
   }
+  flushDoors(){const update=this.kernel.doors?.drain();if(update)this.emit(update);}
   flushCurtains(){const update=this.kernel.curtains?.drain();if(update)this.emit(update);}
   flushLighting(){const update=this.kernel.lighting?.drain();if(update)this.emit(update);}
   publish(){
@@ -98,6 +99,13 @@ export class Runner {
         const clock=this.kernel.clock.snapshot();
         this.emit({type:'clock-state',revision:msg.revision,clock});
         this.emit({type:'result',requestId:msg.requestId,ok:true,message:'Clock '+clock.rate+'× · '+clock.daylightHours+' h daylight · '+clock.twilightHours+' h each sunrise and sunset'});
+      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
+    }else if(msg.type==='set-door'){
+      try{
+        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; click again');
+        if(!this.kernel.doors)throw Error('No exterior doors in current world');
+        this.kernel.doors.set(msg.doorId,msg.held);this.flushDoors();
+        this.emit({type:'result',requestId:msg.requestId,ok:true});
       }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='set-curtain'){
       try{

@@ -57,12 +57,13 @@ for(const {id,name} of SMALL_HOUSES){
         view.lighting.takeSwitchChanges();
       }
       assert.equal(fixtures.filter(f=>f.model==='porch').length,name==='Clay'?1:2);
-      const desk=b.furniture.find(f=>f.lamp?.model==='desk');
-      const lamp=view.lighting.group.children.find(m=>m.name==='desk-lamps');
-      const pose=new THREE.Matrix4();
-      lamp.getMatrixAt(0,pose);
-      assert.equal(pose.elements[0],desk.right.x);
-      assert.equal(pose.elements[2],desk.right.z);
+      const desk=b.furniture.find(f=>f.placement==='desk');
+      assert.equal(desk.model,'writing-desk-v1');
+      assert.ok(desk.appearance['furniture-wood']);
+      assert.equal(desk.lamp,undefined);
+      assert.deepEqual(fixtures.filter(f=>f.support).map(f=>f.model).sort(),['bedside','bedside','bedside','floor']);
+      assert.equal(circuits.filter(c=>c.kind==='lamp').length,4);
+      assert.equal(view.lighting.group.getObjectByName('desk-lamps'),undefined);
     }finally{view.dispose();}
   });
   test(name+' housemates reach their own bedside controls at night and settle on separate sides',()=>{
