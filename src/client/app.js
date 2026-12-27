@@ -62,13 +62,13 @@ function initRenderer(){
   if(renderer){sun.shadow.map?.dispose();sun.shadow.map=null;renderer.dispose();renderer.domElement.remove();}
   renderer=new THREE.WebGLRenderer({antialias:$('aa').checked,powerPreference:'high-performance'});
   // The larger pool requires more fragment samplers and shadow varyings.
-  // Keep the original 8-slot preset selected by default for A/B testing.
+  // Prefer 16 slots when supported; keep eight for comparison.
   const q=$('lightQuality'),caps=renderer.capabilities;
   for(const option of q.options)option.disabled=!supportsLightQuality(option.value,caps);
   q.value=supportedLightQuality(q.value,caps);
   const max=LIGHT_QUALITY.high16;
   const available=supportsLightQuality('high16',caps);
-  $('lightQualityStatus').textContent=available?'16-slot GPU test available.':'16-slot unavailable: needs '+max.minTextures+' texture units / '+max.minVaryings+' varying vectors.';
+  $('lightQualityStatus').textContent=available?'16-slot high quality available.':'16-slot unavailable: needs '+max.minTextures+' texture units / '+max.minVaryings+' varying vectors.';
   $('lightQualityStatus').textContent+=' GPU: '+caps.maxTextures+' texture units / '+caps.maxVaryings+' varying vectors.';
   renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.toneMapping=streetView?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=1;shadowDirty=true;shadowActive=false;sun.castShadow=false;realShadowActive=false;lastSourceKey='';localLights.configure(streetView?$('lightQuality').value:'distant');buildingView?.realShadows(false);
   streetView?.setCoverage(localLights.coverage);buildingView?.lighting.setCoverage(localLights.coverage);
@@ -210,7 +210,8 @@ function updateHomeShadows(now){
     }
     if(walk)lightFocus.copy(camera.position);
     else lightFocus.copy(controls.target);
-    localLights.update(now,camera.position,lightFocus,renderer);
+    const outdoor=$('night').checked&&!$('hideRoofs').checked&&!buildingView?.lighting.containsInterior(camera.position);
+    localLights.update(now,camera.position,lightFocus,renderer,0,outdoor);
   }
   buildingView?.lighting.setCoverage(localLights.coverage);streetView?.setCoverage(localLights.coverage);
   if(enabled){
@@ -672,7 +673,7 @@ function updateUI(){
       ['Host loop lag p95',fmt(t.hostLoop?.p95Ms,2)+' ms'],['Clock-sync RTT',fmt(local.rttMs,1)+' ms']]);
     rows('browserStats',[
       ['Drawing buffer',local.renderResolution.width+' × '+local.renderResolution.height],['Render pixel ratio',fmt(local.renderResolution.pixelRatio,2)],['Frame mean / p95 / p99',timing(local.frame)],['Decode p95',fmt(local.decode.p95,2)+' ms'],['Render mode',local.renderMode],['Draw calls',local.drawCalls],
-      ['Lighting quality',local.lighting.quality],['GPU lights / slots',local.lighting.active+' / '+local.lighting.slots],['GPU texture units / varying vectors',local.lighting.maxTextures+' / '+local.lighting.maxVaryings],['GPU light range',local.lighting.range+' m'],['Approximate / powered ceiling lights',(local.lighting.approximateCeiling??0)+' / '+(local.lighting.poweredCeiling??0)],['Shadow map resolution',local.lighting.shadowMapSize+' px'],['Shadow refreshes (total)',local.lighting.shadowUpdates],['Triangles',local.triangles.toLocaleString()],['Instances',count],['GPU textures',local.textureCount],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
+      ['Lighting quality',local.lighting.quality],['GPU lights / slots',local.lighting.active+' / '+local.lighting.slots],['Light handover / queued',local.lighting.retiring+' / '+local.lighting.pending],['Light selection',local.lighting.outdoor?'Exterior priority':'Normal'],['GPU texture units / varying vectors',local.lighting.maxTextures+' / '+local.lighting.maxVaryings],['GPU light range',local.lighting.range+' m'],['Approximate / powered ceiling lights',(local.lighting.approximateCeiling??0)+' / '+(local.lighting.poweredCeiling??0)],['Shadow map resolution',local.lighting.shadowMapSize+' px'],['Shadow refreshes (total)',local.lighting.shadowUpdates],['Triangles',local.triangles.toLocaleString()],['Instances',count],['GPU textures',local.textureCount],['Matrix bytes/update',local.instanceUploadBytes.toLocaleString()]]);
   }
   history.push({timestamp:new Date().toISOString(),server:s,transport:t,client:local});
   if(history.length>60)history.shift();

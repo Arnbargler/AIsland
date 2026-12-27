@@ -16,9 +16,15 @@ export function shopInteriorBounds(b){
 export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
   const group=new THREE.Group(),activeSources=new Map(),circuits=new Map(),byBuilding=new Map(),switches=new Map(),zones=new Map(),windowState=new Map();
   let night=false,windows=null,index=1,version=0;
+  const interiorCells=new Map(),cell=32;
+  const cellKey=(x,z)=>x+':'+z;
   for(const b of buildings){
     if(!b.lighting)continue;
     byBuilding.set(b.id,b);
+    const bounds=b.bounds;
+    for(let x=Math.floor(bounds.minX/cell);x<=Math.floor(bounds.maxX/cell);x++)for(let z=Math.floor(bounds.minZ/cell);z<=Math.floor(bounds.maxZ/cell);z++){
+      const key=cellKey(x,z);if(!interiorCells.has(key))interiorCells.set(key,[]);interiorCells.get(key).push(b);
+    }
     for(const c of b.lighting.circuits)circuits.set(c.id,{...c,on:c.initial,building:b.id});
     for(const r of b.lighting.rooms){zones.set(r.id,index++);}
     for(const w of b.windows){
@@ -33,6 +39,15 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
       const pane=b.parts.find(p=>p.id===w.part);
       windowState.set(w.id,{closed:w.closed,street:light,b,nx,nz,y:(pane.minY+pane.maxY)/2+baseY});
     }
+  }
+  // Local camera context, independent of simulation and look direction.
+  function containsInterior(p){
+    if(p.y<baseY||p.y>baseY+3.0)return false;
+    const candidates=interiorCells.get(cellKey(Math.floor(p.x/cell),Math.floor(p.z/cell)))??[];
+    return candidates.some(b=>{
+      const dx=p.x-b.origin.x,dz=p.z-b.origin.z;
+      return !!roomAt(b,dx*b.right.x+dz*b.right.z,dx*b.front.x+dz*b.front.z);
+    });
   }
   const height=Math.max(1,Math.ceil(index/MAX_WIDTH)),pixels=new Uint8Array(MAX_WIDTH*height*4),texture=new THREE.DataTexture(pixels,MAX_WIDTH,height);
   texture.magFilter=texture.minFilter=THREE.NearestFilter;texture.needsUpdate=true;
@@ -153,7 +168,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
   const sources=[];
   for(const b of byBuilding.values()){
     const f=b.lighting.fixtures.find(f=>f.model==='porch');
-    sources.push({id:f.id,x:f.position.x+b.front.x*1.6,z:f.position.z+b.front.z*1.6,nx:b.front.x,nz:b.front.z,width:3,depth:3});
+    sources.push({id:f.id,x:f.position.x+b.front.x*2.65,z:f.position.z+b.front.z*2.65,nx:b.front.x,nz:b.front.z,width:4.8,depth:5.3});
     for(const w of b.windows){
       const s=windowState.get(w.id);
       sources.push({id:w.id+':out',x:w.center.x+s.nx*2.8,z:w.center.z+s.nz*2.8,nx:s.nx,nz:s.nz,width:4.2,depth:5.6});
@@ -217,7 +232,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
       }else{
         position.add(vec(b.front.x*.12,0,b.front.z*.12));
         setSource(f.id,'porch',position,vec(b.front.x*.60,-1,b.front.z*.60),on?34:0,7,f.color,1.17,.6);
-        pool(f.id,warm(power*.57));
+        pool(f.id,warm(power*1.25));
       }
     }
     for(const sw of l.switches){const rec=records.get(sw.id);if(rec){const on=circuits.get(sw.circuit).on;rec.mesh.setColorAt(rec.i,color.setHex(on?0xe7e9b8:sw.role==='inside'?0xdedbd2:0x96958c));rec.mesh.instanceColor.addUpdateRange(rec.i*3,3);rec.mesh.instanceColor.needsUpdate=true;}}
@@ -264,5 +279,5 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0}={}){
     const s=switches.get(switchMesh.userData.lightIds[hit.instanceId]);return s?{id:s.id,on:circuits.get(s.circuit).on}:null;
   }
   function dispose(){for(const m of group.children){m.geometry.dispose();m.material.dispose();m.dispose?.();}texture.dispose();sourceTexture.dispose();group.removeFromParent();}
-  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,zoneAt,faceZone,unwrap,decorate,attach,set,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
+  return {group,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,containsInterior,zoneAt,faceZone,unwrap,decorate,attach,set,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
 }

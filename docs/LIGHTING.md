@@ -110,10 +110,9 @@ opaque shadow to block unattenuated direct light, with the transmitted
 fraction reintroduced by the corresponding directional window source.
 Casters and receivers remain the existing merged/instanced geometry.
 
-**G → Lighting quality** defaults to High (8 light slots with 1024² PCF
-shadow maps). High · 16 shadowed lights (GPU test) doubles that budget
-without changing its range, fade, resolution or refresh policy, enabling a
-direct local A/B comparison. Balanced (4 slots with 512² maps) and Distant
+**G → Lighting quality** defaults to High · 16 shadowed lights (1024² PCF
+maps) as requested after the Thinker benchmark. High · 8 retains the same
+range, fade, resolution and refresh policy for direct comparisons. Balanced (4 slots with 512² maps) and Distant
 only (no local spotlights) remain available. The 16-slot preset requires at
 least 22 fragment texture units and 28 varying vectors (conservative room
 for the 16 shadow samplers/coordinates, sun and material/room lookups).
@@ -129,19 +128,35 @@ dimensions. Uncapped render submissions are not displayed frames.
 The extra shadow maps can increase GPU cost substantially; the one-periodic-
 refresh-per-submission budget remains, so a larger pool may refresh each
 individual map less frequently at a capped frame rate. Selection prioritizes
-camera/inspection-focus distance, with stable slot assignment and hysteresis; first-person uses the camera position for both, so turning in place does not change priorities;
-High considers sources within 85 m (full power up to 60 m, fading to zero
-at 85 m), Balanced within 60 m (full power up to 42 m). The former 36 m
-range and 75 m overhead cutoff caused visible transitions. High fades out
-between 100–120 m camera altitude; Balanced between 70–90 m. The distance
+camera/inspection-focus distance, with stable slot assignment and hysteresis;
+first-person uses camera position for both, so looking around in place
+does not change priorities. Both High presets consider sources within 135 m
+(full selection weight to 95 m, fading to zero at 135 m), Balanced within
+90 m (full to 65 m). High fades out from 135–160 m camera altitude; Balanced
+from 95–120 m. These generous thresholds replace the 85/60 m range of
+the preceding revision. The distance
 score uses the closer of the camera and the slightly discounted orbit/
 inspection focus. This is an eligibility radius, not a guarantee that every
-source within it gets a shadow map. Switch, curtain, world,
-and day/night changes update source definitions; camera movements refresh
+source within it gets a shadow map. To avoid forcing someone walking outdoors
+to approach every street/porch lamp before it receives a map, the night-time
+exterior selection reserves up to ceil(slots/3) for the nearest street lamps
+and floor(slots/4) for the nearest powered porch lights (6 and 4 with High · 16).
+Unused reservations return to the normal distance-ranked selection. A
+small spatial building-room lookup determines whether the camera is indoors;
+inside or roof-hidden inspection uses the normal selection. B exposes
+selection mode, retiring lights and waiting assignments. Switch, curtain,
+world, and day/night changes update source definitions; camera movements refresh
 selection at most every 200 ms. Switching a light does not rebuild a scene
 or change the shader light count; inactive slots carry zero intensity. A
 newly assigned source refreshes its shadow immediately and its shadowed
-contribution ramps in over 250 ms. Moving-caster maps refresh periodically at 125 ms (High) or 250 ms (Balanced) with at most
+contribution ramps in smoothly over one second. A still-powered source
+losing its place fades for one second before its slot is reused; its
+fallback receives the complementary power during that fade. A renewed
+selection reverses the fade from the current weight. There is no spare
+shadow slot allocation; a successor can wait for the previous map to
+be retired. Actual power-off is immediate, not subject to the visual
+handover. Moving-caster maps refresh periodically at 125 ms (High) or
+250 ms (Balanced) with at most
 one additional periodic local map refresh per render. This is a bounded GPU
 quality cost, not a new Colossus workload. Nearby sunlight shadows are an
 independent default-on daytime toggle, also bounded to the local region.
@@ -169,7 +184,7 @@ loses a slot. The existing room bounce remains independent.
 
 The actual GPU slot contributes weight w (0–1); the same ceiling's analytical
 source contributes 1−w. This tracks source IDs, not camera distance alone.
-A slot eviction immediately restores the full cheaper source, even nearby;
+A slot eviction gradually restores the full cheaper source, even nearby;
 a newly selected slot gradually replaces it. Only changed coverage records
 need updating. Switches still control real power, so an off source contributes
 zero at every LOD.
@@ -203,10 +218,11 @@ edges of the high-quality source.
 Street wash radius grows from 4.2 to 6 m, and the real street spot range
 from 12 to 15 m. Window wash footprints grow from 2.3×2.3 m to 4.2×5.6 m
 centred 2.8 m outside the pane, with stronger incident-light tint and a
-smooth falloff; the outward spot range grows from 5 to 8 m. Porch footprint
-and approximate peak strength are retained. The existing 85 m high-quality
-eligibility radius, slot budgets, texture resolution, indoor shading,
-inward window spots and sun shadow policy are unchanged. First-person
+smooth falloff; the outward spot range grows from 5 to 8 m. Porch fallback now covers 4.8×5.3 m (previously 3×3 m),
+centred 2.65 m outward with increased source-dependent brightness to better
+approximate the detailed porch spot. The high-quality eligibility radius
+and outdoor priority policy above change the LOD only, not texture/shadow
+resolution, the underlying ceiling BRDF, inward window spots or sun shadows. First-person
 selection uses position, not heading; orbit inspection retains focus bias.
 
 Future multi-fixture rooms can extend the two-ceiling-source lookup

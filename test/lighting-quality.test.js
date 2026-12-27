@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {makeBuildingView} from '../src/client/building-view.js';
-import {makeLocalLights,chooseSources,LIGHT_QUALITY,supportsLightQuality,supportedLightQuality} from '../src/client/local-lights.js';
+import {makeLocalLights,chooseSources,LIGHT_QUALITY,LIGHT_HANDOVER_MS,supportsLightQuality,supportedLightQuality} from '../src/client/local-lights.js';
 import {lightTransmission} from '../src/shared/lighting.js';
 const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:1,count:1,cars:0,buses:0};
 const buildings=new Kernel(config).world.streetGeometry.buildings;
@@ -65,7 +65,7 @@ test('bounded real GPU spotlight pool uses stable assignments, inverse square at
   const sources=Array.from({length:30},(_,i)=>({id:'source-'+i,kind:'ceiling',position:v(i,2.65,0),direction:v(0,-1,0),intensity:27,range:7,color:0xffedcb,angle:1.3,penumbra:.45}));
   const p=v(0,1.7,0),f=v(1,1.7,0),renderer={shadowMap:{needsUpdate:false}},view=makeLocalLights();
   try{
-    assert.equal(chooseSources(sources,p,f,8).length,8);
+    view.configure('high');assert.equal(chooseSources(sources,p,f,8).length,8);
     view.setSources(sources);view.update(0,p,f,renderer);assert.equal(view.stats().active,8);
     assert.equal(view.slots.length,8);assert.ok(view.slots.every(s=>s.light.isSpotLight&&s.light.castShadow&&s.light.decay===2&&s.light.shadow.mapSize.x===1024&&s.light.shadow.needsUpdate));
     const ids=view.slots.map(s=>s.id);
@@ -75,7 +75,7 @@ test('bounded real GPU spotlight pool uses stable assignments, inverse square at
     view.update(126,p,f,renderer);assert.equal(view.slots.filter(s=>s.light.shadow.needsUpdate).length,1,'staggered refresh');
     view.setSources(sources.slice(1));view.update(127,p,f,renderer);
     assert.ok(!view.slots.some(s=>s.id==='source-0'));
-    view.update(400,v(0,160,0),f,renderer);assert.equal(view.stats().active,0);assert.ok(view.slots.every(s=>s.light.intensity===0));
+    view.update(400,v(0,180,0),f,renderer);assert.equal(view.stats().active,0);assert.ok(view.slots.every(s=>s.light.intensity===0));
     view.configure('balanced');view.update(401,p,f,renderer);assert.equal(view.stats().active,4);assert.equal(view.stats().shadowMapSize,512);
     view.configure('distant');assert.equal(view.slots.length,0);assert.equal(LIGHT_QUALITY.distant.count,0);
   }finally{view.dispose();}
@@ -100,17 +100,17 @@ test('shadow quality reaches much further and gracefully hands off actual source
   const v0=v(0,2.7,0),source={id:'remote-room',kind:'ceiling',position:v0,direction:v(0,-1,0),intensity:27,range:7,color:0xffedcb,angle:1.3,penumbra:.45};
   const renderer={shadowMap:{needsUpdate:false}},view=makeLocalLights();
   try{
-    const p=v(50,2.7,0);
-    assert.equal(chooseSources([source],p,p,8).length,1,'beyond old 36m limit');
-    view.setSources([source]);view.update(0,p,p,renderer);view.update(250,p,p,renderer);
+    const p=v(90,2.7,0);
+    assert.equal(chooseSources([source],p,p,8).length,1,'beyond old 85m limit');
+    view.setSources([source]);view.update(0,p,p,renderer);view.update(LIGHT_HANDOVER_MS,p,p,renderer);
     assert.equal(view.coverage.get(source.id),1);
-    const q=v(72.5,2.7,0);view.update(500,q,q,renderer);
+    const q=v(115,2.7,0);view.update(1500,q,q,renderer);
     assert.ok(Math.abs(view.coverage.get(source.id)-.5)<1e-6);
     assert.ok(Math.abs(view.slots[0].light.intensity-13.5)<1e-6);
-    const r=v(90,2.7,0);view.update(750,r,r,renderer);
+    const r=v(140,2.7,0);view.update(1800,r,r,renderer);
     assert.equal(view.coverage.has(source.id),false);assert.equal(view.slots[0].light.intensity,0);
     view.configure('balanced');
-    assert.equal(chooseSources([source],v(55,2.7,0),v(55,2.7,0),4,new Set(),LIGHT_QUALITY.balanced).length,1);
+    assert.equal(chooseSources([source],v(75,2.7,0),v(75,2.7,0),4,new Set(),LIGHT_QUALITY.balanced).length,1);
     view.configure('distant');assert.equal(view.coverage.size,0);
   }finally{view.dispose();}
 });
@@ -130,6 +130,8 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
       });
     }
     const room=home.lighting.rooms[0],f=home.lighting.fixtures.find(f=>f.room===room.id),source=lighting.activeSources.get(f.id);
+    assert.equal(lighting.containsInterior(v(f.position.x,1.7,f.position.z)),true);
+    assert.equal(lighting.containsInterior(v(f.position.x,10,f.position.z)),false);
     const full=records(home,room)[0];
     assert.deepEqual(full.position,source.position.toArray().map(Math.fround));
     assert.equal(full.power,27);assert.equal(full.tint[3],source.range);
@@ -175,12 +177,51 @@ test('16-slot GPU experiment preserves high-quality settings, respects shader li
   const view=makeLocalLights(),p=v(0,1.7,0),renderer={shadowMap:{needsUpdate:false}};
   const sources=Array.from({length:24},(_,i)=>({id:'source-'+i,kind:'ceiling',position:v(i,2.7,0),direction:v(0,-1,0),intensity:27,range:7,color:0xffedcb,angle:1.3,penumbra:.45}));
   try{
-    view.setSources(sources);view.configure('high16');view.update(0,p,p,renderer);view.update(300,p,p,renderer);
+    assert.equal(view.stats().quality,'high16','default on a capable client');view.setSources(sources);view.configure('high16');view.update(0,p,p,renderer);view.update(1000,p,p,renderer);
     assert.equal(view.stats().active,16);assert.equal(view.stats().slots,16);assert.equal(view.group.children.length,32);
     assert.equal(view.coverage.size,16);assert.ok([...view.coverage.values()].every(w=>w===1));
     assert.ok(view.slots.every(s=>s.light.castShadow&&s.light.shadow.mapSize.x===1024&&s.light.intensity===27));
     view.configure('high');assert.equal(view.coverage.size,0);assert.equal(view.group.children.length,16);
-    view.update(301,p,p,renderer);view.update(601,p,p,renderer);
+    view.update(1001,p,p,renderer);view.update(2001,p,p,renderer);
     assert.equal(view.stats().active,8);assert.equal(view.coverage.size,8);
+  }finally{view.dispose();}
+});
+
+
+test('exterior night priority reserves street and porch lights ahead of dense active interiors',()=>{
+  const source=(id,kind,x,z=0)=>({id,kind,position:v(x,2.7,z),direction:v(0,-1,0),intensity:27,range:7,color:0xffedcb,angle:1.3,penumbra:.45});
+  const p=v(0,1.7,0),q=LIGHT_QUALITY.high16;
+  const interior=Array.from({length:32},(_,i)=>source('inside-'+i,'ceiling',i/2));
+  const street=Array.from({length:6},(_,i)=>source('street-'+i,'street',20+i*9));
+  const porch=Array.from({length:4},(_,i)=>source('porch-'+i,'porch',17+i*7));
+  const all=[...interior,...street,...porch];
+  const inside=chooseSources(all,p,p,16,new Set(),q);
+  assert.ok(inside.every(s=>s.kind==='ceiling'));
+  const outside=chooseSources(all,p,p,16,new Set(),q,true);
+  assert.equal(outside.length,16);assert.equal(outside.filter(s=>s.kind==='street').length,6);
+  assert.equal(outside.filter(s=>s.kind==='porch').length,4);
+  assert.equal(chooseSources(interior,p,p,16,new Set(),q,true).length,16,'unused reservations never waste slots');
+});
+
+test('still-powered evicted spot fades to fallback before its slot is reassigned; actual off is immediate',()=>{
+  const source=(id,x)=>({id,kind:'porch',position:v(x,2.7,0),direction:v(0,-1,0),intensity:27,range:7,color:0xffedcb,angle:1.3,penumbra:.45});
+  const sources=[...Array.from({length:4},(_,i)=>source('a'+i,i)),...Array.from({length:4},(_,i)=>source('b'+i,20+i))];
+  const view=makeLocalLights(),renderer={shadowMap:{needsUpdate:false}},a=v(0,1.7,0),b=v(20,1.7,0);
+  try{
+    view.configure('balanced');view.setSources(sources);view.update(0,a,a,renderer);view.update(1000,a,a,renderer);
+    assert.equal(view.coverage.get('a0'),1);
+    view.update(1200,b,b,renderer);assert.equal(view.coverage.get('a0'),1);assert.equal(view.stats().retiring,4);
+    view.update(1700,b,b,renderer);assert.equal(view.coverage.get('a0'),.5);assert.equal(view.stats().pending,4);
+    // Reselect during a handover: continuous reversal, no slot reuse.
+    view.update(1800,a,a,renderer);const weight=view.coverage.get('a0');assert.ok(weight>0&&weight<.5);
+    assert.equal(view.stats().retiring,0);assert.equal(view.stats().pending,0);
+    view.update(2800,a,a,renderer);assert.equal(view.coverage.get('a0'),1);
+    view.update(3000,b,b,renderer);view.update(4000,b,b,renderer);
+    assert.equal(view.coverage.has('a0'),false);assert.ok(view.slots.every(s=>s.id.startsWith('b')));
+    view.update(4500,b,b,renderer);assert.equal(view.coverage.get('b0'),.5);
+    view.update(5000,b,b,renderer);assert.equal(view.coverage.get('b0'),1);
+    view.setSources(sources.filter(s=>s.id!=='b0'));view.update(5001,b,b,renderer);
+    assert.ok(!view.slots.some(s=>s.id==='b0'));assert.equal(view.coverage.has('b0'),false);
+    assert.equal(view.slots.length,4);
   }finally{view.dispose();}
 });
