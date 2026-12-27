@@ -139,9 +139,9 @@ export function compileBuildings(placements,lots,ids,seed=42){
     const n=recipe.navigation;
     // Every recipe supplies its exterior opening. Reuse the same threshold
     // for the leaves, access sensors, sidewalk spur and navigation portal.
-    const {x:doorX,z:doorZ=0,clearWidth:width,clearHeight:height,leaves=1}=recipe.door;
-    if(![1,2].includes(leaves)||![doorX,doorZ,width,height].every(Number.isFinite)||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
-    b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height,leaves};
+    const {x:doorX,z:doorZ=0,clearWidth:width,clearHeight:height,leaves=1,jambDepth=0}=recipe.door;
+    if(![1,2].includes(leaves)||![doorX,doorZ,width,height,jambDepth].every(Number.isFinite)||jambDepth<0||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
+    b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height,leaves,jambDepth};
     b.navigation={outside:transformPoint(b,doorX,n.outside),inside:transformPoint(b,doorX,n.inside),back:transformPoint(b,doorX,n.back),
       ...(recipe.style?{threshold:b.door.center,doorX,setback:recipe.frontSetback}:{}),
       portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};

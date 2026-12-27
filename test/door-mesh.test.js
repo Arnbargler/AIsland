@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import {makeDoorMesh} from '../src/client/door-mesh.js';
 import {makeLightingView} from '../src/client/lighting-view.js';
 import {compileWorld,generateWorld} from '../src/shared/world.js';
+import {crossesDoor} from '../src/shared/doors.js';
+import {WALK_RADIUS} from '../src/shared/mobility.js';
 import {FLOOR_THICKNESS} from '../src/shared/surface-relief.js';
 
 const {buildings}=compileWorld(generateWorld({
@@ -64,8 +66,11 @@ test('single and paired hinges stay anchored through the full swing, within thei
           assert.ok(Math.abs(along-side*width/2)<.0001);
           const tip=v.clone().set(1,1,0).applyMatrix4(matrix);
           assert.ok(Math.abs(tip.y-height)<1e-6);
+          const outward=b.kind==='home'?-1:1;
+          const hinge=(v.x-center.x)*b.front.x+(v.z-center.z)*b.front.z;
+          assert.ok(Math.abs(hinge-(b.kind==='home'?-.17:.01))<.0001);
           const forward=(tip.x-v.x)*b.front.x+(tip.z-v.z)*b.front.z;
-          assert.ok(Math.abs(forward-width/leaves*Math.sin(fraction*Math.PI/2))<.0002);
+          assert.ok(Math.abs(forward-outward*width/leaves*Math.sin(fraction*Math.PI/2))<.0002);
           for(let j=0;j<positions.count;j++){
             v.fromBufferAttribute(positions,j).applyMatrix4(matrix);
             assert.ok(mesh.boundingBox.containsPoint(v));
@@ -74,5 +79,24 @@ test('single and paired hinges stay anchored through the full swing, within thei
         }
       }
     }finally{view.dispose();}
+  }
+});
+
+test('inward arcs clear the interior paths and leave the switches within reach',()=>{
+  for(const b of buildings.filter(b=>b.kind==='home')){
+    const nodes=new Map(b.navigation.nodes.map(p=>[p.id,p]));
+    for(const sw of b.lighting.switches){
+      const {approach:a,position:p}=sw;
+      assert.equal(crossesDoor(b,1,a.x,a.z,p.x,p.z,0),false,sw.id+' blocked by open panel');
+    }
+    for(let step=0;step<=24;step++){
+      for(const {id,approach:p} of b.lighting.switches){
+        assert.equal(crossesDoor(b,step/24,p.x,p.z,p.x,p.z,WALK_RADIUS),false,id);
+      }
+      for(const [from,to] of b.navigation.links){
+        const a=nodes.get(from),p=nodes.get(to);
+        assert.equal(crossesDoor(b,step/24,a.x,a.z,p.x,p.z,WALK_RADIUS),false,b.style+' '+from+' to '+to);
+      }
+    }
   }
 });

@@ -233,7 +233,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       }else if(m.type==='ping'&&Number.isFinite(m.clientTime)){
         json(ws,{type:'pong',clientTime:m.clientTime,serverTime:Date.now()});
       }else if(m.type==='set-door'){
-        const reply=obj=>json(ws,{type:'door-result',revision:m.revision,doorId:m.doorId,...obj},true);
+        const reply=obj=>json(ws,{type:'door-result',revision:m.revision,doorId:m.doorId,held:m.held,...obj},true);
         if(!Number.isInteger(m.revision)||typeof m.doorId!=='string'||m.doorId.length>160||typeof m.held!=='boolean')return;
         if(m.revision!==world.definition.revision){reply({ok:false,error:'World changed; click again'});return;}
         if(c.doorPending||now-c.doorAt<120){reply({ok:false,error:'Door control busy; click again'});return;}

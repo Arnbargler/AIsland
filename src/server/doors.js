@@ -1,20 +1,29 @@
 import {WALK_RADIUS} from '../shared/mobility.js';
-import {DOOR_SWING_SECONDS,DOOR_PIVOT_Z,DOOR_THICKNESS,doorLeafWidth} from '../shared/doors.js';
+import {DOOR_REACH,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorPivotZ,doorSwingSign,crossesDoor} from '../shared/doors.js';
+import {profileHash,residentPersonality} from './personality.js';
 
-const margin=WALK_RADIUS+DOOR_THICKNESS+DOOR_PIVOT_Z;
+const margin=WALK_RADIUS+DOOR_HALF_DEPTH+.01;
+const rebellious=traits=>traits.rebelliousness>=90;
+const depth=(d,x,z)=>(x-d.center.x)*d.front.x+(z-d.center.z)*d.front.z;
+const lateral=(d,x,z)=>(x-d.center.x)*d.right.x+(z-d.center.z)*d.right.z;
 
-// Door leaves swing onto the porch. A route that will actually use the
-// portal awakens its door one swing ahead. Any body in the sweep keeps it
-// open even if that Sim has stopped, changed routes or abandoned a trip.
+// One deterministic choice per actual crossing. A missed close stays missed,
+// without consuming a movement RNG draw or rerolling every simulation tick.
+export function leavesDoorOpen(seed,id,traits,doorId,crossing){
+  return rebellious(traits)&&profileHash(seed,id,'door:'+doorId+':'+crossing)%100<10+.25*traits.laziness;
+}
+
 export class Doors {
   constructor(k){
     this.k=k;this.sequence=0;this.dirty=new Map();this.waiting=new Set();
+    this.leftOpen=0;this.closedByOthers=0;
     this.doors=new Map();this.byLink=new Array(k.street.net.links.length);
     const buildings=new Map();
     for(const b of k.world.streetGeometry.buildings){
-      const {id,center,width}=b.door;
-      const d={id,center,front:b.front,right:b.right,side:width/2+margin,reach:doorLeafWidth(b.door)+margin,portal:-1,
-        open:false,held:false,closeAt:0};
+      const {id,center,width}=b.door,pivot=doorPivotZ(b),tip=pivot+doorSwingSign(b)*doorLeafWidth(b.door);
+      const d={id,b,home:b.kind==='home',center,front:b.front,right:b.right,side:width/2+margin,portal:-1,
+        inside:Math.min(pivot,tip)-margin,outside:Math.max(pivot,tip)+margin,tip,
+        open:false,held:false,readyAt:0,closeAt:0,opener:null,closer:null,crossings:0};
       this.doors.set(id,d);buildings.set(b.id,d);
     }
     k.street.net.links.forEach((l,index)=>{
@@ -24,38 +33,97 @@ export class Doors {
       if(l.kind==='doorway')d.portal=index;
     });
   }
-  change(d,open,held){
+  traits(id){return this.k.residents?.traits(id)??residentPersonality(this.k.config.seed,id);}
+  change(d,open,held=false,actor=null){
     if(open===d.open&&held===d.held)return;
+    if(!open&&d.home&&d.closer&&d.opener!==d.closer)this.closedByOthers++;
+    if(open!==d.open){
+      d.readyAt=open?this.k.tick+Math.ceil((DOOR_SWING_SECONDS+.08)*this.k.config.hz):0;
+      d.opener=actor;
+    }
     d.open=open;d.held=held;this.sequence++;
-    if(open&&!held)this.waiting.add(d);else this.waiting.delete(d);
+    if(!open||held)this.schedule(d,0);
     this.dirty.set(d.id,{id:d.id,open,held});
   }
-  needsClearance(d,i,x,z){
-    const dx=x-d.center.x,dz=z-d.center.z,k=this.k;
-    const depth=dx*d.front.x+dz*d.front.z;
-    if(Math.abs(dx*d.right.x+dz*d.right.z)>d.side)return false;
-    if(depth>=-margin&&depth<=d.reach)return true;
-    // Allow a little lead for the tick, wire and client interpolation.
-    const lead=k.speed[i]*(DOOR_SWING_SECONDS+.13);
-    if(depth< -margin-lead||depth>d.reach+lead||!k.active[i])return false;
+  // Only pending closes need a deadline. A forgotten or manually opened
+  // house door can stay open indefinitely, with no polling.
+  schedule(d,at,actor=null){
+    d.closeAt=at;d.closer=actor;
+    if(at)this.waiting.add(d);else this.waiting.delete(d);
+  }
+  crossing(d,i,z){
+    const k=this.k;
+    if(!k.active[i])return false;
     const step=k.street.routes[i][k.walkCursor[i]+(k.walkLink[i]===d.portal?0:1)];
-    if(step?.link!==d.portal)return false;
-    const goal=(step.x-d.center.x)*d.front.x+(step.z-d.center.z)*d.front.z;
-    // A Sim visiting the porch switch from inside won't cross the door.
-    return depth<0?goal>=-margin:goal<=d.reach;
+    return step?.link===d.portal&&(z<0)!==(depth(d,step.x,step.z)<0);
+  }
+  // Called after the route's waypoint transfer. Stop at the handle on entry
+  // and just beyond the inward arc on exit. A deliberate pause is neither
+  // collision failure nor a reason to start a recovery manoeuvre.
+  pause(i){
+    const k=this.k,d=this.byLink[k.walkLink[i]];
+    if(!d?.home||(d.open&&k.tick>=d.readyAt))return false;
+    const x=k.x[i],z=k.z[i],a=depth(d,x,z);
+    // Leave one maximum walking step of clearance on the swing side.
+    if(a>.72||a<d.inside-k.speed[i]/k.config.hz||Math.abs(lateral(d,x,z))>d.side||!this.crossing(d,i,a))return false;
+    if(!d.open){
+      this.change(d,true,false,k.id[i]);
+      // If the route changes before crossing, close when the area clears.
+      this.schedule(d,d.readyAt+k.config.hz,k.id[i]);
+    }
+    return true;
+  }
+  needsClearance(d,i,x,z){
+    const k=this.k,a=depth(d,x,z);
+    if(Math.abs(lateral(d,x,z))>d.side)return false;
+    if(a>=d.inside&&a<=d.outside)return true;
+    const lead=k.speed[i]*(DOOR_SWING_SECONDS+.13);
+    return a>=d.inside-lead&&a<=d.outside+lead&&this.crossing(d,i,a);
+  }
+  // A recovery step must obey the same solid leaf as a direct walk.
+  clear(i,x,z,nx,nz){
+    const d=this.byLink[this.k.walkLink[i]];
+    if(!d?.home)return true;
+    const a=depth(d,nx,nz);
+    if(a<d.inside&&depth(d,x,z)<d.inside||a>d.outside&&depth(d,x,z)>d.outside)return true;
+    const side=lateral(d,nx,nz);
+    if(side< -d.side&&lateral(d,x,z)< -d.side||side>d.side&&lateral(d,x,z)>d.side)return true;
+    return !crossesDoor(d.b,Number(d.open),x,z,nx,nz,WALK_RADIUS);
   }
   moved(i,x,z){
     const k=this.k,d=this.byLink[k.walkLink[i]];
-    if(!d||!this.needsClearance(d,i,x,z))return;
-    d.closeAt=k.tick+k.config.hz;
-    if(!d.open)this.change(d,true,false);
+    if(!d)return;
+    if(!d.home){
+      if(d.held||!this.needsClearance(d,i,x,z))return;
+      if(!d.open)this.change(d,true);
+      this.schedule(d,k.tick+k.config.hz);
+      return;
+    }
+    if(!d.open)return;
+    const a=depth(d,x,z),id=k.id[i];
+    if(k.walkLink[i]===d.portal&&(a<0)!==(depth(d,k.x[i],k.z[i])<0)){
+      // The last person through takes over, including someone following
+      // a forgetful housemate. Honour an explicit pending player close.
+      d.crossings++;
+      if(d.closeAt&&d.closer===null)return;
+      if(leavesDoorOpen(k.config.seed,id,this.traits(id),d.id,d.crossings)){
+        this.leftOpen++;this.schedule(d,0);
+      }else this.schedule(d,k.tick+k.config.hz,id);
+    }else if(!d.closeAt&&k.tick>=d.readyAt&&a<0&&Math.abs(a-d.tip)<DOOR_REACH){
+      // Also notice an unattended open panel in passing, e.g. on a trip
+      // to the entry light switch. No remote closes from other rooms.
+      const side=lateral(d,x,z);
+      const dx=(d.b.door.leaves===2?Math.abs(side):-side)-d.b.door.width/2;
+      if(Math.abs(side)<=d.side&&dx*dx+(a-d.tip)**2<=DOOR_REACH**2&&!this.crossing(d,i,a)&&!rebellious(this.traits(id)))
+        this.schedule(d,k.tick+Math.ceil(k.config.hz*.4),id);
+    }
   }
   occupied(d){
     // Query only when attempting to close. Include stopped occupants,
     // people queued at the portal and unrelated walkers in the swing area.
-    const k=this.k,g=k.grid,{x,z}=d.center,r=d.reach*Math.SQRT2+1;
+    const k=this.k,g=k.grid,{x,z}=d.center,r=Math.max(-d.inside,d.outside)*Math.SQRT2+1;
     const lastCol=g.col(x+r),lastRow=g.row(z+r),firstCol=g.col(x-r);
-    for(let row=g.row(z-r);row<=lastRow;row++)for(let col=firstCol;col<=lastCol;col++){
+    for(let row=g.row(z-r);row<=lastRow;row++)for(let col=g.col(x-r);col<=lastCol;col++){
       for(let i=g.head[row*g.width+col];i!==-1;i=g.next[i]){
         if(this.needsClearance(d,i,k.x[i],k.z[i]))return true;
       }
@@ -64,16 +132,20 @@ export class Doors {
   }
   advance(){
     for(const d of this.waiting)if(d.closeAt<=this.k.tick){
-      if(this.occupied(d))d.closeAt=this.k.tick+this.k.config.hz;
-      else this.change(d,false,false);
+      if(this.occupied(d))d.closeAt=this.k.tick+Math.ceil(this.k.config.hz*.25);
+      else this.change(d,false);
     }
   }
+  // The existing set-door boolean controls an ordinary open/close at
+  // homes and a persistent hold/release at automatic shops.
   set(id,held){
     const d=this.doors.get(id);
     if(!d||typeof held!=='boolean')throw Error('Invalid exterior door or hold state');
-    if(d.held===held)return;
-    if(!held&&this.occupied(d))d.closeAt=this.k.tick+this.k.config.hz;
-    this.change(d,held||d.closeAt>this.k.tick,held);
+    if((d.home?d.open:d.held)===held)return;
+    if(held)this.change(d,true,!d.home);
+    else if(this.occupied(d)){
+      this.change(d,true);this.schedule(d,this.k.tick+Math.ceil(this.k.config.hz*.25));
+    }else this.change(d,false);
   }
   snapshot(){
     const open=[],held=[];
@@ -86,16 +158,20 @@ export class Doors {
     return {type:'door-state',revision:this.k.world.definition.revision,sequence:this.sequence,changes};
   }
   stats(){
-    let held=0;for(const d of this.doors.values())if(d.held)held++;
-    return {total:this.doors.size,open:this.waiting.size+held,held};
+    let open=0,held=0;for(const d of this.doors.values()){if(d.open)open++;if(d.held)held++;}
+    return {total:this.doors.size,open,held,leftOpen:this.leftOpen,closedByOthers:this.closedByOthers};
   }
   verify(){
     for(const d of this.doors.values()){
-      if(d.portal<0||d.open!==(d.held||this.waiting.has(d))||this.waiting.has(d)!==(!d.held&&d.closeAt>this.k.tick))return false;
+      if(d.portal<0||d.held&&(!d.open||d.home))return false;
+      if(this.waiting.has(d)!==!!d.closeAt)return false;
+      if(d.closeAt&&(!d.open||d.held||d.closeAt<=this.k.tick))return false;
+      if(!d.home&&d.open&&!d.held&&!d.closeAt)return false;
     }
     return true;
   }
   digest(){
-    return [this.sequence,[...this.doors.values()].map(d=>[d.id,d.open,d.held,d.closeAt])];
+    return [this.sequence,this.leftOpen,this.closedByOthers,[...this.doors.values()].map(d=>
+      [d.id,d.open,d.held,d.readyAt,d.closeAt,d.opener,d.closer,d.crossings])];
   }
 }

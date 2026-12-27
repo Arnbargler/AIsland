@@ -2,7 +2,8 @@ import {span} from './planar.js';
 
 // Hinges sit at the jambs of the clear opening. Looking in from the
 // street, a single leaf hangs on the left. Pairs meet in the centre.
-// The front face sits just beyond the jamb. All dimensions are metres.
+// Offsets are measured along local +Z, towards the street, in metres.
+export const DOOR_REACH=1.5;
 export const DOOR_SWING_SECONDS=.36;
 export const DOOR_PIVOT_Z=.01;
 export const DOOR_THICKNESS=.05;
@@ -12,12 +13,17 @@ const SINGLE=Object.freeze([-1]),PAIR=Object.freeze([-1,1]);
 export const doorHinges=door=>door.leaves===2?PAIR:SINGLE;
 export const doorLeafWidth=door=>door.width/door.leaves;
 
+// Mount a residential leaf at the indoor edge of the jamb so it clears
+// the wall as it swings in. Shop leaves still open onto the pavement.
+export const doorSwingSign=b=>b.kind==='home'?-1:1;
+export const doorPivotZ=b=>b.kind==='home'?-b.door.jambDepth-DOOR_PIVOT_Z:DOOR_PIVOT_Z;
+
 export function doorLeafPose(b,side,open){
-  const {center,width}=b.door,offset=side*width/2;
+  const {center,width}=b.door,offset=side*width/2,pivot=doorPivotZ(b);
   return {
-    x:center.x+offset*b.right.x+DOOR_PIVOT_Z*b.front.x,
-    z:center.z+offset*b.right.z+DOOR_PIVOT_Z*b.front.z,
-    yaw:Math.atan2(b.front.x,b.front.z)+side*open*Math.PI/2
+    x:center.x+offset*b.right.x+pivot*b.front.x,
+    z:center.z+offset*b.right.z+pivot*b.front.z,
+    yaw:Math.atan2(b.front.x,b.front.z)+side*doorSwingSign(b)*open*Math.PI/2
   };
 }
 

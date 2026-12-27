@@ -10,9 +10,11 @@ Local checks covered street-to-furniture and switch trips, sleeping pairs, tilte
 
 ### Door and lamp checks
 
-Walk to a door in F or click a panel in either camera mode to hold it open for all viewers. Click again to release. The server handles Sim approaches and checks for occupants before closing. Door meshes share one instanced draw and use moving shadow geometry. Keep High · 16 and 12 m. Cedar, Sage and Twin Gables use single doors. Clay and the grocer keep pairs. The default city has 375 singles and 225 pairs (825 panels), 6,500 home lighting controls and 200 shop controls. Automatic approaches still account for the outward swing. The user is considering requiring a deliberate action within reach of a house door.
+In **F**, click a visible house door panel within 1.5 m to open or close it. Step clear of the inward swing. Orbit keeps remote clicks. Cedar, Sage and Twin Gables have single doors. Clay has a pair. The grocer keeps automatic outward doors with click-to-hold. The 375 single doors and 225 pairs in a default city share one draw. Keep High · 16 and 12 m.
 
-All 320 automated tests passed. A local 3,600-tick seed-42 run with the mixed door styles housed 1,000 residents and recorded 11 entries, no exits, no failed plans and no stalled transfers. Automated walking and sprinting checks covered both directions on all five designs. Software Chromium exercised clicks and releases on all five with the 16-light setting. Verify GPU performance and walking feel on Thinker.
+Sims pause at closed home doors and let followers through. Rebelliousness ≥90 gives a 10–35% chance of leaving a door open, scaled by laziness. A less rebellious Sim can close someone else's door while passing it. **B → Buildings** counts both behaviours. The server uses the same controls for all clients. The inspection camera yields to the panel locally. [Door checks and future authoring](EXTERIOR_DOORS.md) cover clearance, switches and routes.
+
+All 328 automated tests passed. Local checks covered both camera modes, shared clicks and reconnects, 476 trips to or from furniture and controls, stationary occupants, followers and opposing pairs. All opposing pairs reached both destinations. The slowest Clay sidewalk test took about 113 seconds, including several retreats. A replan inside a recessed doorway can now back onto the actual porch approach. The local 3,600-tick default run passed clearance with 1,000 residents, 550 vehicles, 11 entries, no exits, no failed plans and no stalled transfers. Separate deterministic tests covered exits and doors left open. Verify GPU performance, walking feel and longer household traffic on Thinker and Colossus.
 
 ## Earlier milestones
 

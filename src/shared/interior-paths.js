@@ -3,7 +3,7 @@
 // through path has to visit a sleeping Sim to get to the other bedside.
 import {compileFurniture} from './furniture.js';
 import {corridor,overlap,contains,expanded} from './planar.js';
-import {DOOR_HALF_DEPTH} from './doors.js';
+import {DOOR_HALF_DEPTH,doorPivotZ} from './doors.js';
 import {WALK_RADIUS} from './mobility.js';
 
 export function interiorPaths(recipe,spine){
@@ -13,6 +13,11 @@ export function interiorPaths(recipe,spine){
     walls,bounds:{minX:-width/2,maxX:width/2,minZ:-depth,maxZ:0}});
   // Match the square corner clearance used by swept Sim collisions.
   const obstacles=[...walls,...furniture.map(f=>f.bounds)].map(w=>expanded(w,WALK_RADIUS+.002));
+  // Keep the interior branch points and control stances beyond the whole
+  // inward swing. Only the straight threshold link should enter this area.
+  const pivot=door.z+doorPivotZ(recipe);
+  obstacles.push(expanded({minX:door.x-door.clearWidth/2,maxX:door.x+door.clearWidth/2,
+    minZ:pivot-door.clearWidth/(door.leaves??1),maxZ:pivot},WALK_RADIUS+DOOR_HALF_DEPTH));
   const nodes=[],links=[],regions=[];
   function connect(point,anchors){
     let best;
@@ -32,7 +37,7 @@ export function interiorPaths(recipe,spine){
     if(!best)throw Error('No clear aisle in '+id+' to '+point.id+' at '+[point.x+width/2,point.z+depth]);
     links.push([best.a.id,point.id,best.width]);regions.push(best.safe);nodes.push(point);
   }
-  const inside={id:'inside',x:door.x,z:door.z-1.10};
+  const inside={id:'inside',x:door.x,z:door.z-1.85};
   nodes.push(inside);
   for(const [key,x,z] of spine)connect({id:key,x,z},nodes);
   const anchors=nodes.slice();

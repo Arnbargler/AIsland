@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {DOOR_THICKNESS,doorHinges,doorLeafPose,doorLeafWidth} from '../shared/doors.js';
+import {DOOR_THICKNESS,doorHinges,doorLeafPose,doorLeafWidth,doorPivotZ} from '../shared/doors.js';
 import {FLOOR_THICKNESS} from '../shared/surface-relief.js';
 import {HOME_FINISHES} from '../shared/home-finishes.js';
 import {visualTheme,themeTint} from '../shared/visual-themes.js';
@@ -113,7 +113,7 @@ export function makeDoorMesh(buildings,lighting){
       zones[leaf]=sides[j]*room;
     }
     // A fully open single leaf reaches further than half the opening.
-    const extent=Math.hypot(width/2,doorLeafWidth(b.door))+.1;
+    const extent=Math.hypot(width/2,doorLeafWidth(b.door)+Math.abs(doorPivotZ(b)))+.1;
     bounds.expandByPoint(new THREE.Vector3(center.x-extent,0,center.z-extent));
     bounds.expandByPoint(new THREE.Vector3(center.x+extent,height+.001,center.z+extent));
     setOpen(i,0);

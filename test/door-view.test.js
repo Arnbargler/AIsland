@@ -6,7 +6,7 @@ import {makeBuildingView} from '../src/client/building-view.js';
 import {makeActorShadows} from '../src/client/shadow-passes.js';
 import {makeShadowGeometry} from '../src/client/shadow-geometry.js';
 import {createWalkCamera,createWalkSpace,WALK_RADIUS} from '../src/client/walk-camera.js';
-import {DOOR_SWING_SECONDS,crossesDoor} from '../src/shared/doors.js';
+import {DOOR_REACH,DOOR_SWING_SECONDS,crossesDoor,doorPivotZ} from '../src/shared/doors.js';
 import {compileWorld,generateWorld} from '../src/shared/world.js';
 import {BUILDING_CATALOG} from '../src/shared/buildings.js';
 
@@ -34,62 +34,91 @@ test('each catalogue entrance has real leaves and a clear route when open',()=>{
       assert.equal(doors.blocked(a.x,a.z,p.x,p.z,WALK_RADIUS),true);
       const pair=b.kind==='shop'||b.style==='clay';
       assert.equal(b.door.leaves,pair?2:1);
-      const left=at(b,-b.door.width/2+.02,.47),right=at(b,b.door.width/2-.02,.47);
+      const sign=b.kind==='shop'?1:-1,depth=doorPivotZ(b)+sign*.47;
+      const left=at(b,-b.door.width/2+.02,depth),right=at(b,b.door.width/2-.02,depth);
+      const reverse=at(b,-b.door.width/2+.02,doorPivotZ(b)-sign*.47);
+      assert.equal(crossesDoor(b,1,reverse.x,reverse.z,reverse.x,reverse.z,WALK_RADIUS),false);
       assert.equal(crossesDoor(b,1,left.x,left.z,left.x,left.z,WALK_RADIUS),true);
       assert.equal(crossesDoor(b,1,right.x,right.z,right.x,right.z,WALK_RADIUS),pair);
       if(!pair){
-        const tip=at(b,-.55,1.08);
+        const tip=at(b,-.55,doorPivotZ(b)-1.08);
         assert.equal(crossesDoor(b,1,tip.x,tip.z,tip.x,tip.z,WALK_RADIUS),true);
       }
     }
   }finally{doors.dispose();}
 });
-test('doors occlude picks, swing, reverse and install a fresh shared hold snapshot without replaying it',()=>{
+test('doors occlude picks, swing, reverse and install a fresh snapshot without replaying it',()=>{
   const view=makeBuildingView(buildings,undefined,undefined,{themeManaged:true});
   const {doors}=view;
   try{
     for(const b of buildings){
       const {id}=b.door,center=ray(b,.1,1.8,-1);
-      assert.deepEqual(view.pickDoor(center),{id,held:false});
+      assert.deepEqual(view.pickDoor(center),{id,open:false,held:false,requested:true,tooFar:false});
       assert.equal(view.pickDoor(ray(b,-.1,-.65,1))?.id,id);
       // A ray from the back, at eye height, hits a wall or window first.
       assert.notEqual(view.pickDoor(ray(b,.1,-14,1))?.id,id);
       assert.equal(view.pickSwitch(center),null);
     }
     const b=buildings.find(b=>b.door.leaves===1),{id}=b.door;
-    doors.apply({sequence:2,changes:[{id,open:true,held:true}]});
+    doors.apply({sequence:2,changes:[{id,open:true,held:false}]});
     doors.update(DOOR_SWING_SECONDS/2);
     assert.equal(doors.state(id).t,.5);
     doors.apply({sequence:1,changes:[{id,open:false,held:false}]});
-    assert.ok(doors.state(id).held);
+    assert.ok(doors.state(id).open);
     doors.apply({sequence:3,changes:[{id,open:false,held:false}]});
     doors.update(DOOR_SWING_SECONDS/4);
     assert.equal(doors.state(id).t,.25);
-    doors.snapshot({sequence:5,open:[id],held:[id]});
+    doors.snapshot({sequence:5,open:[id],held:[]});
     assert.equal(doors.state(id).t,1);
     assert.notEqual(view.pickDoor(ray(b,0,1.8,-1))?.id,id);
-    const o=at(b,0,.34);
+    const o=at(b,0,doorPivotZ(b)-.34);
     const opened=new THREE.Ray(new THREE.Vector3(o.x,1.15,o.z),new THREE.Vector3(-b.right.x,0,-b.right.z));
-    assert.deepEqual(view.pickDoor(opened),{id,held:true});
+    assert.deepEqual(view.pickDoor(opened,true),{id,held:false,open:true,requested:false,tooFar:false});
     doors.apply({sequence:6,changes:[{id,open:false,held:false}]});
-    doors.update(2,at(b,-.48,1.22));
+    doors.update(.05,at(b,-.48,doorPivotZ(b)-1.22));
     assert.equal(doors.state(id).t,1,'observer next to the open tip');
     doors.update(2,o);
     assert.equal(doors.state(id).t,1,'camera paused at threshold');
-    doors.update(1,at(b,0,-1.35));
+    doors.update(1,at(b,0,1.35));
     assert.equal(doors.state(id).t,0);
   }finally{view.dispose();}
 });
-test('an outward swing pauses before reaching the observer and allows a clear retreat',()=>{
+test('walking clicks use horizontal reach to the visible panel while orbit and shop holds stay unrestricted',()=>{
+  const view=makeBuildingView(buildings,undefined,undefined,{themeManaged:true});
+  try{
+    for(const b of buildings){
+      const {id}=b.door,shop=b.kind==='shop',pivot=doorPivotZ(b);
+      for(const dir of [-1,1]){
+        const far=ray(b,.1,pivot-dir*(DOOR_REACH+.1),dir);
+        const near=ray(b,.1,pivot-dir*DOOR_REACH,dir);
+        near.direction.y=-.52;near.direction.normalize(); // aim low, beyond 1.5 m in 3-D
+        assert.equal(view.pickDoor(far,true).tooFar,!shop);
+        assert.equal(view.pickDoor(far,false).tooFar,false);
+        assert.equal(view.pickDoor(near,true).tooFar,false);
+      }
+      view.doors.snapshot({sequence:1,open:[id],held:[]});
+      const z=pivot+(shop?1:-1)*.45,o=at(b,0,z);
+      const opened=new THREE.Ray(new THREE.Vector3(o.x,1.2,o.z),new THREE.Vector3(-b.right.x,0,-b.right.z));
+      assert.equal(view.pickDoor(opened,true).requested,shop,'a shop opened by a Sim can still be held open');
+      if(shop){
+        view.doors.snapshot({sequence:2,open:[id],held:[id]});
+        assert.equal(view.pickDoor(opened,true).requested,false);
+      }
+      view.doors.snapshot({sequence:3,open:[],held:[]});
+    }
+  }finally{view.dispose();}
+});
+test('a swing pauses before reaching the observer and allows a clear retreat',()=>{
   const doors=makeDoorView(buildings);
   try{
     for(const b of buildings){
-      const {id}=b.door;
+      const {id}=b.door,pivot=doorPivotZ(b),dir=b.kind==='shop'?1:-1;
       doors.snapshot({sequence:0,open:[],held:[]});
-      doors.apply({sequence:1,changes:[{id,open:true,held:true}]});
-      const near=at(b,-.27,.48),far=at(b,-.27,1.45);
-      doors.update(1,near);
+      doors.apply({sequence:1,changes:[{id,open:true,held:false}]});
+      const near=at(b,-.27,pivot+dir*.48),far=at(b,-.27,pivot+dir*DOOR_REACH);
+      doors.update(.03,near);
       assert.equal(doors.obstructed,true);
+      assert.equal(doors.state(id).t,0);
       assert.equal(doors.blocked(near.x,near.z,far.x,far.z,WALK_RADIUS),false);
       doors.update(1,far);
       assert.equal(doors.obstructed,false);
@@ -97,26 +126,50 @@ test('an outward swing pauses before reaching the observer and allows a clear re
     }
   }finally{doors.dispose();}
 });
-test('first-person observers walk or sprint through every entrance both ways, without changing shared state',()=>{
+test('walkers and sprinters need a click for houses and can walk straight through the grocer in either direction',()=>{
   const doors=makeDoorView(buildings);
   const space=createWalkSpace(world.bounds,buildings.flatMap(b=>b.walls),WALK_RADIUS,doors);
   try{
     for(const b of buildings)for(const sprint of [false,true])for(const dir of [1,-1]){
-      const {id}=b.door,pt=at(b,0,dir>0?-1.05:2.85);
+      doors.snapshot({sequence:0,open:[],held:[]});
+      const {id}=b.door,pivot=doorPivotZ(b),home=b.kind==='home';
+      const pt=at(b,0,home?pivot-dir*DOOR_REACH:dir>0?-1.05:2.85);
       const camera=createWalkCamera(space,pt,{x:b.front.x*dir,z:b.front.z*dir});
       const depth=()=>{const p=camera.pose();return (p.x-b.door.center.x)*b.front.x+(p.z-b.door.center.z)*b.front.z;};
       const keys=new Set(sprint?['w','shift']:['w']),dt=sprint?.1:1/60;
-      for(let i=0;i<200&&dir*depth()<(dir>0?1.4:.75);i++){
+      const step=()=>{
         camera.move(keys,dt);
         const pose=camera.pose();
         doors.update(dt,pose);
         assert.ok(space.clear(pose.x,pose.z),b.recipe+' '+dir+' '+depth());
-      }
-      assert.ok(dir*depth()>=.75,b.recipe+' '+dir+' '+depth());
+      };
       const s=doors.state(id);
-      assert.ok(!s.open&&!s.held);
+      if(home){
+        for(let i=0;i<1/dt;i++)step();
+        assert.equal(s.t,0);
+        assert.ok((depth()-pivot)*dir<0,'closed door stops the observer');
+        const hit=doors.pick(ray(b,0,depth(),dir),[],true);
+        assert.equal(hit.tooFar,false);
+        doors.apply({sequence:1,changes:[{id,open:hit.requested,held:false}]});
+        doors.update(.5,camera.pose());
+        if(dir>0){
+          assert.equal(doors.obstructed,true);
+          // A click right against the inside face remains effective when
+          // the observer steps back out of the swing.
+          for(let i=0;i<100&&doors.obstructed;i++){
+            camera.move(new Set(['s']),.05);
+            doors.update(.05,camera.pose());
+          }
+          doors.update(.5,camera.pose());
+        }
+        assert.equal(s.t,1,b.recipe+' '+dir+' '+depth());
+      }
+      for(let i=0;i<200&&dir*depth()<(dir>0?1.4:.75);i++)step();
+      assert.ok(dir*depth()>=.75,b.recipe+' '+dir+' '+depth());
+      assert.equal(s.held,false);
+      assert.equal(s.open,home);
       doors.update(1,at(b,0,2.5));
-      assert.equal(s.t,0);
+      assert.equal(s.t,Number(home));
     }
   }finally{doors.dispose();}
 });

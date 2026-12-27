@@ -1,23 +1,32 @@
 # Exterior doors
 
-Cedar, Sage and Twin Gables have a 1.10 m single door, hinged on the left as seen from the street. Clay and the grocer keep paired doors across openings of 1.42 m and 1.70 m respectively. All swing outward and have brass pulls. Keep a working exterior door in each new building design. Interior openings remain clear.
+Cedar, Sage and Twin Gables have a 1.10 m single door, hinged on the left as seen from the street. Clay has a 1.42 m pair. All residential doors swing inward. The grocer keeps its automatic outward-swinging 1.70 m pair. Include a working exterior door in every new design. Interior passages remain open.
 
 ## Using a door
 
-- Sims open the door on the way in and out. It stays open for the last person in the crossing and closes about one real second after the way clears.
-- Walk or run toward an entrance in **F** to open it locally. Pausing in the doorway keeps it clear in that view. If a leaf would hit the observer, step back so it can finish opening. Flying over a house in orbit leaves the door alone.
-- Left-click a door in orbit or first person to hold the entrance open for all connected browsers. Click an open panel to release the hold. Sims can finish walking through before the door closes. A hold survives a browser reconnect. Reset simulation clears it.
-- **B → Buildings** shows open, held and total entrances. Open includes held doors. Counts reflect the server. First-person inspection is local.
+- In first person (**F**), aim at any visible part of a house door and left-click within **1.5 m** to open or close it. Reach is measured horizontally to the actual panel. From the inside, leave room for it to swing toward you. If prompted, step back and the motion will resume.
+- The grocer opens on approach. Click a shop door to hold it open, then click again to release it.
+- Orbit view keeps the same click controls at inspection distance. Explicit changes are shared across browsers. A home door you open can be shut by a Sim. Closing waits for the entrance to clear.
+- **B → Buildings** shows server totals for open doors, shop holds and entrances. The cumulative home counts show decisions to leave a door open and completed closes by a Sim other than the opener, including doors opened by the player. A close follower can take over regardless of who opened the door.
+
+## Sim behaviour
+
+A Sim on a route across a closed residential threshold stops close to the door on entry or just beyond the inward arc on exit. The pause covers the 0.36 s swing and 0.08 s of delivery headroom. An already open door needs no new pause. Walking to an entry light switch alone does not open the door.
+
+The last person through normally requests a close one real second after crossing. An occupant, stopped walker or close follower keeps the doorway clear until it is safe. A Sim with rebelliousness of 90 or higher has a 10–35% chance of leaving it open, increasing with laziness. The decision uses the seed, Sim ID, entrance ID and crossing number. There is no repeated roll while someone stands there. A forgotten door can stay open indefinitely. A less rebellious Sim walking within reach of the open leaf inside the entrance can shut it even when heading elsewhere.
 
 ## Authoring
 
-Give the catalogue entry its `door` dimensions and centre in local metres. Set `door.leaves` to 1 (the default) or 2. The opening width determines the jamb positions and the walkable path. The width of one leaf determines how far the door swings into the approach. The compiler derives a stable ID and the world hinge reference from the same coordinates used by the threshold. Recessed and offset porches use the actual wall opening. Keep room for the full outward arc, including the pulls. The usable aperture with the door open must accommodate the portal width. Use a walkable, at-grade approach. Check both directions on a rotated lot, plus access to porch and interior switches. Avoid placing switches behind an open panel.
+Give the catalogue entry its `door` dimensions and centre in local metres. Set `door.leaves` to 1 (the default) or 2. Give a home its actual `door.jambDepth` so the pivot sits at the inner edge of the wall. Keep the full arc plus handle and body clearance free of furniture, switch positions and turning paths. The usable aperture must fit the navigation portal when open.
+
+The small houses have a landing 1.85 m inside the threshold. The room and porch switches share a stance outside the swing. Clay has a short return wall for the switches and Sage turns beyond the landing. Check each route both ways on a rotated lot, including controls, and check switch picks with the door open.
 
 ## Implementation
 
-- `src/server/doors.js` associates route links with their entrance once at compilation. Accepted movement checks the current route and remaining approach distance. A trip to a porch light alone does not request entry. Only doors awaiting closure need a deadline check. The owner checks nearby spatial buckets before closing and holds clear for stopped or following Sims. A door does not take a route reservation or add a new right-of-way rule.
-- The server sends only state changes for automatic openings and explicit holds. The current revision and a door sequence protect resets and reconnects. The trusted LAN controls follow the existing light and curtain pattern. Position snapshots are unchanged. A hold is an explicit open request, never a lock.
-- `src/shared/doors.js` supplies hinge transforms, a 0.36 s swing duration and the panel sweep used by the walk camera. `src/client/door-view.js` animates just the changing entries. The observer can yield to moving panels without affecting any Sim or another browser. Opaque doors block picks through them.
-- `src/client/door-mesh.js` packs one instance per leaf into one draw across the city. A lookup maps either leaf of a pair to the same entrance for picking. Interior faces use existing room lighting. Moving leaves use nearby actor shadow batches and stay out of static depth tiles. They add no local light source, shadow slot or texture.
+- `src/server/doors.js` associates walking links with entrances once. The kernel checks intentional pauses after waypoint transfer, keeps recovery separate from the pause and checks accepted steps against the residential leaf. Only pending closes have deadlines. The grid supplies occupant checks. Dormant open doors require no recurring search.
+- A trip that starts or replans inside a recessed home doorway can use its adjoining porch path to retreat when blocked. Recovery walks both directions with collision checks and retains the original destination.
+- The existing `set-door` boolean requests open/close for a home and hold/release for a shop. A home never gets a permanent hold. The revision and door sequence protect reconnects and resets. The server sends changes separately from position snapshots. Reset clears doors and counters.
+- `src/shared/doors.js` supplies the reach, hinge transforms and sweep checks. The first-person observer has no server body. The browser pauses moving panels locally to avoid clipping that observer. Shop proximity for this camera is also local. Opaque doors block picks through them.
+- `src/client/door-mesh.js` packs the leaves into one instanced draw. Interior faces use existing room lighting and moving leaves use nearby actor shadows. They add no local light, shadow slot or texture.
 
-Run `node --test test/door*.test.js test/shadow-geometry.test.js` to check motion timing, occupied thresholds, manual holds, reconnect, reset, walking and sprinting, picks, rotation and shadow passes.
+Run `node --test test/door*.test.js test/shadow-geometry.test.js` for the focused checks.

@@ -98,7 +98,14 @@ export class PedestrianRecovery {
     const candidates=[];
     // Earlier route link, if it really shares the passed endpoint and no
     // traffic crossing is involved. Restore to that prior route cursor.
-    const previous=route[cursor-1];
+    let previous=route[cursor-1];
+    // A new trip or replan can start in the doorway with no prior link
+    // to retreat along. Use the actual porch approach if it joins this
+    // end of the doorway, with the same clearance checks as a return trip.
+    if(!previous&&l.kind==='doorway'){
+      const porch=n.adj[rear].find(j=>n.links[j].homeApproach===l.building);
+      if(porch!==undefined)previous=this.street.endStep(porch,rear,link);
+    }
     if(previous&&previous.node===rear&&previous.link!==link&&Math.hypot(x-at.x,z-at.z)<2.4){
       const pl=n.links[previous.link];
       if(pl.kind!=='crossing'&&[pl.a,pl.b].includes(rear)&&this.probe(i,x,z,at.x,at.z)){
@@ -124,7 +131,12 @@ export class PedestrianRecovery {
       if(candidates.length)break;
     }
     if(!candidates.length)return false;
-    s.retreat={route,cursor,started:k.tick};
+    if(!cursor&&candidates[0].length===2){
+      // The return through the porch must be walked too. Preserve the
+      // original goal, route steps and remaining-distance comparisons.
+      s.tail.unshift(s.tail[0]+Math.hypot(previous.x-route[0].x,previous.z-route[0].z));
+      s.retreat={route:[previous,...route],cursor:1,started:k.tick};
+    }else s.retreat={route,cursor,started:k.tick};
     this.street.routes[i]=candidates[0];k.walkCursor[i]=0;
     s.mode='retreat';s.headingUntil=s.holdUntil=0;s.waypoint=null;s.best=Infinity;s.lastProgress=k.tick;s.nextDecision=k.tick;
     this.counters.retreats++;return true;

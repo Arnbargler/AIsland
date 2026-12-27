@@ -24,7 +24,7 @@ export function smallShell(style){
   const d=designs[style],{width,depth,entry,recess}=d,parts=[];
   const X=x=>x-width/2,Z=z=>z-depth;
   const entryZ=recess?.[2]??depth;
-  const door={x:X(entry),z:Z(entryZ),leaves:d.paired?2:1,clearWidth:d.paired?1.42:1.10,clearHeight:2.34};
+  const door={x:X(entry),z:Z(entryZ),jambDepth:T,leaves:d.paired?2:1,clearWidth:d.paired?1.42:1.10,clearHeight:2.34};
   const jambWidth=.09,halfOpening=door.clearWidth/2+jambWidth;
   const porchLights=d.sconces.map(x=>[X(x),door.z+.131]);
   function part(id,material,x,y,z,u,v,w,props={}){

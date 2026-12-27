@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import {crossesDoor,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth} from '../shared/doors.js';
+import {DOOR_REACH,crossesDoor,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorSwingSign,doorPivotZ} from '../shared/doors.js';
 import {WALK_RADIUS} from './walk-camera.js';
 import {makeDoorMesh} from './door-mesh.js';
 
-// A server opening and a local walk-through share a single animation.
-// The inspection camera has no simulation body. Its temporary clearance
-// only affects this viewer, while explicit holds are shared by everyone.
+// The inspection camera has no simulation body. Shop approach and
+// clearance for the observer are local. Explicit clicks are shared.
 const CELL=8;
 const key=(x,z)=>Math.floor(x/CELL)+65536*Math.floor(z/CELL);
 const ease=t=>t*t*(3-2*t);
@@ -19,7 +18,8 @@ export function makeDoorView(buildings,lighting){
   let sequence=0,obstructed=false;
   const states=entries.map((b,i)=>{
     const {id,center}=b.door;
-    const state={id,b,i,open:false,held:false,t:0,assist:0};
+    const reach=Math.hypot(b.door.width/2,doorLeafWidth(b.door)+Math.abs(doorPivotZ(b)));
+    const state={id,b,i,reach,automatic:b.kind==='shop',open:false,held:false,t:0,assist:0};
     byId.set(id,state);
     // At most a handful of candidates per camera step. Include neighbouring
     // cells so the entire approach and swing fit even on a rotated parcel.
@@ -53,18 +53,18 @@ export function makeDoorView(buildings,lighting){
   }
   function blocked(x,z,nx,nz,radius){
     const near=cells.get(key(x,z));if(!near)return false;
-    for(const {b,t} of near){
-      const p=b.door.center;
-      if(Math.abs(p.x-x)>2+Math.abs(nx-x)||Math.abs(p.z-z)>2+Math.abs(nz-z))continue;
+    for(const {b,t,reach} of near){
+      const p=b.door.center,limit=reach+Math.SQRT2*(radius+DOOR_HALF_DEPTH);
+      if(Math.abs(p.x-x)>limit+Math.abs(nx-x)||Math.abs(p.z-z)>limit+Math.abs(nz-z))continue;
       if(crossesDoor(b,ease(t),x,z,nx,nz,radius))return true;
     }
     return false;
   }
-  // Moving toward an entrance opens it. Standing next to a porch switch,
-  // walking past a house and flying the orbit camera don't trigger it.
+  // Only automatic entrances respond to the observer's movement.
   function approach(x,z,vx,vz){
     const near=cells.get(key(x,z));if(!near)return;
     for(const s of near){
+      if(!s.automatic)continue;
       const {front,right,door}=s.b,dx=x-door.center.x,dz=z-door.center.z;
       const d=dx*front.x+dz*front.z,velocity=vx*front.x+vz*front.z;
       if(d*velocity>=0||Math.abs(velocity)<.05)continue;
@@ -83,17 +83,17 @@ export function makeDoorView(buildings,lighting){
       const t=THREE.MathUtils.clamp(s.t+(opening?1:-1)*seconds/DOOR_SWING_SECONDS,0,1);
       if(observer&&t!==s.t){
         const {front,right,door}=s.b,dx=observer.x-door.center.x,dz=observer.z-door.center.z;
-        const d=dx*front.x+dz*front.z;
-        if(d>=-.32&&d<=doorLeafWidth(door)+.32&&Math.abs(dx*right.x+dz*right.z)<=door.width/2+.32){
-          // A stationary observer must never be trapped in a moving leaf.
-          // Keep the whole aperture clear on closing. When opening, probe
-          // the short arc between frames too (a dropped frame can span it).
-          if(!opening)continue;
-          const from=ease(s.t),to=ease(t),steps=Math.ceil((to-from)*24);
-          let blocked=false;
-          for(let i=1;i<=steps;i++){
-            const {x,z}=observer;
-            if(crossesDoor(s.b,from+(to-from)*i/steps,x,z,x,z,WALK_RADIUS)){blocked=true;break;}
+        const d=(dx*front.x+dz*front.z-doorPivotZ(s.b))*doorSwingSign(s.b);
+        // Include the observer radius at the rotated tip and the hinge.
+        const margin=(WALK_RADIUS+DOOR_HALF_DEPTH)*Math.SQRT2;
+        if(d>=-margin&&d<=doorLeafWidth(door)+margin&&Math.abs(dx*right.x+dz*right.z)<=door.width/2+margin){
+          // If the observer stands in the remaining swing, wait before
+          // moving. This keeps the whole passage open during a crossing.
+          const from=ease(s.t),to=Number(opening),steps=Math.ceil(Math.abs(to-from)*24);
+          const {x,z}=observer;
+          let blocked=crossesDoor(s.b,ease(t),x,z,x,z,WALK_RADIUS);
+          for(let i=1;!blocked&&i<=steps;i++){
+            blocked=crossesDoor(s.b,from+(to-from)*i/steps,x,z,x,z,WALK_RADIUS);
           }
           if(blocked){obstructed=true;continue;}
         }
@@ -106,14 +106,17 @@ export function makeDoorView(buildings,lighting){
     if(changed)batch.flush();
     return changed;
   }
-  function pick(ray,blockers){
+  function pick(ray,blockers,walking=false){
     raycaster.ray.copy(ray);raycaster.far=Infinity;
     const hit=raycaster.intersectObjects(meshes,false)[0];
     if(!hit)return null;
     raycaster.far=Math.max(0,hit.distance-.002);
     if(raycaster.intersectObjects(blockers.filter(m=>m.visible),false).length)return null;
     const s=states[batch.buildingIndex(hit.instanceId)];
-    return {id:s.id,held:s.held};
+    // Measure to the visible panel rather than the centre of the doorway.
+    // A click on the top or bottom of a panel has the same horizontal reach.
+    const tooFar=walking&&!s.automatic&&Math.hypot(hit.point.x-ray.origin.x,hit.point.z-ray.origin.z)>DOOR_REACH;
+    return {id:s.id,held:s.held,open:s.open,requested:s.automatic?!s.held:!s.open,tooFar};
   }
   function shadows(enabled){
     for(const m of meshes){

@@ -186,7 +186,7 @@ export class Kernel {
     const blocked=this.free?!this.free.canStep(i,x,z,nx,nz,guided):
       ((this.street&&!this.street.clear(i,x,z,nx,nz))||!staticClear(this.world,x,z,nx,nz)||(this.traffic&&!this.traffic.canWalk(i,x,z,nx,nz))||!this.grid.clear(i,x,z,nx,nz,this.x,this.z,DIAMETER));
     if(timing)timing.collision(t);
-    if(blocked)return false;
+    if(blocked||this.doors&&!this.doors.clear(i,x,z,nx,nz))return false;
     this.doors?.moved(i,nx,nz);
     if(this.street?.hasBuildings)this.street.recordThreshold(i,x,z,nx,nz);
     this.free?.moved(i,x,z,nx,nz,guided);
@@ -209,6 +209,7 @@ export class Kernel {
       let dx,dz,distance,waypoint;
       if(this.street){
         const p=this.street.waypoint(i);if(!p){this.recovery?.cancelDecision(this.id[i]);continue;}waypoint=p;
+        if(this.doors?.pause(i)){this.recovery?.cancelDecision(this.id[i]);continue;}
         dx=p.x-this.x[i];dz=p.z-this.z[i];distance=Math.hypot(dx,dz);
         if(distance<=1e-8&&!this.traffic?.egress.has(this.id[i])){
           // A transfer that leaves no steering distance bypasses the normal

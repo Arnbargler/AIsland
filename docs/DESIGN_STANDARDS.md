@@ -43,7 +43,7 @@ See [Phase 2B](PHASE2_MOBILITY.md) for measured/validated geometry: 7 m straight
 
 ## Exterior openings
 
-Include [working exterior doors](EXTERIOR_DOORS.md) at every pedestrian entrance on new buildings. Preserve the full navigation clearance with the panels open, keep their swing free of furniture and leave interior openings clear.
+Include [working exterior doors](EXTERIOR_DOORS.md) at every pedestrian entrance on new buildings. House doors swing inward. Preserve the full navigation clearance with the panels open, keep the swing clear of furniture and switch approaches, and leave interior openings clear.
 
 ## First tested shop
 

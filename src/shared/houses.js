@@ -70,11 +70,13 @@ export function houseRecipe(id){
   parts.push({id:'roof',kind:'gable',axis,material:'roof',minX:-4,maxX:4,minY:h,maxY:h+rise,minZ:-depth,maxZ:0,solid:false,roof:true});
   for(const end of [-1,1])parts.push({id:'gable-'+end,kind:'gable-end',axis,end,material:exterior,minX:-4,maxX:4,minY:h,maxY:h+rise,minZ:-depth,maxZ:0,solid:false,roof:true});
   const nodes=[
-    ['inside',0,-1.55],['living',-2.15,-1.55],['kitchen',2.15,-1.55],
+    // Turn toward the sofa or kitchen only after clearing the inward leaves.
+    ['inside',0,-1.96],['living-turn',-1.9,-1.96],['kitchen-turn',1.9,-1.96],
+    ['living',-1.9,-1.55],['kitchen',1.9,-1.55],
     ['dining-hall',0,-4],['dining',2.15,-4],['bath-hall',0,-4.45],['bath',-2.15,-4.45],
     ['bed-hall',0,-7.45],['bed-left',-2.5,-7.45],['bed-right',2.5,-7.45]
   ].map(([id,x,z])=>({id,x,z}));
-  const links=[['inside','living'],['inside','kitchen'],['inside','dining-hall'],['dining-hall','dining'],['dining-hall','bath-hall'],['bath-hall','bath'],['bath-hall','bed-hall'],['bed-hall','bed-left'],['bed-hall','bed-right']].map(([a,b])=>[a,b,1.6]);
+  const links=[['inside','living-turn'],['living-turn','living'],['inside','kitchen-turn'],['kitchen-turn','kitchen'],['inside','dining-hall'],['dining-hall','dining'],['dining-hall','bath-hall'],['bath-hall','bath'],['bath-hall','bed-hall'],['bed-hall','bed-left'],['bed-hall','bed-right']].map(([a,b])=>[a,b,1.6]);
   // Plate centres sit 25 mm proud of the finished wall. Approach points
   // stay on the compiled pedestrian graph in both house orientations.
   const lightControls=[
@@ -85,9 +87,9 @@ export function houseRecipe(id){
     {room:'bed-left',label:'Left bedroom',x:-1.35,z:-6.305,approach:[-1.45,-7.45]},
     {room:'bed-right',label:'Right bedroom',x:1.35,z:-6.305,approach:[1.45,-7.45]}
   ];
-  return {id,kind:'home',rooms:HOME_ROOMS,lightControls,width,depth,height:h+rise,fit:HOME_FIT,frontSetback:5.5,door:{x:0,clearWidth:1.7,clearHeight:2.28},
+  return {id,kind:'home',rooms:HOME_ROOMS,lightControls,width,depth,height:h+rise,fit:HOME_FIT,frontSetback:5.5,door:{x:0,leaves:2,jambDepth:.22,clearWidth:1.7,clearHeight:2.28},
     parking:[{id:'driveway',minX:1.2,maxX:4.1,minZ:.15,maxZ:5.35}],
-    navigation:{outside:1.15,inside:-1.55,back:-7.45,portalWidth:1.6,nodes,links},
+    navigation:{outside:1.15,inside:-1.96,back:-7.45,portalWidth:1.6,nodes,links},
     furniture:[
       {id:'bed-left',model:'bed-v1',x:-2.5,z:-9.3,rotation:0},
       {id:'bed-right',model:'bed-v1',x:2.5,z:-9.3,rotation:0},

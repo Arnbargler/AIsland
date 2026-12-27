@@ -277,6 +277,6 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   function night(enabled){lighting.dayNight(enabled);}
   function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();doors.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
   return {group,roofs,furnitureInstances,windows,doors,lighting,hideRoofs,homeShadows,realShadows,night,dispose,applyVisualTheme,
-    pickDoor:ray=>doors.pick(ray,doorBlockers),
+    pickDoor:(ray,walking)=>doors.pick(ray,doorBlockers,walking),
     pickWindow:ray=>windows.pick(ray,solid),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,solid),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }
