@@ -569,6 +569,8 @@ function updateUI(){
       ['Scheduler lag p95',fmt(s.lag?.p95,2)+' ms'],['Debt / late ticks',fmt(s.debtMs,2)+' ms / '+(s.lateTicks??'—')],
       ['Catch-up steps',s.catchupTicks??'—'],['Movers / blocked now',(s.moved??'—')+' / '+(s.blockedNow??'—')],...(s.routeLinks?[['Pedestrian nodes / links',s.routeNodes+' / '+s.routeLinks]]:[]),
       ['Arrivals / failed plans',(s.arrivals??'—')+' / '+(s.failedPlans??'—')],['Blocked steps / max wait',(s.blockedSteps??'—')+' / '+fmt(s.maxStoppedSeconds)+' s'],
+      ...(s.stalledTransfers!==undefined?[['Stalled transfers now / total steps',s.stalledTransfers+' / '+s.stalledTransferSteps],
+        ...(s.lastStalledWalker?[['Last stalled Sim',s.lastStalledWalker]]:[])]:[]),
       ['Nearby collision candidates',s.candidates??'—'],['Hot arrays + grid',fmt(s.hotBytes/1048576,2)+' MiB'],
       ['Process RSS / owner heap',fmt(s.memory?.rss/1048576)+' / '+fmt(s.memory?.heapUsed/1048576)+' MiB'],['Owner CPU / window',fmt(s.threadCpuMs)+' ms']]);
     const d=s.diagnostics,detailTiming=v=>v?.n?fmt(v.mean,2)+' / '+fmt(v.p95,2)+' / '+fmt(v.max,2)+' ms':'—';
@@ -662,6 +664,7 @@ function updateUI(){
       ['Cars / buses',v.cars+' / '+v.buses],['Moving / waiting',v.moving+' / '+v.waiting],
       ...(v.drivingLanes!==undefined?[['Driving lanes / closed loops',v.drivingLanes+' / '+v.loopLanes],['Vehicles on bends / stopped',v.onBends+' / '+v.waitingOnBends]]:[]),
       ['Committed turns / completed',v.committed+' / '+v.turnsCompleted],['Turn grants / compatible',v.grants+' / '+v.compatibleGrants],
+      ['Alternate turns granted',v.alternateTurns??0],['Last turn completed',v.lastTurnSecondsAgo==null?'None yet':fmt(v.lastTurnSecondsAgo,1)+' s ago'],
       ['Pedestrians waiting',v.pedestriansWaiting],['Vehicle-yield / pedestrian-yield steps',v.vehicleYields+' / '+v.pedestrianYields],
       ['Exit / conflict wait steps',v.exitWaits+' / '+v.conflictWaits],['Collision clearance vetoes',v.collisionStops],
       ['Longest vehicle / pedestrian wait',fmt(v.maxVehicleWaitSeconds,1)+' / '+fmt(v.maxPedestrianWaitSeconds,1)+' s']]);}

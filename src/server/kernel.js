@@ -63,6 +63,7 @@ export class Kernel {
     this.recovery=this.config.pedestrianRecovery?new PedestrianRecovery(this):null;
     this.curtains=this.world.streetGeometry?.buildings.length?new Curtains(this):null;
     this.arrivals=0;this.failedPlans=0;this.blockedSteps=0;this.blockedNow=0;this.maxStopped=0;this.moved=0;
+    this.stalledTransfers=0;this.stalledTransferSteps=0;this.lastStalledWalker=null;
     this.spawnState=(this.config.seed^0xa9d38e51)>>>0;
     for(let i=0;i<config.count;i++) this.spawn();
     this.residents=this.config.residents?new Residents(this):null;
@@ -187,7 +188,7 @@ export class Kernel {
   step(){
     const timing=this.timing;
     timing?.beginStep(this.tick+1,this.count);
-    this.tick++;this.clock.step(this.config.hz);this.traffic?.beginTick();this.blockedNow=0;this.moved=0;this.grid.candidates=0;this.recovery?.beginTick();
+    this.tick++;this.clock.step(this.config.hz);this.traffic?.beginTick();this.blockedNow=0;this.stalledTransfers=0;this.moved=0;this.grid.candidates=0;this.recovery?.beginTick();
     timing?.phase('setup');
     this.activities?.advance();this.life?.advance();
     timing?.phase('activities');
@@ -202,7 +203,14 @@ export class Kernel {
       if(this.street){
         const p=this.street.waypoint(i);if(!p){this.recovery?.cancelDecision(this.id[i]);continue;}waypoint=p;
         dx=p.x-this.x[i];dz=p.z-this.z[i];distance=Math.hypot(dx,dz);
-        if(distance<=1e-8&&!this.traffic?.egress.has(this.id[i])){this.recovery?.cancelDecision(this.id[i]);continue;}
+        if(distance<=1e-8&&!this.traffic?.egress.has(this.id[i])){
+          // A transfer that leaves no steering distance bypasses the normal
+          // blocked-move counters. Count it separately from final arrivals.
+          if(this.walkCursor[i]+1<this.street.routes[i].length){
+            this.stalledTransfers++;this.stalledTransferSteps++;this.lastStalledWalker=this.id[i];
+          }
+          this.recovery?.cancelDecision(this.id[i]);continue;
+        }
       }else{
         let c=this.corner[i], p=c<0?null:this.world.corners[c];
         dx=(p?p.x:this.tx[i])-this.x[i],dz=(p?p.z:this.tz[i])-this.z[i], distance=Math.hypot(dx,dz);
@@ -247,7 +255,8 @@ export class Kernel {
   stats(){
     return {tick:this.tick,clock:this.clock.snapshot(),...(this.life?{life:this.life.stats()}:{}),count:this.count,moved:this.moved,arrivals:this.arrivals,failedPlans:this.failedPlans,
       blockedNow:this.blockedNow,blockedSteps:this.blockedSteps,maxStoppedSeconds:this.maxStopped/this.config.hz,
-      ...(this.street?{routeLinks:this.street.net.links.length,routeNodes:this.street.net.points.length}:{}),
+      ...(this.street?{routeLinks:this.street.net.links.length,routeNodes:this.street.net.points.length,
+        stalledTransfers:this.stalledTransfers,stalledTransferSteps:this.stalledTransferSteps,lastStalledWalker:this.lastStalledWalker}:{}),
       ...(this.traffic?{traffic:this.traffic.stats()}:{}),
       ...(this.activities?{activities:this.activities.stats()}:{}),
       ...(this.residents?{residents:this.residents.stats()}:{}),

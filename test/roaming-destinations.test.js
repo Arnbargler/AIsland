@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Kernel} from '../src/server/kernel.js';
+import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {parseOptions} from '../src/server/index.js';
 import {StreetWalking} from '../src/server/street-walking.js';
 import {walkPoint,WALK_RADIUS} from '../src/shared/mobility.js';
@@ -49,4 +49,54 @@ test('Colossus seed-42 narrow corner/throat roaming destinations are valid at po
     assert.ok(k.street.verify(i));
   }
   assert.ok(k.verify(),'all initial pedestrian routes and physical clearance');
+});
+
+test('seed-42 intermediate targets fit both guides and walkers leave the old stall points physically',()=>{
+  const k=new Kernel({...DEFAULT_CONFIG,seed:42,layout:'streets',count:1,curvedRoads:true,irregularRoads:true,freeWalking:true,cars:0,buses:0});
+  const street=k.street,n=street.net;
+  // Check both directions at every junction, including same-link reversals.
+  for(const [node,adj] of n.adj.entries())for(const link of adj){
+    const biased=street.endStep(link,node);
+    for(const next of adj){
+      const p=street.endStep(link,node,next);
+      assert.ok(p&&walkPoint(n.links[link],p.x,p.z)&&walkPoint(n.links[next],p.x,p.z));
+      if(walkPoint(n.links[next],biased.x,biased.z))assert.deepEqual(p,biased);
+    }
+  }
+  for(const [from,to,roam] of [
+    ['n-4-6:mouth:0:1:lip','n-4-6:mouth:0:1:throat',false],
+    ['n-4-6:side:1','n-4-6:mouth:1:-1:throat',false],
+    ['n-5-7:perimeter-link:1:2','n-5-7:perimeter-link:1:3',true]
+  ]){
+    const link=n.links.findIndex(l=>l.id===from),next=n.links.findIndex(l=>l.id===to);
+    const node=n.links[link].b,old=street.endStep(link,node),out=n.links[next];
+    assert.equal(walkPoint(out,old.x,old.z),false);
+    k.x[0]=k.prevX[0]=old.x;k.z[0]=k.prevZ[0]=old.z;k.walkLink[0]=link;
+    k.grid.move(0,old.x,old.z);k.free.refresh(0);
+    if(roam){
+      const random=k.randomFor;
+      k.randomFor=()=>.99; // choose the reported outgoing perimeter guide
+      assert.ok(street.choose(0));k.randomFor=random;
+    }else{
+      const goal=n.points[out.a===node?out.b:out.a];
+      assert.ok(street.plan(0,goal.x,goal.z,next));
+    }
+    const route=street.routes[0],fixed=route[0];
+    assert.equal(route[1].link,next);
+    assert.equal(k.x[0],old.x);assert.equal(k.z[0],old.z);
+    route[0]=old;assert.equal(street.verify(0),false);
+    const before=k.stats().stalledTransferSteps;
+    k.step();
+    assert.equal(k.stats().stalledTransfers,1);
+    assert.equal(k.stats().stalledTransferSteps,before+1);
+    assert.equal(k.stats().lastStalledWalker,k.id[0]);
+    route[0]=fixed;assert.ok(street.verify(0));
+    assert.equal(street.waypoint(0),fixed,'cannot transfer from the old point');
+    for(let tick=0;tick<90&&k.walkLink[0]===link;tick++){
+      const x=k.x[0],z=k.z[0];k.step();
+      assert.ok(Math.hypot(k.x[0]-x,k.z[0]-z)<=k.speed[0]/k.config.hz+1e-8);
+    }
+    assert.equal(k.walkLink[0],next,from);assert.ok(street.verify(0));
+    assert.equal(k.stats().stalledTransfers,0);assert.equal(k.stats().stalledTransferSteps,before+1);
+  }
 });

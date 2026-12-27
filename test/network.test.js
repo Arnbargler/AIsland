@@ -75,6 +75,8 @@ for(const mode of ['inline','worker'])test(mode+' read-only revisioned vehicle i
     const result=n=>a.messages.find(m=>m.type==='traffic-inspection'&&m.request===n);
     send(1,0x80000001);await until(()=>result(1));
     assert.ok(result(1).ok);const i=result(1).inspection;assert.equal(i.revision,1);assert.equal(i.total,5);assert.equal(i.selected.id,0x80000001);assert.ok(i.tick>0);
+    assert.ok(Array.isArray(i.cycles)&&Array.isArray(i.selected.turnChecks));
+    assert.equal(i.chainTruncated,false);assert.ok(Number.isInteger(i.alternateTurns));
     send(2);await until(()=>result(2));assert.equal(result(2).ok,false);assert.match(result(2).error,/busy/);
     await new Promise(r=>setTimeout(r,500));send(3,123);await until(()=>result(3));assert.equal(result(3).ok,false);assert.match(result(3).error,/not found/);
     a.ws.send(JSON.stringify({type:'reset',token:'private-test',config:{...DEFAULT_CONFIG,layout:'streets',count:20,cars:0,buses:0}}));

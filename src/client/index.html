@@ -107,14 +107,26 @@
   <aside class="panel right vehicle-inspector" id="inspectorPanel" hidden>
     <div class="panel-head"><h2>Vehicle inspector</h2><button id="inspectorClose" type="button">Close</button></div>
     <p id="inspectorStatus" class="muted" role="status">Select a vehicle in the world or from the lists below.</p>
+    <div id="inspectorCycles" hidden><span id="inspectorCycleStatus"></span><button id="inspectorInspectCycle" type="button">Inspect largest</button></div>
     <div class="inspector-actions"><button id="inspectorFocus" type="button" disabled>Center on vehicle</button><button id="inspectorExport" type="button" disabled>Export JSON</button></div>
     <form id="inspectorFind" class="inspector-actions"><input id="inspectorId" type="number" min="1" max="4294967295" placeholder="Vehicle ID" aria-label="Vehicle ID" required><button type="submit">Inspect ID</button></form>
     <section id="inspectorDetail" hidden>
       <div class="section-label" id="inspectorSelected">Selected vehicle</div>
       <dl id="inspectorFields"></dl>
+      <section id="inspectorTurnPanel" hidden>
+        <div class="section-label">Turn checks now <small>Space available / needed</small></div>
+        <div id="inspectorTurns"></div>
+      </section>
+      <div class="section-label">Blocking chain</div>
+      <p id="inspectorChainStatus" class="muted"></p>
+      <div class="inspector-actions" id="inspectorPages" hidden>
+        <button id="chainPrev" type="button">Previous</button><span id="chainRange"></span>
+        <button id="chainNext" type="button">Next</button><button id="chainEnd" type="button">End</button>
+      </div>
+      <div id="inspectorChain"></div>
+      <div class="section-label">Route and alternate turns</div><dl id="inspectorRoute"></dl>
       <div class="section-label">Current wait breakdown</div><dl id="inspectorReasons"></dl>
       <div class="section-label">Longest completed wait</div><dl id="inspectorPeak"></dl>
-      <div class="section-label">Blocking chain (last tick)</div><div id="inspectorChain"></div>
     </section>
     <div class="section-label" id="inspectorWaitingTitle">Longest current waits</div><div id="inspectorWaiting"></div>
     <div class="section-label">Longest waits this run</div><div id="inspectorLongest"></div>

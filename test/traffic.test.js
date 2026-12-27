@@ -67,20 +67,41 @@ test('compatible opposing car/bus turns granted together, perpendicular conflict
   for(let i=0;i<1200;i++){k.step();if(c.grant?.turn===perp)third=true;if(i%30===0)assert.ok(k.verify());if(third&&t.statsData.crossingsCleared>=3)break;}
   assert.ok(third);assert.ok(t.statsData.turnsCompleted>=3);assert.ok(t.statsData.crossingsCleared>=3);
 });
-test('blocked downstream lane prevents grant and stays behind crossing; swept rectangles reject conflicts',()=>{
-  const k=make(1,2,0),t=k.traffic,j=nearCenter(t),p=turn(j,0,2),[a,b]=t.vehicles;parkPedFar(k,j);
+test('full exits keep the vehicle behind the crossing; swept rectangles reject conflicts',()=>{
+  const k=make(1,4,0),t=k.traffic,j=nearCenter(t),p=turn(j,0,2),[a,b,c,d]=t.vehicles;parkPedFar(k,j);
   placeVehicle(t,a,p.from,p.from.stops.car,p);placeVehicle(t,b,p.to,b.profile.rear+.3);
+  placeVehicle(t,c,turn(j,0,1).to,c.profile.rear+.3);
+  placeVehicle(t,d,turn(j,0,3).to,d.profile.rear+.3);
   assert.equal(t.grantReason(a),'exit');assert.equal(t.grant(a),'exit');assert.ok(!a.grant);
   const s=a.s;k.step();assert.equal(a.s,s);assert.ok(!a.grant);
   const info=t.inspect(a.id);assert.equal(info.selected.blocker.detail,'exit-occupied');assert.equal(info.selected.blocker.id,b.id);assert.equal(info.chain[0].id,b.id);
+  assert.ok(info.selected.turnChecks.every(c=>!c.eligible));assert.equal(info.terminal.id,b.id);
+  assert.equal(a.next,p);assert.equal(a.waitSince,k.tick);
   placeVehicle(t,b,p.to,Math.min(p.to.stops.car,20));
-  assert.equal(t.grantReason(a),'');k.step();assert.ok(a.grant);assert.ok(k.verify());
+  assert.equal(t.grantReason(a),'');k.step();assert.equal(a.grant.turn,p);assert.equal(t.stats().alternateTurns,0);assert.ok(k.verify());
   const pose={x:0,z:0,dx:1,dz:0},next={...pose,x:.08};
   const hull=sweptBody(pose,next,VEHICLE_PROFILES.car);
   assert.ok(circleOverlaps(hull,VEHICLE_PROFILES.car.front+.07,0,.01));
   assert.ok(!circleOverlaps(hull,0,4,.35));
   assert.ok(overlaps(hull,vehicleBody({x:4.2,z:0,dx:1,dz:0},VEHICLE_PROFILES.car)));
 });
+test('only a blocked exit allows a wandering car to change its turn, with no stale wait',()=>{
+  const k=make(1,2,0),t=k.traffic,j=nearCenter(t),p=turn(j,0,2),[a,b]=t.vehicles;parkPedFar(k,j);
+  placeVehicle(t,a,p.from,p.from.stops.car,p);placeVehicle(t,b,p.to,b.profile.rear+.3);
+  const snapshot=t.inspect(a.id),checks=snapshot.selected.turnChecks;
+  assert.equal(checks[0].turn,p.id);assert.equal(checks[0].eligible,false);
+  assert.equal(checks.filter(c=>c.eligible).length,2);
+  const rng=t.randomState;
+  k.step();
+  assert.ok(a.grant&&a.grant.turn===a.next&&a.next!==p);
+  assert.ok(checks.find(c=>c.turn===a.next.id).eligible);
+  assert.equal(t.randomState,rng);
+  assert.equal(a.waitSince,0);assert.equal(a.stoppedTicks,0);assert.equal(a.blockerId,0);
+  assert.equal(t.statsData.exitWaits,0);assert.equal(t.inspect(a.id).selected.blocker,null);
+  assert.equal(t.stats().alternateTurns,1);assert.ok(k.verify());
+  assert.deepEqual(t.inspect(a.id).selected.reservedCrossings,a.next.crossings.map(c=>c.id));
+});
+
 test('small live fleet and 1,000 pedestrians progress deterministically with no invariant failures',()=>{
   const a=make(1000,16,4,1000),b=make(1000,16,4,1000);
   for(let i=0;i<600;i++){a.step();b.step();}assert.equal(a.digest(),b.digest());assert.ok(b.verify());

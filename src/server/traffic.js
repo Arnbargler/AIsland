@@ -1,3 +1,4 @@
+import {inspectTraffic} from './traffic-inspection.js';
 import {buildDrivingLanes,lanePose,aheadPose,laneSegment,curvedAhead} from './traffic-lanes.js';
 export {lanePose} from './traffic-lanes.js';
 import {rotate} from '../shared/planar.js';
@@ -64,7 +65,8 @@ export class Traffic {
     for(const l of this.lanes)if(l.loop?l.turns.length:!l.turns.length)throw Error('Invalid driving chain terminus '+l.id);
     this.grid=new SpatialGrid(kernel.world.bounds,Math.max(64,cars+buses),12);
     this.waitingPedIds=new Set();this.egress=new Map();this.egressHolders=new Map();this.grantSweeps=new WeakMap();
-    this.statsData={turnsCompleted:0,grants:0,pedestrianYields:0,vehicleYields:0,crossingsCleared:0,compatibleGrants:0,collisionStops:0,exitWaits:0,conflictWaits:0,leaderWaits:0,maxVehicleWaitSeconds:0,maxPedestrianWaitSeconds:0};
+    this.lastTurnTick=null;
+    this.statsData={turnsCompleted:0,grants:0,alternateTurns:0,pedestrianYields:0,vehicleYields:0,crossingsCleared:0,compatibleGrants:0,collisionStops:0,exitWaits:0,conflictWaits:0,leaderWaits:0,maxVehicleWaitSeconds:0,maxPedestrianWaitSeconds:0};
     this.pedWaitRun=new Map();this.pedWaitingNow=0;this.vehicleWaitingNow=0;
     const total=cars+buses,types=Array.from({length:total},(_,i)=>i<buses?'bus':'car');
     this.center={x:(kernel.world.bounds.minX+kernel.world.bounds.maxX)/2,z:(kernel.world.bounds.minZ+kernel.world.bounds.maxZ)/2};
@@ -104,7 +106,7 @@ export class Traffic {
       if(this.bodyBlocked(-1,vehicleBody(p,profile,.25),true))continue;
       // Reserve a normal rear/front following gap for initial same-lane placement.
       if([...l.occupants].some(j=>{const v=this.vehicles[j];if(l.loop){const forward=(v.s-s+l.length)%l.length,back=(s-v.s+l.length)%l.length;return forward-v.profile.rear-profile.front<SAFE_GAP||back-profile.rear-v.profile.front<SAFE_GAP;}return s>=v.s?s-profile.rear-v.s-v.profile.front<SAFE_GAP:v.s-v.profile.rear-s-profile.front<SAFE_GAP;}))continue;
-      const slot=this.vehicles.length,v={slot,id:0x80000001+slot,type:name==='car'?1:2,name,profile,lane:l,s,phase:'lane',pose:p,body,speed:0,next:null,grant:null,waitSince:0,waitReason:'',stoppedTicks:0,blockerId:0,blockerKind:'',blockerAt:'',blockerDetail:'',blockerLockId:0,leaderId:0,waitBlockerChanges:0,lastWaitBlockerId:0,lastWaitBlockerAt:'',lastWaitBlockerKind:'',waitPedRequests:0,waitCounts:new Uint32Array(WAIT_REASONS.length),waitLocation:'',longest:null};
+      const slot=this.vehicles.length,v={slot,id:0x80000001+slot,type:name==='car'?1:2,name,profile,lane:l,s,phase:'lane',pose:p,body,speed:0,next:null,grant:null,alternateTurns:0,lastAlternate:null,waitSince:0,waitReason:'',stoppedTicks:0,blockerId:0,blockerKind:'',blockerAt:'',blockerDetail:'',blockerLockId:0,leaderId:0,waitBlockerChanges:0,lastWaitBlockerId:0,lastWaitBlockerAt:'',lastWaitBlockerKind:'',waitPedRequests:0,waitCounts:new Uint32Array(WAIT_REASONS.length),waitLocation:'',longest:null};
       this.chooseTurn(v);this.vehicles.push(v);l.occupants.add(slot);this.grid.insert(slot,p.x,p.z);return v;
     }
     throw Error('Cannot spawn test fleet with clearance; lower car/bus count or increase map size');
@@ -112,11 +114,20 @@ export class Traffic {
   beginTick(){
     for(const c of this.crossings)c.requested=0;
     this.waitingPedIds.clear();this.pedWaitingNow=0;this.vehicleWaitingNow=0;
-    for(const v of this.vehicles){v.waitReason='';v.blockerId=v.blockerLockId=0;v.blockerKind=v.blockerAt=v.blockerDetail='';}
+    for(const v of this.vehicles)this.clearBlock(v);
   }
-  crossOccupant(c){
+  clearBlock(v){
+    v.waitReason='';v.blockerId=v.blockerLockId=0;v.blockerKind=v.blockerAt=v.blockerDetail='';
+  }
+  crossOccupant(c,check=null){
     const k=this.k,r=c.rect;let id=0;
-    anyNearby(k.grid,r,i=>{if(inRect(r,k.x[i],k.z[i])){id=k.id[i];return true;}return false;});
+    anyNearby(k.grid,r,i=>{
+      if(!inRect(r,k.x[i],k.z[i]))return false;
+      id=k.id[i];
+      if(!check)return true;
+      check.blockers.push({kind:'pedestrian',id,at:c.id,detail:'crossing-occupied'});
+      return false;
+    });
     return id;
   }
   crossOccupied(c){return !!this.crossOccupant(c);}
@@ -319,25 +330,93 @@ export class Traffic {
     if(checkPedestrians&&anyNearby(k.grid,expand(bounds,WALK_RADIUS),i=>{if(!circleOverlaps(poly,k.x[i],k.z[i]))return false;if(record)this.recordBlock(record,'pedestrian',k.id[i],record.lane.id,'swept-body');return true;}))return 'pedestrian-clearance';
     return '';
   }
-  exitAvailable(v,t,record=false){
-    // A complete rear-clear position plus its front and following gap must fit.
+  // Live admission short-circuits at the first veto. An optional inspection
+  // collects all vetoes using the same predicates, without recording a wait.
+  exitAvailable(v,t,record=false,check=null){
     const need=v.profile.rear+RELEASE_GAP+v.profile.front+SAFE_GAP;
-    for(const i of t.to.occupants){const o=this.vehicles[i];if(o.s-o.profile.rear<need){if(record)this.recordBlock(v,'vehicle',o.id,t.to.id,'exit-occupied');return false;}}
-    for(const i of t.junction.grants)if(this.vehicles[i].grant?.turn.to===t.to){if(record)this.recordBlock(v,'vehicle',this.vehicles[i].id,t.to.id,'exit-reserved');return false;}
-    if(t.to.length<need){if(record)this.recordBlock(v,'lane',0,t.to.id,'exit-too-short');return false;}return true;
-  }
-  grantReason(v,record=false){
-    const t=v.next;
-    for(const c of t.crossings){
-      const id=c.requested||this.crossOccupant(c);
-      if(id){if(record){this.recordBlock(v,'pedestrian',id,c.id,c.requested?'crossing-request':'crossing-occupied');if(c.requested&&c.locks.size)v.blockerLockId=this.vehicles[c.locks.values().next().value].id;}return 'pedestrian';}
+    if(check){check.requiredMeters=need;check.availableMeters=t.to.length;}
+    // A long vehicle can be blocked by two cars. Trace the actual tail
+    // of the queue, regardless of the order vehicles entered this lane.
+    let nearest=null,minRear=Infinity;
+    for(const i of t.to.occupants){
+      const o=this.vehicles[i],space=o.s-o.profile.rear;
+      if(check)check.availableMeters=Math.min(check.availableMeters,Math.max(0,space));
+      if(space>=need)continue;
+      if(!check&&!record)return false;
+      if(space<minRear){minRear=space;nearest=o;}
+      if(check)check.blockers.push({kind:'vehicle',id:o.id,at:t.to.id,detail:'exit-occupied'});
     }
-    for(const i of t.junction.grants)if(t.path.conflicts.includes(this.vehicles[i].grant.turn.index)){if(record)this.recordBlock(v,'vehicle',this.vehicles[i].id,t.junction.id,'conflicting-turn');return 'conflict';}
-    if(!this.exitAvailable(v,t,record))return 'exit';
-    return '';
+    if(nearest){
+      if(record)this.recordBlock(v,'vehicle',nearest.id,t.to.id,'exit-occupied');
+      if(!check)return false;
+      check.entryVehicle=nearest.id;
+    }
+    let clear=!nearest;
+    for(const i of t.junction.grants){
+      const o=this.vehicles[i];
+      if(o.grant.turn.to!==t.to)continue;
+      if(record)this.recordBlock(v,'vehicle',o.id,t.to.id,'exit-reserved');
+      if(!check)return false;
+      check.blockers.push({kind:'vehicle',id:o.id,at:t.to.id,detail:'exit-reserved'});
+      clear=false;
+    }
+    if(t.to.length<need){
+      if(record)this.recordBlock(v,'lane',0,t.to.id,'exit-too-short');
+      if(check)check.blockers.push({kind:'lane',id:0,at:t.to.id,detail:'exit-too-short'});
+      return false;
+    }
+    return clear;
   }
-  grant(v){
-    const reason=this.grantReason(v,true);if(reason)return reason;
+  grantReason(v,record=false,t=v.next,check=null){
+    let reason='';
+    for(const c of t.crossings){
+      const id=c.requested||this.crossOccupant(c,check);
+      if(!id)continue;
+      const detail=c.requested?'crossing-request':'crossing-occupied';
+      const holder=c.requested&&c.locks.size?this.vehicles[c.locks.values().next().value].id:0;
+      if(record){this.recordBlock(v,'pedestrian',id,c.id,detail);v.blockerLockId=holder;}
+      if(!check)return 'pedestrian';
+      if(c.requested){
+        check.blockers.push({kind:'pedestrian',id,at:c.id,detail,heldByVehicle:holder||null});
+        this.crossOccupant(c,check); // a request can coincide with occupants
+      }
+      reason='pedestrian';
+    }
+    for(const i of t.junction.grants){
+      const other=this.vehicles[i];
+      if(!t.path.conflicts.includes(other.grant.turn.index))continue;
+      if(record)this.recordBlock(v,'vehicle',other.id,t.junction.id,'conflicting-turn');
+      if(!check)return 'conflict';
+      check.blockers.push({kind:'vehicle',id:other.id,at:t.junction.id,detail:'conflicting-turn'});
+      reason||='conflict';
+    }
+    if(!this.exitAvailable(v,t,record,check))reason||='exit';
+    return reason;
+  }
+  // Wanderers have no scheduled stops. Try the other compiled connectors
+  // in a stable order, alternating the direction of search across drivers.
+  // Never change an intention or consume random draws on an unsuccessful probe.
+  alternateTurn(v){
+    const choices=v.lane.turns,n=choices.length,at=choices.indexOf(v.next);
+    const direction=(v.slot+v.lane.i+this.k.config.seed)%2?1:-1;
+    for(let i=1;i<n;i++){
+      const t=choices[(at+n+i*direction)%n];
+      if(!this.grantReason(v,false,t))return t;
+    }
+    return null;
+  }
+  grant(v,wandering=false){
+    const reason=this.grantReason(v,true);
+    if(reason){
+      if(!wandering||reason!=='exit'||v.grant)return reason;
+      const other=this.alternateTurn(v);
+      if(!other)return reason;
+      // Admission and commitment are one serial operation. Don't report
+      // the rejected exit as a blocker of this newly granted turn.
+      v.lastAlternate={tick:this.k.tick,from:v.next.id,to:other.id};
+      v.next=other;v.alternateTurns++;this.statsData.alternateTurns++;
+      this.clearBlock(v);
+    }
     const turn=v.next,j=turn.junction;
     if(j.grants.size)this.statsData.compatibleGrants++;
     v.grant={turn,exiting:false};j.grants.add(v.slot);for(const c of turn.crossings)c.locks.add(v.slot);
@@ -376,7 +455,7 @@ export class Traffic {
       if(!v.waitSince)v.waitSince=this.k.tick;requests.push(v);
     }
     requests.sort((a,b)=>a.waitSince-b.waitSince||a.id-b.id);
-    for(const v of requests){const why=this.grant(v);if(why)this.wait(v,why);}
+    for(const v of requests){const why=this.grant(v,true);if(why)this.wait(v,why);}
     const n=this.vehicles.length,start=this.k.tick%n;
     for(let j=0;j<n;j++)this.advance(this.vehicles[(start+j)%n],dt);
     // Track actual continuous stopped/waiting durations, not busy attempts.
@@ -473,7 +552,7 @@ export class Traffic {
       if(v.phase==='lane'&&v.grant?.exiting&&v.s>=v.profile.rear+RELEASE_GAP-EPS)this.release(v);
       if(v.s>=cap-EPS){
         if(turn){
-          v.phase='lane';v.lane=turn.to;v.s=0;v.lane.occupants.add(v.slot);v.grant.exiting=true;this.statsData.turnsCompleted++;this.chooseTurn(v);
+          v.phase='lane';v.lane=turn.to;v.s=0;v.lane.occupants.add(v.slot);v.grant.exiting=true;this.statsData.turnsCompleted++;this.lastTurnTick=this.k.tick;this.chooseTurn(v);
         }else if(v.lane.loop){
           v.s=0; // same physical point/tangent; continuation of circular station
         }else if(v.grant&&!v.grant.exiting){
@@ -485,39 +564,7 @@ export class Traffic {
     if(v.phase==='lane'&&!v.grant&&!v.lane.loop&&v.s>=v.lane.stops[v.name]-EPS){v.speed=0;if(!v.waitSince)v.waitSince=this.k.tick;}
   }
   byId(id){const v=this.vehicles[id-0x80000001];return v?.id===id?v:null;}
-  inspect(id=0){
-    const hz=this.k.config.hz,tick=this.k.tick;
-    const seconds=n=>n/hz,counts=a=>Object.fromEntries(WAIT_REASONS.map((r,i)=>[r,seconds(a[i])]));
-    const summary=v=>{
-      const peak=v.stoppedTicks>=(v.longest?.ticks??0)?v.waitCounts:v.longest.counts;
-      let biggest=0,peakReason='';for(let i=0;i<peak.length;i++)if(peak[i]>biggest){biggest=peak[i];peakReason=WAIT_REASONS[i];}
-      return {id:v.id,type:v.name,speed:v.speed,reason:v.waitReason,waitSeconds:seconds(v.stoppedTicks),peakSeconds:seconds(Math.max(v.stoppedTicks,v.longest?.ticks??0)),peakReason};
-    };
-    const waiting=this.vehicles.filter(v=>v.stoppedTicks>0).sort((a,b)=>b.stoppedTicks-a.stoppedTicks||a.id-b.id);
-    const peaks=this.vehicles.filter(v=>v.stoppedTicks||v.longest).sort((a,b)=>Math.max(b.stoppedTicks,b.longest?.ticks??0)-Math.max(a.stoppedTicks,a.longest?.ticks??0)||a.id-b.id);
-    const v=id?this.byId(id):null;
-    if(id&&!v)throw Error('Vehicle not found in current world');
-    let selected=null,chain=[],cycle=false,chainTruncated=false;
-    if(v){
-      const t=v.grant?.turn??v.next,segment=v.phase==='lane'?laneSegment(v.lane,v.s):null;
-      const blocker=o=>o.waitReason?{kind:o.blockerKind,id:o.blockerId,at:o.blockerAt,detail:o.blockerDetail,heldByVehicle:o.blockerLockId||null}:null;
-      const peak=v.longest?{seconds:seconds(v.longest.ticks),endTick:v.longest.endTick,junction:v.longest.location,reasons:counts(v.longest.counts),blockerChanges:v.longest.blockerChanges,pedestrianRequestSeconds:seconds(v.longest.pedRequests)}:null;
-      selected={...summary(v),position:{x:v.pose.x,z:v.pose.z},phase:v.phase==='turn'?'turn':v.grant?.exiting?'rear-clearance':v.grant?'committed-approach':'lane',
-        lane:v.lane.id,segment:segment?.id??null,segmentKind:segment?.kind??null,laneLength:v.lane.length,laneStation:v.s,loop:v.lane.loop,junction:t?.junction.id??null,turn:t?.id??null,exitLane:t?.to.id??null,remainingToStop:v.phase==='lane'&&!v.grant&&!v.lane.loop?Math.max(0,v.lane.stops[v.name]-v.s):null,
-        requestSeconds:v.waitSince?seconds(tick-v.waitSince):0,blocker:blocker(v),waitReasons:counts(v.waitCounts),blockerChanges:v.waitBlockerChanges,pedestrianRequestSeconds:seconds(v.waitPedRequests),longestCompleted:peak,
-        reservedCrossings:v.grant?v.grant.turn.crossings.map(c=>c.id):[]};
-      const seen=new Set([v.id]);let o=v;
-      // These edges are recorded during the latest tick in serial order, not
-      // a proof of a persistent deadlock. Follow only actual vehicle blockers.
-      while(o.waitReason&&o.blockerKind==='vehicle'&&o.blockerId){
-        const b=this.byId(o.blockerId);if(!b)break;
-        chain.push(summary(b));
-        if(seen.has(b.id)){cycle=true;break;}seen.add(b.id);o=b;
-        if(chain.length>=12){chainTruncated=!!(o.waitReason&&o.blockerKind==='vehicle'&&o.blockerId);break;}
-      }
-    }
-    return {tick,revision:this.k.world.definition.revision,total:this.vehicles.length,waitingCount:waiting.length,waiting:waiting.slice(0,20).map(summary),longest:peaks.slice(0,5).map(summary),selected,chain,cycle,chainTruncated};
-  }
+  inspect(id=0){return inspectTraffic(this,id,WAIT_REASONS);}
   stats(){
     // Sample current rear-axle locations for diagnostics, not on every tick.
     const centerVehicles=this.vehicles.filter(v=>(v.pose.x-this.center.x)**2+(v.pose.z-this.center.z)**2<=REVIEW_RADIUS**2).length;
@@ -525,7 +572,8 @@ export class Traffic {
     for(const v of this.vehicles)if(v.phase==='lane'&&laneSegment(v.lane,v.s).kind==='bend'){onBends++;if(v.speed<.05)waitingOnBends++;}
     return {distribution:this.distribution,centerVehicles,drivingLanes:this.lanes.length,loopLanes:this.lanes.filter(l=>l.loop).length,onBends,waitingOnBends,cars:this.vehicles.filter(v=>v.type===1).length,buses:this.vehicles.filter(v=>v.type===2).length,
       moving:this.vehicles.filter(v=>v.speed>.05).length,waiting:this.vehicleWaitingNow,pedestriansWaiting:this.pedWaitingNow,
-      committed:this.vehicles.filter(v=>v.grant).length,...this.statsData};
+      committed:this.vehicles.filter(v=>v.grant).length,
+      lastTurnSecondsAgo:this.lastTurnTick===null?null:(this.k.tick-this.lastTurnTick)/this.k.config.hz,...this.statsData};
   }
   digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next?.id??null,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason,...(this.k.free?[v.lastWaitBlockerId,v.lastWaitBlockerKind]:[])]),...(this.k.free?[[...this.egress].map(([id,set])=>[id,[...set]])]:[])];}
   verify(){

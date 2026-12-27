@@ -1,8 +1,9 @@
 import {inRect,walkPoint,walkSegment,WALK_RADIUS} from '../shared/mobility.js';
 import {MEMORY_POLICY} from './navigation-memory.js';
 import {outdoorLink} from './free-walking.js';
-const ARRIVAL=.08;
+const ARRIVAL=.08,MAX_ROAM_STEPS=32;
 const other=(l,n)=>l.a===n?l.b:l.a;
+const hasNode=(l,n)=>l.a===n||l.b===n;
 
 // Cold route plans per dense slot; hot link/cursor arrays move with the kernel's
 // other slot fields. Each accepted movement stays entirely inside the active
@@ -74,12 +75,17 @@ export class StreetWalking {
     k.recovery?.routeChanged(i);if(this.intents)this.intents[i]=intent;this.routes[i]=steps;k.walkCursor[i]=0;k.tx[i]=last.x;k.tz[i]=last.z;k.active[i]=1;k.detourUntil[i]=0;
     return true;
   }
-  endStep(link,node){
-    const l=this.net.links[link],b=this.net.points[node],a=this.net.points[other(l,node)];
-    // Right-hand bias within the walk strip. The target is inside both the
-    // link end pocket and any adjacent link at the node.
+  endStep(link,node,nextLink=link){
+    const l=this.net.links[link],next=this.net.links[nextLink];
+    if(!l||!next||!hasNode(l,node)||!hasNode(next,node))return null;
+    const b=this.net.points[node],a=this.net.points[other(l,node)];
+    // A biased endpoint on a wide guide can miss the next, narrower guide.
+    // Aim at the shared node in that case, without changing a live position.
     const dx=(b.x-a.x)/l.length,dz=(b.z-a.z)/l.length;
-    const offset=Math.max(0,Math.min(.4,l.width/2-WALK_RADIUS-.02));return {link,x:b.x-dz*offset,z:b.z+dx*offset,node};
+    const offset=Math.max(0,Math.min(.4,l.width/2-WALK_RADIUS-.02)),x=b.x-dz*offset,z=b.z+dx*offset;
+    if(walkPoint(l,x,z)&&walkPoint(next,x,z))return {link,x,z,node};
+    if(walkPoint(l,b.x,b.z)&&walkPoint(next,b.x,b.z))return {link,x:b.x,z:b.z,node};
+    return null;
   }
   roamingStep(link,x,z,dx,dz){
     const l=this.net.links[link];
@@ -123,7 +129,7 @@ export class StreetWalking {
       if(honorMemory&&memory?.avoidsGoal(k.id[i],null,last.x,last.z))return false;
       return this.assign(i,steps,'roam');
     };
-    for(let j=0;j<32;j++){
+    for(let j=0;j<MAX_ROAM_STEPS;j++){
       l=n.links[link];a=n.points[other(l,at)];b=n.points[at];
       const dx=(b.x-a.x)/l.length,dz=(b.z-a.z)/l.length;
       const d=Math.max(0,Math.min(l.length,(b.x-x)*dx+(b.z-z)*dz));
@@ -139,11 +145,14 @@ export class StreetWalking {
       // arrivals. Next trip leaves the same approach in the other direction.
       if(!choices.length){steps.push({link,x:b.x,z:b.z});return finish(steps);}
       remain=Math.max(.2,remain-d);
-      steps.push(this.endStep(link,at));
       const through=choices.filter(k=>n.links[k].kind!=='entrance');
       const chance=this.hasBuildings&&choices.some(k=>n.links[k].shopApproach) ? .5 : .9;
       const pool=through.length&&k.randomFor(i)<chance?through:choices;
-      const next=pool[Math.floor(k.randomFor(i)*pool.length)];x=b.x;z=b.z;at=other(n.links[next],at);link=next;
+      // At the route cap the last point is a destination, not a transfer.
+      const next=pool[Math.floor(k.randomFor(i)*pool.length)];
+      const step=this.endStep(link,at,j+1<MAX_ROAM_STEPS?next:link);
+      if(!step)return false;
+      steps.push(step);x=b.x;z=b.z;at=other(n.links[next],at);link=next;
     }
     // A bounded local trip can end at its last valid waypoint.
     return finish(steps);
@@ -179,10 +188,16 @@ export class StreetWalking {
       }
     }
     if(best<0)return false;
-    const reverse=[];let node=best;
-    while(parent[node]>=0){reverse.push(this.endStep(via[node],node));node=parent[node];}
-    const steps=[this.endStep(source,node),...reverse.reverse(),{link:target,x,z}];
-    return steps;
+    // Reconstruct back from the unchanged destination so each intermediate
+    // target can use the actual outgoing corridor, including on replans.
+    const reverse=[{link:target,x,z}];let node=best;
+    for(;;){
+      const first=parent[node]<0,step=this.endStep(first?source:via[node],node,reverse.at(-1).link);
+      if(!step)return false;
+      reverse.push(step);
+      if(first)return reverse.reverse();
+      node=parent[node];
+    }
   }
   waypoint(i){
     const k=this.k,route=this.routes[i];let cursor=k.walkCursor[i];
@@ -216,7 +231,10 @@ export class StreetWalking {
     for(let j=0;j<route.length;j++){
       const p=route[j],l=this.net.links[p.link];
       if(!l||!walkPoint(l,p.x,p.z))return false;
-      if(j+1<route.length){const next=this.net.links[route[j+1].link];if(!next||![l.a,l.b].some(a=>a===next.a||a===next.b))return false;}
+      if(j+1<route.length){
+        const next=this.net.links[route[j+1].link];
+        if(!next||!hasNode(l,p.node)||!hasNode(next,p.node)||!walkPoint(next,p.x,p.z))return false;
+      }
     }
     return true;
   }

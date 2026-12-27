@@ -1,5 +1,7 @@
 # Geometry-aware roaming destinations (2026-12-26)
 
+[The subsequent transfer fix](GRIDLOCK.md) extends validation to intermediate waypoints and checks them against both adjacent guides. This earlier change covered final roaming destinations.
+
 ## Motivation
 
 The [bend queueing replay](BEND_QUEUEING.md) revealed five street-route verification failures at startup, increasing to ten after 1,800 ticks (2,000 residents, 300 homes, 100 shops, seed 42, 1 km irregular/curved city, free walking and life enabled). Both versions of vehicle traffic produced the same failures. Inspection showed the failing routes had valid active links, physical positions and graph transitions, but the **last randomly generated waypoint** was outside its own link's centre-safe region. For example, Joseph Taylor (#1623) had a goal at z=118.35 m while the valid corridor stopped at z=118.30 m.

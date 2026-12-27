@@ -80,6 +80,7 @@ A 1950s North American metropolis: a mix of Streamline Moderne, traditional comm
 | [Phase 1 testbed](docs/PHASE1.md) | Run instructions, implementation, baseline and acceptance checklist |
 | [Phase 2 streets](docs/PHASE2_STREETS.md) | First shared street compiler, local day/night preview and validation |
 | [Phase 2 mobility](docs/PHASE2_MOBILITY.md) | Connected live pedestrians, validated turns, standard lots and render benchmark toggle |
+| [Gridlock and pedestrian transfers](docs/GRIDLOCK.md) | B and V diagnostics, full blocking chains, alternate turns and the Colossus comparison |
 | [Phase 2 traffic](docs/PHASE2_TRAFFIC.md) | Live test cars/buses, crossing priority, intersection/exit reservations and mixed tests |
 | [Phase 3A shop](docs/PHASE3_SHOP.md) | First modular commercial storefront, physically connected entrance, original building/sign atlas and tests |
 | [Phase 3B furnishing](docs/PHASE3_FURNISHING.md) | Compact front parking, reusable furniture catalogue, produce textures and reachable shop use positions |
