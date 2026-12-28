@@ -1,7 +1,8 @@
 import {compileBackyard} from './backyards.js';
 import {SMALL_HOUSES,smallHouseRecipes} from './small-houses.js';
 import {MEDIUM_HOUSES,mediumHouseRecipes} from './medium-houses.js';
-export {SMALL_HOUSES,MEDIUM_HOUSES};
+import {SMALL_APARTMENTS,smallApartmentRecipes} from './small-apartments.js';
+export {SMALL_HOUSES,MEDIUM_HOUSES,SMALL_APARTMENTS};
 import {roadPath} from './road-path.js';
 import {oriented,fits} from './planar.js';
 import {SMALL_SHOPS,MEDIUM_SHOPS,smallShopRecipes} from './small-shops.js';
@@ -17,30 +18,36 @@ import {compileLighting} from './lighting.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the centre of the front wall at grade.
 const fail=m=>{throw Error('Invalid building: '+m);};
-export const MAX_TEST_SHOPS=100,MAX_TEST_MEDIUM_SHOPS=50;
+export const MAX_TEST_SHOPS=100,MAX_TEST_MEDIUM_SHOPS=50,MAX_TEST_SMALL_APARTMENTS=100;
 export const BUILDING_MATERIALS=Object.freeze({
   'wall-brick':0x97513d,'cream-stone':0xd5bd96,'shop-green':0x284a42,'glass':0x49616a,
   'shop-floor':0xa49d8d,'roof':0x555655,...SHOP_MATERIALS,'house-siding':0xddd0af,'house-trim':0xe5dfce,'interior-wall':0xe1d8c5
 });
 const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
-export const BUILDING_CATALOG=freeze({...Object.fromEntries([...smallHouseRecipes(),...mediumHouseRecipes(),...smallShopRecipes()].map(r=>[r.id,r])),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
+export const BUILDING_CATALOG=freeze({...Object.fromEntries([...smallHouseRecipes(),...mediumHouseRecipes(),...smallApartmentRecipes(),...smallShopRecipes()].map(r=>[r.id,r])),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
 export const transformPoint=(b,x,z)=>({x:b.origin.x+b.right.x*x+b.front.x*z,z:b.origin.z+b.right.z*x+b.front.z*z});
 function worldRect(b,p){return oriented(b.origin,b.right,b.front,p);}
 // Authored placements are catalogue IDs on authored lots. Generated and
 // manually authored placements compile identically, no renderer dependency.
 export function compileBuildings(placements,lots,ids,seed=42){
-  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_MEDIUM_SHOPS+MAX_TEST_HOMES)fail('placement count');
-  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,shops=0,mediumShops=0;
+  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_MEDIUM_SHOPS+MAX_TEST_HOMES+MAX_TEST_SMALL_APARTMENTS)fail('placement count');
+  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,smallApartments=0,shops=0,mediumShops=0;
   for(const p of placements){
     if(!p||(Object.keys(p).some(k=>!['id','lot','recipe','furniture','appearance'].includes(k))||!['id','lot','recipe'].every(k=>Object.hasOwn(p,k)))||typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||
        !Object.hasOwn(BUILDING_CATALOG,p.recipe)||!byLot.has(p.lot)||used.has(p.lot))fail('placement/lot/recipe '+p?.id);
     ids.add(p.id);used.add(p.lot);
     const lot=byLot.get(p.lot),recipe=BUILDING_CATALOG[p.recipe];
-    if(recipe.kind==='home'?++homes>MAX_TEST_HOMES:recipe.size==='medium'?++mediumShops>MAX_TEST_MEDIUM_SHOPS:++shops>MAX_TEST_SHOPS)fail('placement count by type');
+    const excess=recipe.kind==='home'?
+      (recipe.category==='small-apartment'?++smallApartments>MAX_TEST_SMALL_APARTMENTS:++homes>MAX_TEST_HOMES):
+      (recipe.size==='medium'?++mediumShops>MAX_TEST_MEDIUM_SHOPS:++shops>MAX_TEST_SHOPS);
+    if(excess)fail('placement count by type');
     const dx=lot.sidewalkPort.x-lot.entrance.x,dz=lot.sidewalkPort.z-lot.entrance.z;
     const front=lot.frame?.front??{x:Math.sign(dx),z:Math.sign(dz)},right={x:front.z,z:-front.x};
     const b={id:p.id,lot:p.lot,recipe:p.recipe,kind:recipe.kind??'shop',origin:{x:lot.entrance.x-front.x*(recipe.frontSetback-2),z:lot.entrance.z-front.z*(recipe.frontSetback-2)},front,right,parts:recipe.parts};
     if(recipe.style)b.style=recipe.style;
+    if(recipe.exterior)b.exterior=recipe.exterior;
+    if(recipe.category)b.category=recipe.category;
+    if(recipe.units)b.units=recipe.units;
     if(recipe.job)b.job=recipe.job;
     if(recipe.size)b.size=recipe.size;
     if(recipe.driveThrough)b.driveThrough=recipe.driveThrough;
@@ -75,6 +82,10 @@ export function compileBuildings(placements,lots,ids,seed=42){
     }
     b.furniture=compileFurniture(Object.hasOwn(p,'furniture')?p.furniture:recipe.furniture,b,seed);
     b.slots=b.furniture.flatMap(f=>f.slots);
+    for(const unit of b.units??[]){
+      const key=b.id+':unit:'+unit.id;
+      if(b.slots.filter(s=>s.unit===key&&s.role==='sleep').length!==unit.beds)fail('incorrect sleeping capacity for '+key);
+    }
     for(const f of b.furniture)b.walls.push({...f.bounds,...(f.level?{level:f.level}:{}),id:f.id});
     b.parking=recipe.parking.map(s=>{
       const bounds=rectFor(b,s);
@@ -148,9 +159,10 @@ export function selectShopPlacements(streets,count,profile,roadFrames,random,med
 
 // Separate shuffle bags keep each category balanced. Prepare the whole draw
 // before selecting lots so narrow designs don't use up the only wide plots.
-export function selectHomePlacements(streets,count,occupied=[],profile,roadFrames,random,mediumCount=0,extraWidth){
-  const total=count+mediumCount;
-  if(!Number.isInteger(count)||!Number.isInteger(mediumCount)||count<0||mediumCount<0||total>MAX_TEST_HOMES)fail('home count');
+export function selectHomePlacements(streets,count,occupied=[],profile,roadFrames,random,mediumCount=0,extraWidth,smallApartments=0){
+  const houses=count+mediumCount,total=houses+smallApartments;
+  if(!Number.isInteger(count)||!Number.isInteger(mediumCount)||count<0||mediumCount<0||houses>MAX_TEST_HOMES)fail('home count');
+  if(!Number.isInteger(smallApartments)||smallApartments<0||smallApartments>MAX_TEST_SMALL_APARTMENTS)fail('small apartment count');
   if(!total)return [];
   const reserved=new Set(occupied.map(p=>p.lot)),nodes=new Map(streets.nodes.map(n=>[n.id,n])),roads=new Map(streets.edges.map(e=>[e.id,e]));
   const fitsLot=({l,width},r)=>width>=r.fit.width&&l.depth>=r.fit.depth;
@@ -173,10 +185,20 @@ export function selectHomePlacements(streets,count,occupied=[],profile,roadFrame
     };
   }
   const small=category(SMALL_HOUSES),medium=category(MEDIUM_HOUSES),draws=[];
+  // Interleave buildings by distance. Draw the house mix first so adding
+  // apartment blocks doesn't consume any of the seeded house choices.
+  const apartmentRanks=[];
   for(let i=0;i<total;i++){
-    // Mix both sizes through the town rather than surrounding one with the other.
-    const pick=Math.round((i+1)*mediumCount/total)>Math.round(i*mediumCount/total)?medium:small;
+    if(Math.round((i+1)*smallApartments/total)>Math.round(i*smallApartments/total)){
+      apartmentRanks.push(i);continue;
+    }
+    const j=draws.length;
+    const pick=Math.round((j+1)*mediumCount/houses)>Math.round(j*mediumCount/houses)?medium:small;
     draws.push({rank:i,recipe:pick()});
+  }
+  if(smallApartments){
+    const apartment=category(SMALL_APARTMENTS);
+    for(const rank of apartmentRanks)draws.push({rank,recipe:apartment()});
   }
   // Assign wide plans first, starting at their seeded distance rank. A
   // wider plot can always host a narrower plan on generated 18 m deep lots.

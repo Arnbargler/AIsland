@@ -50,12 +50,14 @@ function buildTiles(sources,roofs,material){
   }
   // Count first to allocate tightly sized buffers. Assign by centroid but
   // retain each entire face. Bounds below include every straddling vertex.
-  function emit(mesh,write,upper=false){
+  function emit(mesh,write,level=0){
     const g=mesh.geometry,p=g.attributes.position,index=g.index?.array;
     const count=mesh.isInstancedMesh?mesh.instanceMatrix.count:1,length=index?.length??p.count;
-    const {groundInstances,groundIndices}=mesh.userData;
-    const first=upper?(groundInstances??0):0,end=write&&!upper?(groundInstances??count):count;
-    const start=upper?(groundIndices??0):0,limit=write&&!upper?(groundIndices??length):length;
+    const ranges=write&&mesh.userData.floorCounts;
+    const from=level?ranges[level-1]:0,to=ranges?ranges[level]:undefined;
+    const first=mesh.isInstancedMesh?from:0,end=mesh.isInstancedMesh?(to??count):count;
+    const start=mesh.isInstancedMesh?0:from,limit=mesh.isInstancedMesh?length:(to??length);
+    if(start===limit||first===end)return;
     for(let instance=first;instance<end;instance++){
       if(mesh.isInstancedMesh){mesh.getMatrixAt(instance,matrix);matrix.premultiply(mesh.matrix);}
       else matrix.copy(mesh.matrix);
@@ -81,12 +83,14 @@ function buildTiles(sources,roofs,material){
     tile.indices=tile.vertices<65535?new Uint16Array(tile.count):new Uint32Array(tile.count);
     tile.count=tile.vertices=0;
   }
-  // Keep the ground, upper floor and roof contiguous for both cutaways.
-  // The source batches assign each vertex to exactly one floor.
-  for(const m of sources)if(!roofs.has(m))emit(m,true);
-  for(const tile of tiles)tile.ground=tile.count;
-  for(const m of sources)if(m.userData.groundIndices!==undefined||m.userData.groundInstances!==undefined)emit(m,true,true);
-  for(const tile of tiles)tile.withoutRoof=tile.count;
+  // Each source vertex belongs to one storey. Preserve the same draw
+  // prefixes in each tiled shadow caster, including the middle cutaway.
+  const levels=sources.reduce((n,m)=>Math.max(n,m.userData.floorCounts?.length??1),1);
+  for(const tile of tiles)tile.floorCounts=[];
+  for(let level=0;level<levels;level++){
+    for(const m of sources)if(!roofs.has(m)&&(!level||m.userData.floorCounts?.length>level))emit(m,true,level);
+    for(const tile of tiles)tile.floorCounts.push(tile.count);
+  }
   for(const m of roofs)emit(m,true);
   for(const tile of tiles){
     sharePositions(tile);
@@ -117,7 +121,7 @@ export function makeShadowGeometry(view){
   function begin(lights){
     if(disposed||group.visible||!tiles.length)return;
     const hide=!!view.roofs.length&&!view.roofs[0].visible;
-    if(view.upperFloorHidden&&!hide)return;
+    if(Number.isFinite(view.visibleLevel)&&!hide)return;
     // Preserve the original home-only sun mode and any selective casting
     // configuration which cannot be represented by the inspection draw ranges.
     for(const m of sources){
@@ -131,7 +135,7 @@ export function makeShadowGeometry(view){
     for(const m of sources)m.castShadow=false;
     const world=view.group.matrixWorld;
     for(const t of tiles){
-      const count=view.upperFloorHidden?t.ground:hide?t.withoutRoof:t.count;
+      const count=hide?(t.floorCounts[view.visibleLevel]??t.floorCounts.at(-1)):t.count;
       if(!count)continue;
       // One set for the requested passes. Three then frustum-culls each
       // light independently, including the unrestricted directional sun.

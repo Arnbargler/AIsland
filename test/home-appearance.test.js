@@ -49,7 +49,7 @@ test('brick pigment mask retains neutral mortar, and distant average matches rec
 test('original home colour and normal texture atlases regenerate consistently with identical tile layout',()=>{
   const t=buildHomeTextures();assert.deepEqual(t.atlas.regions,t.normalAtlas.regions);
   assert.deepEqual(t.manifest.materials.map(m=>m.id),HOME_TEXTURE_IDS);
-  assert.equal(t.atlas.image.width,864);assert.equal(t.normalAtlas.image.height,576);
+  assert.equal(t.atlas.image.width,864);assert.equal(t.normalAtlas.image.height,864);
   for(const [name,bytes] of t.files){
     const actual=readFileSync(new URL('../assets/textures/homes/'+name,import.meta.url));
     if(name.endsWith('.png'))assertSamePixels(decodeGeneratedPng(actual),name==='home-normal.png'?t.normalAtlas.image:t.atlas.image,name);

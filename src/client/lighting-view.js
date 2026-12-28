@@ -1,3 +1,4 @@
+import {floorCounts,showThrough} from './cutaway.js';
 import {STOREY_HEIGHT} from '../shared/storeys.js';
 import * as THREE from 'three';
 import {FIXTURES_PER_ROOM,lightTransmission,roomAt} from '../shared/lighting.js';
@@ -113,7 +114,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   }
   // Local camera context, independent of simulation and look direction.
   function containsInterior(p){
-    if(p.y<baseY||p.y>baseY+2*STOREY_HEIGHT)return false;
+    if(p.y<baseY)return false;
     const candidates=interiorCells.get(cellKey(Math.floor(p.x/cell),Math.floor(p.z/cell)))??[];
     return candidates.some(b=>{
       const dx=p.x-b.origin.x,dz=p.z-b.origin.z;
@@ -212,7 +213,10 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   function faceZone(b,p,points,normal){
     if(!b.lighting)return 0;
     const x=points.reduce((s,q)=>s+q[0],0)/points.length,z=points.reduce((s,q)=>s+q[2],0)/points.length;
-    if(p.lightingRoom)return zones.get(b.lighting.unit+':room:'+p.lightingRoom)??0;
+    if(p.lightingRoom){
+      const id=b.units?b.lighting.rooms.find(r=>r.room===p.lightingRoom)?.id:b.lighting.unit+':room:'+p.lightingRoom;
+      return zones.get(id)??0;
+    }
     if(p.lightingInterior||p.stair)return zoneAt(b,x+normal[0]*.025,z+normal[2]*.025,p.level)||zoneAt(b,x,z,p.level);
     if(b.kind==='shop'){
       const r=shopInteriorBounds(b),insideRect=r&&x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ;
@@ -242,7 +246,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
         decorate(material);
       }
     }
-    const mesh=new THREE.InstancedMesh(geometry,material,descriptors.length);mesh.name=name;mesh.userData.groundCount=descriptors.filter(d=>!d.level).length;mesh.userData.lightIds=descriptors.map(d=>d.id);mesh.receiveShadow=true;
+    const mesh=new THREE.InstancedMesh(geometry,material,descriptors.length);mesh.name=name;mesh.userData.floorCounts=floorCounts(descriptors,d=>d.level);mesh.userData.lightIds=descriptors.map(d=>d.id);mesh.receiveShadow=true;
     for(const [i,d] of descriptors.entries()){
       const b=byBuilding.get(d.building),p=d.position,s=scale(d);
       // A banker's shade follows the desk, including side-wall desks.
@@ -469,9 +473,8 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     const s=switches.get(hit.object.userData.controlIds[hit.instanceId]);return s?{id:s.id,on:circuits.get(s.circuit).on}:null;
   }
   function dispose(){for(const m of group.children){m.geometry.dispose();m.material.dispose();m.dispose?.();}texture.dispose();sourceTexture.dispose();group.removeFromParent();}
-  function hideUpperFloor(hidden){
-    for(const mesh of group.children)if(mesh.userData.lightIds)
-      mesh.count=hidden?mesh.userData.groundCount:mesh.userData.lightIds.length;
+  function showStoreysThrough(level){
+    for(const mesh of group.children)if(mesh.userData.lightIds)showThrough(mesh,level);
   }
-  return {group,hideUpperFloor,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,containsInterior,zoneAt,faceZone,unwrap,decorate,attach,set,takeSwitchChanges,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
+  return {group,showStoreysThrough,circuits,texture,activeSources,get version(){return version;},sourceTexture,setCoverage,lodStats,groundWashes,containsInterior,zoneAt,faceZone,unwrap,decorate,attach,set,takeSwitchChanges,snapshot,curtain,curtainSnapshot,dayNight,pick,switches,hideRoofs:hidden=>ceilingMeshes.forEach(m=>m.visible=!hidden),dispose};
 }

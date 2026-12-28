@@ -116,11 +116,13 @@ collision constraints. No jaywalking or rule-breaking mechanism added yet.
 
 ## Household and bed assignment
 
-Each home is currently one unit (`buildingId:unit:0`). Unit/bed/slot IDs
+Each house is one unit (`buildingId:unit:0`). [The Kiln](SMALL_APARTMENTS.md)
+has six independent units (`buildingId:unit:101` through `buildingId:unit:302`),
+each with one single bed. Unit/bed/slot IDs
 are distinct from household membership and physical occupancy. Each [small house](PHASE3_HOMES.md) has three sleep positions. A
 `double-bed-v2` has an approach and lamp on either side, with two distinct
 slots on one furniture instance. The separate single bed is oriented to
-leave the aisle on the accessible side. A full 500-house city has 1,500
+leave the aisle on the accessible side. A city of 500 small houses has 1,500
 physical bed positions.
 
 The generator groups compiled sleep slots by furniture instance, checks
@@ -137,10 +139,9 @@ is a **generation-only** test, not a permanent behavioural restriction.
 
 A resident record owns their assignment; the roster maintains bed-owner and
 unit-member indexes transactionally. Permanent sleeping position is not a
-live occupancy claim or an assertion a Sim is physically there. Future
-multi-unit buildings must provide real unit IDs and per-unit furniture
-capacity rather than assume the current one-unit shell. No fabricated bed
-capacity when homes are missing.
+live occupancy claim or an assertion a Sim is physically there. Each sleeping position carries its navigation link and floor.
+Apartment residents select domestic tasks and private light or curtain
+controls from their own unit. Shared halls provide no bed capacity.
 
 ## Employment
 

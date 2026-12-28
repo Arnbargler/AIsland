@@ -24,17 +24,23 @@ export class Residents{
         this.jobs.set(id,{id,role:s.job??b.job??'worker',building:b.id,slot:s.id,position:s.position});
       }
       if(b.kind!=='home')continue;
-      const unit=b.id+':unit:0',home={id:unit,building:b.id,recipe:b.recipe,beds:[]};
+      // A walk-up has one street entrance but several independent households.
+      const prefix=b.id+':unit:';
+      for(const {id} of b.units??[{id:'0'}]){
+        const unit=prefix+id;
+        this.homes.set(unit,{id:unit,building:b.id,recipe:b.recipe,beds:[]});
+      }
       for(const f of b.furniture){
         const sleep=f.slots.filter(s=>s.role==='sleep');
         if(!sleep.length)continue;
         const capacity=FURNITURE_CATALOG[f.model]?.sleepCapacity;
         if(![1,2].includes(capacity)||sleep.length!==capacity)throw Error('Invalid sleep resource '+f.id);
-        const bed={id:f.id,unit,capacity,slots:sleep.map(s=>({id:s.id,position:s.position}))};
+        const unit=f.unit??prefix+'0',home=this.homes.get(unit);
+        if(!home)throw Error('Unknown dwelling for '+f.id);
+        const bed={id:f.id,unit,capacity,slots:sleep.map(s=>({id:s.id,position:s.position,link:s.link,level:s.level??0}))};
         home.beds.push(bed.id);this.beds.set(bed.id,bed);
         for(const s of bed.slots)this.bedSlots.set(s.id,{...s,bed:bed.id,unit});
       }
-      this.homes.set(unit,home);
     }
     for(let i=0;i<k.count;i++)this.add(k.id[i]);
     this.generateAssignments();

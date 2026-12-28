@@ -1,6 +1,14 @@
 # Handoff — 2026-12-28
 
-## Current milestone — [surfaces and atmosphere](ENVIRONMENT.md)
+## Current milestone — [The Kiln and small apartments](SMALL_APARTMENTS.md)
+
+Pull and restart Colossus, then reload Thinker for the updated home atlases, three-floor cutaways and v4 walker heights. **G → Buildings on reset → Small apartments** takes 0–100 buildings independently of house counts. The default is zero. Set it to 1, reset and choose **The Kiln** in **Home design**. Inspect Ground, Middle and Top floor or walk up both flights. **B → Buildings** distinguishes buildings and units. **N** shows each assigned unit and its circuits.
+
+The 8 × 13 m limestone walk-up has four seeded walnut stains and six independent studios. Each has one single bed. Household membership, needs, furniture, lights and window treatments are unit-specific. The shared hall starts lit. Opposing groups yield before entering the narrow stair hall while others clear it. No vehicle rules, watchdogs or shadow budgets changed.
+
+All 435 tests passed. In a full simulated day (seed 42, three buildings, 18 residents, no vehicles, curved and irregular streets, free walking and domestic life), all 18 slept in their assigned beds. There were no domestic planning failures. A separate city generation check with 100 additional buildings and 1,000 residents passed clearance. Chromium software WebGL checks covered generation, removal, all three cutaways and daylight through night with 16 shadow slots. Hardware frame rates still need measuring on Thinker.
+
+## Earlier milestone — [surfaces and atmosphere](ENVIRONMENT.md)
 
 Pull and restart Colossus so it can serve the four new client modules. Reload Thinker and compare **G → Surfaces and atmosphere → Enable effects** at a fixed preview time. The starting values are 75% ground weathering, 80% contact shading, 35% haze and 40% cloud cover. Each browser remembers its choices. The client keeps the existing 16 local light slots on supported hardware, 12 m instant radius and capsule pedestrians. The simulation, traffic and snapshot protocol are unchanged.
 

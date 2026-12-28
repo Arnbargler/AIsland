@@ -42,13 +42,17 @@ class Deadlines{
 export class Life{
   constructor(k){
     this.k=k;this.a=k.activities;this.people=new Map();this.decisions=new Deadlines();this.completions=new Deadlines();
-    this.homes=new Map();this.homeEntrances=new Map();this.shopSlots=[];this.counters={decisions:0,plans:0,unavailable:0,planFailures:0,planFailureReasons:{},commuteInterruptions:{},completed:0,interrupted:0,conversations:0,meals:0,started:{},finished:{},peakDecisionLagSeconds:0};
+    this.homes=new Map();this.unitSlots=new Map();this.homeEntrances=new Map();this.shopSlots=[];this.counters={decisions:0,plans:0,unavailable:0,planFailures:0,planFailureReasons:{},commuteInterruptions:{},completed:0,interrupted:0,conversations:0,meals:0,started:{},finished:{},peakDecisionLagSeconds:0};
     for(const b of k.world.streetGeometry.buildings){
       if(b.kind==='home'){
         const slots=[...this.a.makeSlots(b),...(k.lighting?.slots.get(b.id)??[])];
         for(const s of b.yard?.slots??[])slots.push({...s,yard:true});
         // The same position claim/conflict rule as ordinary furniture use.
         for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&Math.hypot(p.position.x-s.position.x,p.position.z-s.position.z)<.88).map(p=>p.id);
+        if(b.units){
+          for(const u of b.units)this.unitSlots.set(b.id+':unit:'+u.id,[]);
+          for(const s of slots)this.unitSlots.get(s.unit)?.push(s);
+        }
         this.homes.set(b.id,slots);this.homeEntrances.set(b.id,b.navigation.outside);
       }
       else if(k.config.activities){const v=this.a.venues.get(b.id);if(v){const slot=v.slots.find(s=>s.role==='browse'||s.role==='dine');if(slot)this.shopSlots.push({v,position:slot.position});}}
@@ -100,6 +104,7 @@ export class Life{
   // Cancel only after a replacement path has been verified. Claims cannot
   // be taken through an occupied slot; releasing one does not clear bodies.
   travel(i,r,s,kind,reason){
+    if(s.unit&&s.unit!==this.k.residents.people.get(r.id)?.home?.unitId)return false;
     if(!this.a.available(i,s)){this.counters.unavailable++;return false;}
     const memory=this.k.recovery?.memory;
     if(memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z)){this.counters.unavailable++;return false;}
@@ -152,7 +157,7 @@ export class Life{
     const t=person.traits,hour=this.k.clock.hour,remaining=untilWake(r,hour);
     const bedtime=remaining>=2&&remaining<=8,dinner=evening(hour);
     const home=person.home&&this.k.residents.homes.get(person.home.unitId);
-    const slots=this.homes.get(home?.building)??[];
+    const slots=this.unitSlots.get(home?.id)??this.homes.get(home?.building)??[];
     const deficit=(key,threshold)=>Math.max(0,threshold-need[key]);
     const scores=[
       ['sleep',deficit('energy',(bedtime?80:20)+t.laziness*.08)*1.4],
@@ -366,7 +371,7 @@ export class Life{
       if(isDomestic(a)){
         if(due!==(a.phase==='using')||queued||!a.slot||ACTIONS[a.kind].role!==a.slot.role)return false;
         const person=this.k.residents.people.get(id),home=this.k.residents.homes.get(person?.home?.unitId);
-        if(!home||home.building!==a.slot.building||!this.homes.get(home.building)?.some(s=>s===a.slot))return false;
+        if(!home||home.building!==a.slot.building||(a.slot.unit&&a.slot.unit!==home.id)||!this.homes.get(home.building)?.some(s=>s===a.slot))return false;
         if(a.kind==='sleep'&&a.slot.id!==person.home.slotId)return false;
       }else if(due||queued===r.explicit)return false;
     }

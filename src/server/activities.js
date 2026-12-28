@@ -81,7 +81,7 @@ export class Activities {
     if(r.slot&&this.claims.get(r.slot.id)===r.id)this.claims.delete(r.slot.id);
     r.slot=null;
   }
-  clearAt(i,p,level){const k=this.k;return k.grid.clear(i,p.x,p.z,p.x,p.z,k.x,k.z,CLEAR,level?STOREY_HEIGHT:0);}
+  clearAt(i,p,level){const k=this.k;return k.grid.clear(i,p.x,p.z,p.x,p.z,k.x,k.z,CLEAR,(level??0)*STOREY_HEIGHT);}
   available(i,s){return !this.claims.has(s.id)&&!s.conflicts.some(id=>this.claims.has(id))&&this.clearAt(i,s.position,s.level);}
   stop(i,r){
     const k=this.k;k.active[i]=0;k.detourUntil[i]=0;k.blocked[i]=0;

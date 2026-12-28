@@ -9,9 +9,10 @@ const SHELL_ROLE=Object.freeze({'wall-brick':'brick','house-siding':'siding','ro
 export const HOME_COLORS=Object.freeze({
   // Shell finishes supply their target colour via the vertex attribute.
   'home-brick':0xffffff,'home-siding-photo':0xffffff,'home-shingles':0xffffff,
+  'home-ashlar':0xffffff,'home-walnut':0xffffff,
   'home-foundation':0x99958b,'home-wood':0xffffff,'home-stone':0xffffff,'home-gutter':0xa5a49b
 });
-export const HOME_TEXTURE_IDS=Object.freeze(['home-brick','home-siding-photo','home-shingles','home-foundation','home-wood','home-stone']);
+export const HOME_TEXTURE_IDS=Object.freeze(['home-brick','home-siding-photo','home-shingles','home-foundation','home-wood','home-stone','home-ashlar','home-walnut']);
 export const isHomeMaterial=id=>Object.hasOwn(HOME_COLORS,id);
 // One material per underlying surface, not per paint or stain. The tint is
 // baked into the existing static vertex-colour attribute.

@@ -6,11 +6,23 @@ import {corridor,overlap,contains,expanded} from './planar.js';
 import {DOOR_HALF_DEPTH,doorPivotZ} from './doors.js';
 import {WALK_RADIUS} from './mobility.js';
 
-// Compile each floor independently. The only connection is the switchback
-// stair, whose two runs share a half landing at the rear.
+// Compile each floor independently. Join them only at physical stair runs.
 export function interiorPaths(recipe,spine){
   if(!recipe.stairs)return floorPaths(recipe,spine);
   const ground=floorPaths(recipe,spine.filter(p=>!p[3]));
+  if(recipe.stairs.straight){
+    for(let level=1;level<recipe.storeys;level++){
+      const upper=floorPaths(recipe,spine.filter(p=>p[3]===level),level);
+      const lower=ground.nodes.find(p=>p.id==='stairs-'+(level-1)),landing=upper.nodes[0];
+      if(!lower||lower.x!==landing.x)throw Error('Misaligned straight stairs in '+recipe.id);
+      // Split at half height so the two ends are checked against the
+      // correct floor's walls and guards, even when flights overlap in X/Z.
+      const mid={id:'stair-mid-'+level,x:lower.x,z:(recipe.stairs.minZ+recipe.stairs.maxZ)/2,level};
+      ground.nodes.push(mid,...upper.nodes);
+      ground.links.push([lower.id,mid.id,1.06,'lower'],[mid.id,landing.id,1.06,'upper'],...upper.links);
+    }
+    return ground;
+  }
   const upper=floorPaths(recipe,spine.filter(p=>p[3]===1),1);
   const {minX:x,minZ:z}=recipe.stairs;
   ground.nodes.push({id:'lower-turn',x:x+.61,z:z+.66},{id:'upper-turn',x:x+1.75,z:z+.66,level:1},...upper.nodes);
@@ -22,7 +34,7 @@ function floorPaths(recipe,spine,level=0){
   const onFloor=p=>(p.level??0)===level;
   const {width,depth,door,rearDoor,parts,id}=recipe;
   const walls=parts.filter(p=>p.solid&&onFloor(p));
-  const furniture=compileFurniture(recipe.furniture.filter(onFloor),{id,storeys:recipe.stairs?2:1,origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1},
+  const furniture=compileFurniture(recipe.furniture.filter(onFloor),{id,storeys:recipe.storeys??1,origin:{x:0,z:0},right:{x:1,z:0},front:{x:0,z:1},
     walls,bounds:{minX:-width/2,maxX:width/2,minZ:-depth,maxZ:0}});
   // Match the square corner clearance used by swept Sim collisions.
   const obstacles=[...walls,...furniture.map(f=>f.bounds)].map(w=>expanded(w,WALK_RADIUS+.002));
@@ -60,7 +72,7 @@ function floorPaths(recipe,spine,level=0){
   const inside={id:'inside',x:door.x,z:door.z-1.85};
   if(level){
     const [id,x,z]=spine[0];
-    if(id!=='landing')throw Error('No stair landing for '+recipe.id);
+    if(id!==(recipe.stairs.straight?'landing-'+level:'landing'))throw Error('No stair landing for '+recipe.id);
     nodes.push({id,x,z});
   }else nodes.push(inside);
   for(const [key,x,z] of spine)connect({id:key,x,z},nodes);

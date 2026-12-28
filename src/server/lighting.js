@@ -22,7 +22,7 @@ export function lightPreferences(seed,p){
 }
 export class Lighting{
   constructor(k){
-    this.k=k;this.buildings=new Map();this.circuits=new Map();this.switches=new Map();this.slots=new Map();this.people=new Map();this.sequence=0;this.dirty=new Map();
+    this.k=k;this.buildings=new Map();this.circuits=new Map();this.switches=new Map();this.slots=new Map();this.unitSlots=new Map();this.people=new Map();this.sequence=0;this.dirty=new Map();
     this.counters={playerChanges:0,simChanges:0,controlTrips:0,controlFailures:0,bedtimeOff:0,relit:0,curtainOperations:0,protectedOff:0,bedroomLampUses:0};
     const n=k.street.net,links=new Map();
     for(const [i,l] of n.links.entries())if(l.building&&l.kind!=='yard'){if(!links.has(l.building))links.set(l.building,[]);links.get(l.building).push(i);}
@@ -34,7 +34,7 @@ export class Lighting{
         const link=links.get(b.id)?.find(i=>!n.links[i].flight&&n.links[i].level===sw.level&&walkPoint(n.links[i],sw.approach.x,sw.approach.z));
         if(link!==undefined&&staticClear(k.world,sw.approach.x,sw.approach.z,sw.approach.x,sw.approach.z)&&this.reach(b,sw.approach,sw.position,sw.support,sw.level)){
           const dx=sw.position.x-sw.approach.x,dz=sw.position.z-sw.approach.z,d=Math.hypot(dx,dz);
-          group.push({id:sw.id,level:sw.level,building:b.id,role:'control',device:'switch',circuit:sw.circuit,room:sw.room,kind:sw.kind,
+          group.push({id:sw.id,...(b.units?{unit:sw.unit}:{}),level:sw.level,building:b.id,role:'control',device:'switch',circuit:sw.circuit,room:sw.room,kind:sw.kind,
             position:sw.approach,link,facing:d?{x:dx/d,z:dz/d}:b.front});
         }
       }
@@ -52,9 +52,13 @@ export class Lighting{
             best={position:p,link:i,d};
           }
         }
-        if(best)group.push({id:w.id,level:w.level,building:b.id,role:'control',device:'curtain',position:best.position,link:best.link});
+        if(best)group.push({id:w.id,...(b.units?{unit:w.unit}:{}),level:w.level,building:b.id,role:'control',device:'curtain',position:best.position,link:best.link});
       }
       this.slots.set(b.id,group);
+      if(b.units)for(const slot of group){
+        if(!this.unitSlots.has(slot.unit))this.unitSlots.set(slot.unit,[]);
+        this.unitSlots.get(slot.unit).push(slot);
+      }
     }
   }
   // A lamp's own tabletop can support the target. Movement still checks
@@ -73,7 +77,8 @@ export class Lighting{
   // An awake housemate can enter a room while a switch trip is underway.
   occupied(b,room,actor,sleeping=false){
     const k=this.k;
-    for(const id of k.residents?.members.get(b.lighting.unit)??[]){
+    const unit=b.units?b.lighting.rooms.find(r=>r.id===room)?.unit:b.lighting.unit;
+    for(const id of k.residents?.members.get(unit)??[]){
       if(id===actor||!k.slots.has(id))continue;
       const i=k.slots.get(id),a=k.activities?.people.get(id);
       if((a?.kind==='sleep'&&a.phase==='using')!==sleeping)continue;
@@ -84,6 +89,7 @@ export class Lighting{
   setBySim(i,id,on){
     const sw=this.switches.get(id),k=this.k,b=sw&&this.buildings.get(sw.building),l=k.street.net.links[k.walkLink[i]],p={x:k.x[i],z:k.z[i]};
     if(!b||i<0||i>=k.count||l?.building!==b.id)return false;
+    if(b.units&&k.residents&&sw.unit!==k.residents?.people.get(k.id[i])?.home?.unitId)return false;
     const door=l.threshold;
     const inside=l.kind==='interior'||l.kind==='doorway'&&
       (p.x-door.x)*door.front.x+(p.z-door.z)*door.front.z<-.35;
@@ -109,8 +115,11 @@ export class Lighting{
   // per-tick actor/window scans, interrupts, or forced switches on clock change.
   option(id,home,kind,target,destinationOnly=false){
     const k=this.k,b=this.buildings.get(home),resident=k.residents?.people.get(id);
-    if(!b||resident?.home?.unitId!==b.lighting.unit)return null;
-    const s=this.person(id),slots=this.slots.get(home),p=s.preferences,night=dark(k.clock,p),t=resident.traits;
+    const unit=resident?.home?.unitId;
+    if(!b||!unit||k.residents.homes.get(unit)?.building!==b.id)return null;
+    const slots=b.units?this.unitSlots.get(unit):this.slots.get(home);
+    if(!slots)return null;
+    const s=this.person(id),p=s.preferences,night=dark(k.clock,p),t=resident.traits;
     const i=k.slots.get(id),here=roomFor(b,{x:k.x[i],z:k.z[i]},k.street.net.links[k.walkLink[i]]?.level);
     const room=target?roomFor(b,target.position,target.level):here;
     const due=slot=>s.last[slot.id]===undefined||k.clock.second-s.last[slot.id]>=COOLDOWN;
@@ -202,7 +211,7 @@ export class Lighting{
   }
   inspect(id){
     const p=this.k.residents?.people.get(id),home=this.k.residents?.homes.get(p?.home?.unitId),b=this.buildings.get(home?.building),s=this.people.get(id);
-    return p?{preferences:s?.preferences??lightPreferences(this.k.config.seed,p),home:b?.id??null,circuits:b?.lighting.circuits.map(c=>({id:c.id,unit:c.unit,room:c.room,kind:c.kind,label:c.label,role:c.role,on:this.circuits.get(c.id).on})),lastAction:s?.lastAction??null}:null;
+    return p?{preferences:s?.preferences??lightPreferences(this.k.config.seed,p),home:b?.id??null,circuits:b?.lighting.circuits.filter(c=>!b.units||c.unit===home.id||c.unit===b.lighting.unit).map(c=>({id:c.id,unit:c.unit,room:c.room,kind:c.kind,label:c.label,role:c.role,on:this.circuits.get(c.id).on})),lastAction:s?.lastAction??null}:null;
   }
   verify(){return [...this.circuits.values()].every(c=>typeof c.on==='boolean'&&c.lastTick<=this.k.tick)&&this.sequence===this.counters.playerChanges+this.counters.simChanges&&[...this.people.keys()].every(id=>this.k.slots.has(id));}
   digest(){return [this.sequence,[...this.circuits.values()].map(c=>[c.id,c.on,c.lastTick,c.lastBy,c.version]),[...this.people],this.counters];}

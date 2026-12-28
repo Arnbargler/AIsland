@@ -61,7 +61,7 @@ const brickColor=fade=>`
 // Three's standard tangent-space normal implementation, not a second UV
 // layout; at distance use the ordinary geometric normal.
 export function homeAtlasMaterial(material,atlas,id){
-  const brick=id==='home-brick',shell=id==='home-siding-photo'||id==='home-shingles';
+  const brick=id==='home-brick',shell=id==='home-siding-photo'||id==='home-shingles'||id==='home-ashlar'||id==='home-walnut';
   const stats=brick?atlas.tiles.get(id)?.brickPigment:null;
   if(brick&&!stats)throw Error('Missing brick pigment analysis');
   atlasMaterial(material,atlas,id,null,brick?brickColor:shell?shellColor:null);

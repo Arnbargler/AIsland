@@ -42,7 +42,7 @@ const choices=Object.fromEntries(roles.map(role=>[role,Object.keys(FURNITURE_FIN
 // household; independently choose each bed's linen/pillow and each sofa.
 const warm=Object.fromEntries(roles.map(role=>[role,choices[role].filter(id=>!/(grey|plaid)/.test(id))]));
 const household=new Set(['furniture-wood','porcelain','appliance','counter-cream']);
-export function compileFurnitureFinishes(building,placement,parts,seed){
+export function compileFurnitureFinishes(building,placement,parts,seed,unit=building.id){
   const hasEdit=Object.hasOwn(placement,'appearance');
   if(building.kind!=='home'&&!hasEdit)return undefined;
   const edit=hasEdit?placement.appearance:{};
@@ -53,7 +53,7 @@ export function compileFurnitureFinishes(building,placement,parts,seed){
   for(const role of valid){
     const explicit=Object.hasOwn(edit,role),options=building.style&&!explicit?warm[role]:choices[role];
     if(!explicit&&building.kind!=='home')continue;
-    const scope=household.has(role)?building.id:building.id+':'+placement.id;
+    const scope=household.has(role)?unit:building.id+':'+placement.id;
     const id=explicit?edit[role]:options[windowHash(seed,scope+':furniture-finish-v1:'+role)%options.length];
     if(!options.includes(id))fail(role);
     resolved[role]=id;

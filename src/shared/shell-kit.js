@@ -7,7 +7,7 @@ const T=WALL_THICKNESS;
 
 export function shellLevel(d,parts,level=0){
   const {width,depth,entry,recess}=d,elevation=level?d.upper:d;
-  const prefix=level?'upper-':'',base=level*H;
+  const prefix=level>1?'floor-'+level+'-':level?'upper-':'',base=level*H;
   const X=x=>x-width/2,Z=z=>z-depth;
   const entryZ=recess?.[2]??depth;
   const jambWidth=.09;

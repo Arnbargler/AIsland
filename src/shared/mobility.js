@@ -1,7 +1,7 @@
 import {yardPaths} from './yard-paths.js';
 import {junctionGeometry,portPoint,plus,scale,cross,translated,hasMarkedCrossings} from './junctions.js';
 import {arm,bendRoad,laneSamples,motionPose} from './road-path.js';
-import {contains as shapeContains,span,worldPoint,corridor,polygon,coveredSegment,overlap} from './planar.js';
+import {contains as shapeContains,span,worldPoint,corridor,polygon,coveredSegment,overlap,oriented} from './planar.js';
 // Renderer-independent street mobility geometry. X/Z metres, right-hand traffic.
 export const WALK_RADIUS=.35;
 export const VEHICLE_PROFILES=Object.freeze({
@@ -162,6 +162,19 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
         const nav=building.navigation,inside=add(building.id+':inside',nav.inside.x,nav.inside.z);
         const portal=link(building.id+':doorway',door,inside,'doorway',nav.portalWidth);
         links[portal].building=building.id;links[portal].threshold={...(nav.threshold??building.origin),front:building.front};
+        // Single-file stacked stairs share a narrow corridor with their landings.
+        // Mark the whole run, from the sidewalk spur to each private entry.
+        const hall=building.stairs?.straight&&building.rooms.find(r=>r.use==='hall');
+        const passage=hall&&oriented(building.origin,building.right,building.front,hall);
+        const stairHall=passage&&{};
+        if(stairHall){
+          const exterior=links[approach].bounds;
+          for(const axis of ['X','Z']){
+            stairHall['min'+axis]=Math.min(building.bounds['min'+axis],exterior['min'+axis]);
+            stairHall['max'+axis]=Math.max(building.bounds['max'+axis],exterior['max'+axis]);
+          }
+          links[approach].stairHall=links[portal].stairHall=stairHall;
+        }
         if(nav.nodes){
           const nodes=new Map([['inside',inside]]);
           for(const p of nav.nodes)if(p.id!=='inside'){
@@ -172,7 +185,11 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
           for(const [a,b,width,flight] of nav.links){
             const k=link(building.id+':aisle:'+a+':'+b,nodes.get(a),nodes.get(b),'interior',width);
             links[k].building=building.id;
-            if(points[nodes.get(a)].level)links[k].level=1;
+            if(points[nodes.get(a)].level)links[k].level=points[nodes.get(a)].level;
+            if(passage){
+              const p=points[nodes.get(a)],q=points[nodes.get(b)];
+              if(inRect(passage,p.x,p.z)||inRect(passage,q.x,q.z))links[k].stairHall=stairHall;
+            }
             if(flight)Object.assign(links[k],{flight,stairs:building.stairs});
           }
           if(building.rearDoor){

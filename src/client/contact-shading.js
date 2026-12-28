@@ -1,3 +1,4 @@
+import {floorIndices,mergeFloorIndices,showThrough} from './cutaway.js';
 import * as THREE from 'three';
 import {oriented,rect,vertices} from '../shared/planar.js';
 import {STOREY_HEIGHT} from '../shared/storeys.js';
@@ -167,8 +168,8 @@ export function makeContactShading(buildings,{baseY=0,relief}={}){
   for(const {b,plan} of copies){
     const key=Math.floor(b.origin.x/128)+':'+Math.floor(b.origin.z/128);
     let batch=regions.get(key);
-    if(!batch)regions.set(key,batch={positions:[],uv:[],base:[],upper:[]});
-    const {positions,uv}=batch,{tile,level,floor}=plan,indices=level?batch.upper:batch.base;
+    if(!batch)regions.set(key,batch={positions:[],uv:[],layers:[]});
+    const {positions,uv}=batch,{tile,level,floor}=plan,indices=floorIndices(batch.layers,level);
     function surface(points,heightAt){
       const start=positions.length/3;
       for(const p of points){
@@ -201,13 +202,12 @@ export function makeContactShading(buildings,{baseY=0,relief}={}){
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(batch.positions,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uv,2));
-    g.setIndex(batch.base.concat(batch.upper));g.computeBoundingSphere();
-    const m=new THREE.Mesh(g,material);m.renderOrder=-100;m.userData.groundIndices=batch.base.length;
+    const {indices,counts}=mergeFloorIndices(batch.layers);
+    g.setIndex(indices);g.computeBoundingSphere();
+    const m=new THREE.Mesh(g,material);m.renderOrder=-100;m.userData.floorCounts=counts;
     m.raycast=()=>{};group.add(m);
   }
-  function hideUpperFloor(hidden){
-    for(const m of group.children)m.geometry.setDrawRange(0,hidden?m.userData.groundIndices:Infinity);
-  }
+  function showStoreysThrough(level){for(const m of group.children)showThrough(m,level);}
   const eye=new THREE.Vector3();
   function updateVisibility(position){
     if(!group.visible)return;
@@ -233,5 +233,5 @@ export function makeContactShading(buildings,{baseY=0,relief}={}){
       batches,totalBatches:group.children.length,atlasBytes:data.byteLength,fadeStart:FADE_START,fadeEnd:FADE_END};
   }
   function dispose(){for(const m of group.children)m.geometry.dispose();material.dispose();mask.dispose();group.removeFromParent();}
-  return {group,hideUpperFloor,setStrength,updateVisibility,stats,dispose};
+  return {group,showStoreysThrough,setStrength,updateVisibility,stats,dispose};
 }

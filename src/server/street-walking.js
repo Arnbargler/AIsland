@@ -10,7 +10,15 @@ const hasNode=(l,n)=>l.a===n||l.b===n;
 // convex centre-safe corridor, and transitions only occur in shared pockets.
 export class StreetWalking {
   constructor(kernel,network){
-    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.intents=kernel.config.pedestrianRecovery?new Array(kernel.x.length):null;this.entries=0;this.exits=0;this.initialVisits=0;this.initialHomeVisits=0;this.homeEntries=0;this.homeExits=0;this.homes=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').length;this.bedSlots=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;this.homeIds=new Set(kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home').map(b=>b.id));this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
+    this.k=kernel;this.net=network;this.routes=new Array(kernel.x.length);this.intents=kernel.config.pedestrianRecovery?new Array(kernel.x.length):null;this.entries=0;this.exits=0;this.initialVisits=0;this.initialHomeVisits=0;this.homeEntries=0;this.homeExits=0;
+    const homes=kernel.world.streetGeometry.buildings.filter(b=>b.kind==='home');
+    this.homes=homes.length;
+    this.homeIds=new Set(homes.map(b=>b.id));
+    this.bedSlots=homes.flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;
+    const apartments=homes.filter(b=>b.category==='small-apartment');
+    this.smallApartments=apartments.length;
+    this.apartmentUnits=apartments.reduce((n,b)=>n+b.units.length,0);
+    this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
     // The yard is a private branch. After a visit, return through the
     // threshold to a real indoor aisle before ordinary roaming resumes.
     this.yardReturns=new Map();
@@ -25,12 +33,12 @@ export class StreetWalking {
       const aisle=network.links[link];
       this.yardReturns.set(l.building,{link,point:network.points[other(aisle,l.b)]});
     }
-    // In a home with two exits, keep idle strolls on the way to the
-    // street. Dead ends by the fridge, seats and back door are for
+    // Keep idle strolls on the way to the street in homes with shared
+    // stairs or two exits. Private rooms and gardens are for
     // deliberate visits. Cache the way out once for each indoor node.
     this.toStreet=new Map();
-    if(kernel.config.life)for(const [i,l] of network.links.entries()){
-      if(l.kind!=='doorway'||l.yard||!this.yardReturns.has(l.building))continue;
+    if(kernel.config.life||apartments.length)for(const [i,l] of network.links.entries()){
+      if(l.kind!=='doorway'||l.yard||!(l.stairHall||kernel.config.life&&this.yardReturns.has(l.building)))continue;
       const queue=[l.b];this.toStreet.set(l.b,i);
       for(const at of queue)for(const j of network.adj[at]){
         const path=network.links[j],to=other(path,at);
@@ -93,7 +101,9 @@ export class StreetWalking {
       const l=this.net.links[k.walkLink[i]],t=l.threshold;
       if(l.kind==='interior'||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0)){inside++;if(this.homes&&this.homeIds.has(l.building))homeInside++;}
     }
-    return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,...(this.gardens?{gardens:this.gardens}:{}),...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
+    return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,
+      ...(this.smallApartments?{smallApartments:this.smallApartments,apartmentUnits:this.apartmentUnits}:{}),
+      ...(this.gardens?{gardens:this.gardens}:{}),...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
   }
   remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;if(this.intents){this.intents[i]=this.intents[last];this.intents[last]=undefined;}}
   assign(i,steps,intent='required'){
@@ -178,7 +188,7 @@ export class StreetWalking {
       const choices=n.adj[at].filter(j=>{
         const path=n.links[j];
         if(j===link||path.yard||exit!==undefined&&exit!==j)return false;
-        if(k.life&&path.homeApproach&&this.yardReturns.has(path.homeApproach)&&l.kind!=='doorway')return false;
+        if(path.homeApproach&&l.kind!=='doorway'&&(path.stairHall||k.life&&this.yardReturns.has(path.homeApproach)))return false;
         return !avoid?.(j,b,n.points[other(path,at)]);
       });
       // An obstruction on the only way out is not a new destination.
@@ -248,6 +258,21 @@ export class StreetWalking {
       node=parent[node];
     }
   }
+  // On entry only, look for people already traversing this narrow hall in
+  // the opposite direction. Wait on the sidewalk or in the private room.
+  // No reservation survives a change of route, removal or a cleared hall.
+  opposingInHall(i,hall,inward){
+    const k=this.k,g=k.grid;
+    const x0=g.col(hall.minX),x1=g.col(hall.maxX),z0=g.row(hall.minZ),z1=g.row(hall.maxZ);
+    for(let r=z0;r<=z1;r++)for(let c=x0;c<=x1;c++)for(let j=g.head[r*g.width+c];j!==-1;j=g.next[j]){
+      if(j===i||!k.active[j])continue;
+      const l=this.net.links[k.walkLink[j]];
+      if(l.stairHall!==hall)continue;
+      const step=this.routes[j][k.walkCursor[j]];
+      if(step.node!==undefined&&(step.node===l.b)!==inward)return true;
+    }
+    return false;
+  }
   waypoint(i){
     const k=this.k,route=this.routes[i];let cursor=k.walkCursor[i];
     if(!route?.length)return null;
@@ -262,6 +287,8 @@ export class StreetWalking {
       // A doorway exit must actually be outside the shell before the
       // outdoor controller takes ownership. Never bypass an indoor portal.
       if(k.free&&outdoorLink(nextLink)&&!outdoorLink(currentLink)&&!k.free.space.clear(k.x[i],k.z[i],k.x[i],k.z[i]))break;
+      if(nextLink.stairHall&&currentLink.stairHall!==nextLink.stairHall&&
+          this.opposingInHall(i,nextLink.stairHall,current.node===nextLink.a))return null;
       cursor++;k.walkCursor[i]=cursor;k.walkLink[i]=next.link;k.detourUntil[i]=0;k.free?.transfer(i,currentLink);
     }
     const p=route[cursor];

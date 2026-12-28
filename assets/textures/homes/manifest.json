@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "colorSpace": "sRGB",
-  "provenance": "Original AI-generated photographic material sheet, author-normalized full-course crops, wrapped edge preparation and derived tangent-space relief. Original deterministic neutral wood-grain and limestone trim tiles authored procedurally. No external artwork.",
+  "provenance": "Original AI-generated photographic material sheet, author-normalized full-course crops, wrapped edge preparation and derived tangent-space relief. Original procedural trim, ashlar limestone and walnut board tiles. No external artwork.",
   "atlas": {
     "file": "home-atlas.png",
     "normalFile": "home-normal.png",
     "width": 864,
-    "height": 576,
+    "height": 864,
     "paddingPixels": 16,
     "origin": "top-left"
   },
@@ -100,6 +100,36 @@
       },
       "rgbSha256": "758f5474514dd61bd08d0fce47154998474b5b977acb2d1b5dcdff71d38f1643",
       "normalSha256": "aea9a186896ee77c87ca0a6b2c46f54092cc721b4564d9d33b605b4fc518a44e"
+    },
+    {
+      "id": "home-ashlar",
+      "tileMeters": [
+        3.2,
+        1.425
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 592,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "e123e055f74c163f2e0f605ea6741cc795a3228e04699161fa06bf629f4f5c8c",
+      "normalSha256": "5c63236bf61cd8764ec0092107162ba4c4516e19437277e371f085a5905b5424"
+    },
+    {
+      "id": "home-walnut",
+      "tileMeters": [
+        2.8,
+        1.14
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 592,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "a0fc458d76b2b82a57495618f7f475336b660ca7eb23d3eedaf5278d6445731c",
+      "normalSha256": "97cf96c25e8eefbc29deb232d0bd4eb33ddb8cfb81ad884b295f06361906018c"
     }
   ]
 }

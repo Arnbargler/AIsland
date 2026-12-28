@@ -61,9 +61,10 @@ export function compileWindows(building,depth,seed){
     const style=styles[windowHash(seed,unit)%styles.length];
     // Interior face offset allows a reach probe to stop short of the
     // solid glass collision plane. No walk-link or physical shape changes.
-    const innerX=thinX?(outward<0?p.maxX+.25:p.minX-.25):x,innerZ=thinX?z:(outward<0?p.maxZ+.25:p.minZ-.25);
+    const reach=.25+(p.reveal??0);
+    const innerX=thinX?(outward<0?p.maxX+reach:p.minX-reach):x,innerZ=thinX?z:(outward<0?p.maxZ+reach:p.minZ-reach);
     const reachPoints=[.12,.5,.88].map(t=>thinX?transform(innerX,p.minZ+(p.maxZ-p.minZ)*t):transform(p.minX+(p.maxX-p.minX)*t,innerZ));
-    return {id,...(p.level?{level:p.level}:{}),building:building.id,unit,part:p.id,axis,outward,style,closed:building.kind==='home'&&windowHash(seed,id)%4===0,
+    return {id,...(p.level?{level:p.level}:{}),building:building.id,unit,part:p.id,axis,outward,style,closed:building.kind==='home'&&p.unit!=='common'&&windowHash(seed,id)%4===0,
       center:transform(x,z),interaction:transform(innerX,innerZ),reachPoints};
   });
 }

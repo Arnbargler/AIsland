@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBuildingControls} from '../src/client/building-controls.js';
-import {MAX_TEST_HOMES,MAX_TEST_SHOPS,MAX_TEST_MEDIUM_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES} from '../src/shared/buildings.js';
+import {MAX_TEST_HOMES,MAX_TEST_SMALL_APARTMENTS,MAX_TEST_SHOPS,MAX_TEST_MEDIUM_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES} from '../src/shared/buildings.js';
 
 function controls(){
   function input(id){
@@ -11,6 +11,7 @@ function controls(){
   const picker={ownerDocument:{createElement:()=>({})},options:[],append(option){this.options.push(option);}};
   const elements={homeStyle:picker,shopStyle:{...picker,options:[]},buildingControls:{},bedCapacity:{},
     mediumHomes:input('mediumHomes'),mediumHomesValue:input('mediumHomesValue'),
+    smallApartments:input('smallApartments'),smallApartmentsValue:input('smallApartmentsValue'),
     mediumShops:input('mediumShops'),mediumShopsValue:input('mediumShopsValue'),
     homes:input('homes'),shops:input('shops'),homesValue:input('homesValue'),shopsValue:input('shopsValue')};
   const ui=makeBuildingControls(id=>elements[id],()=>ui.update(true));
@@ -39,10 +40,10 @@ test('building sliders and exact counts stay in sync and show bed capacity befor
 });
 test('the home picker follows generated counts, keeps available selections and skips missing designs',()=>{
   const {ui,homeStyle}=controls();
-  assert.deepEqual(homeStyle.options.map(o=>o.textContent),['Cedar','Sage','Clay','Twin Gables','Juniper','Canyon','Driftwood','Tern']);
+  assert.deepEqual(homeStyle.options.map(o=>o.textContent),['Cedar','Sage','Clay','Twin Gables','Juniper','Canyon','Driftwood','Tern','The Kiln']);
   const homes=[2,2,3].map(i=>({recipe:SMALL_HOUSES[i].id}));
-  assert.deepEqual(ui.install({homes:3},homes),[['Cedar',0],['Sage',0],['Clay',2],['Twin Gables',1],['Juniper',0],['Canyon',0],['Driftwood',0],['Tern',0]]);
-  assert.deepEqual(homeStyle.options.map(o=>o.disabled),[true,true,false,false,true,true,true,true]);
+  assert.deepEqual(ui.install({homes:3},homes),[['Cedar',0],['Sage',0],['Clay',2],['Twin Gables',1],['Juniper',0],['Canyon',0],['Driftwood',0],['Tern',0],['The Kiln',0]]);
+  assert.deepEqual(homeStyle.options.map(o=>o.disabled),[true,true,false,false,true,true,true,true,true]);
   assert.equal(homeStyle.value,SMALL_HOUSES[2].id);
   homeStyle.value=SMALL_HOUSES[3].id;ui.install({homes:3},homes);
   assert.equal(homeStyle.value,SMALL_HOUSES[3].id);
@@ -94,4 +95,29 @@ test('shop design picker follows all shop counts and drops an unavailable select
   assert.equal(shopStyle.value,bakery.recipe);
   assert.equal(shopStyle.options[1].disabled,true);
   ui.installShops([]);assert.equal(shopStyle.value,'');
+});
+
+test('small apartments count buildings separately, with six bed spaces each and a home design view',()=>{
+  const {ui,smallApartments:range,smallApartmentsValue:input,bedCapacity,homeStyle}=controls();
+  ui.install({},[]);ui.update(false);
+  assert.ok(range.disabled&&input.disabled);
+  ui.update(true);
+  assert.ok(!range.disabled&&!input.disabled);
+  assert.equal(+range.max,MAX_TEST_SMALL_APARTMENTS);
+  assert.equal(+input.max,MAX_TEST_SMALL_APARTMENTS);
+  range.value='1';range.oninput();assert.equal(input.value,'1');
+  assert.match(bedCapacity.textContent,/^6 bed spaces .*1 apartment building$/);
+  input.value='3';input.oninput();assert.equal(range.value,'3');
+  assert.match(bedCapacity.textContent,/^18 bed spaces/);
+  input.value='101';input.oninput();assert.equal(bedCapacity.textContent,'');
+  const b={recipe:'kiln-v1',origin:{x:0,z:0}};
+  const rows=ui.install({smallApartments:1},[b]);ui.update(true);ui.selectDesign([b]);
+  assert.equal(homeStyle.value,b.recipe);assert.equal(ui.current().home,b);
+  assert.equal(new Map(rows).get('The Kiln'),1);
+  assert.equal(input.value,'1');assert.equal(range.value,'1');
+  ui.install({smallApartments:1,homes:500},[b]);ui.update(true);
+  assert.equal(bedCapacity.textContent.split(' bed')[0],(1506).toLocaleString());
+  ui.install({},[]);ui.update(true);
+  assert.equal(range.value,'0');assert.equal(input.value,'0');
+  assert.match(bedCapacity.textContent,/^0 bed spaces/);
 });

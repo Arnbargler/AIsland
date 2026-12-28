@@ -1,3 +1,4 @@
+import {floorIndices,mergeFloorIndices,floorCounts,showThrough} from './cutaway.js';
 import {addLoaf} from './loaf.js';
 import {makeContactShading} from './contact-shading.js';
 import {SHOP_SIGNS,SIGN_ROWS} from '../shared/shop-signs.js';
@@ -225,7 +226,7 @@ function addPart(batch,b,p){
 export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas,options={}){
   const group=new THREE.Group(),batches=new Map(),materials=new Map(),roofs=[],upperFloor=[],homeMeshes=[],furnitureBatches=new Map(),furnitureInstances=new Map(),tintMeshes=[],tintInstances=[],baseColors=new Map();
   const lighting=makeLightingView(buildings,{...options});
-  let disposed=false,upperFloorHidden=false;
+  let disposed=false,visibleLevel=Infinity;
   function material(id){
     if(!materials.has(id)){
       const m=id==='furniture-enamel'?new THREE.MeshStandardMaterial({color:0xffffff,roughness:.38,metalness:0}):isHomeMaterial(id)?new THREE.MeshStandardMaterial({color:HOME_COLORS[id],roughness:id==='home-gutter'?.64:.89,metalness:id==='home-gutter'?.12:0,vertexColors:true}):isInteriorMaterial(id)?new THREE.MeshLambertMaterial({color:INTERIOR_SURFACES[id].color,vertexColors:true}):new THREE.MeshLambertMaterial({color:BUILDING_MATERIALS[id]??FURNITURE_MATERIALS[id]});
@@ -252,11 +253,11 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     const region=Math.floor(b.origin.x/REGION)+':'+Math.floor(b.origin.z/REGION);
     function batchFor(p){
       const key=region+':'+p.material+':'+Number(!!p.roof);
-      if(!batches.has(key))batches.set(key,{id:p.material,roof:!!p.roof,lightZones:[],positions:[],normals:[],uv:[],base:[],upper:[],...(isHomeMaterial(p.material)||isInteriorMaterial(p.material)?{colors:[]}:{})});
+      if(!batches.has(key))batches.set(key,{id:p.material,roof:!!p.roof,lightZones:[],positions:[],normals:[],uv:[],layers:[],...(isHomeMaterial(p.material)||isInteriorMaterial(p.material)?{colors:[]}:{})});
       const batch=batches.get(key);
       // Keep one draw per material and region. Upper-floor indices come
       // last so a cutaway can shorten the draw without uploading a mesh.
-      batch.indices=p.level&&!p.roof?batch.upper:batch.base;
+      batch.indices=floorIndices(batch.layers,p.roof?0:p.level);
       // Different finish colours share the same surface/region batch.
       batch.zone=(b,points,normal)=>lighting.faceZone(b,p,points,normal);
       batch.tint=p.tint===undefined?null:new THREE.Color(p.tint);batch.finish=p.finish;batch.tintHex=p.tint;
@@ -291,9 +292,9 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     }
   }
   for(const batch of batches.values()){
-    batch.indices=batch.upper.length?batch.base.concat(batch.upper):batch.base;
+    const {indices,counts}=mergeFloorIndices(batch.layers);batch.indices=indices;
     const mesh=new THREE.Mesh(geometry(batch),material(batch.id));group.add(mesh);
-    if(batch.upper.length){mesh.userData.groundIndices=batch.base.length;upperFloor.push(mesh);}
+    if(counts){mesh.userData.floorCounts=counts;upperFloor.push(mesh);}
     if(batch.tintRuns?.length)tintMeshes.push({mesh,runs:batch.tintRuns});
     if(batch.roof)roofs.push(mesh);
     if(isHomeMaterial(batch.id)){homeMeshes.push(mesh);mesh.userData.homeExterior=true;}
@@ -305,10 +306,10 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   const matrix=new THREE.Matrix4(),instanceTint=new THREE.Color();
   for(const batch of furnitureBatches.values()){
     const mesh=new THREE.InstancedMesh(geometry(batch),material(batch.id),batch.items.length);
-    const ground=batch.items.reduce((sum,item)=>sum+Number(!item.f.level),0);
-    if(ground<batch.items.length){
+    const counts=floorCounts(batch.items,item=>item.f.level);
+    if(counts){
       batch.items.sort((a,b)=>(a.f.level??0)-(b.f.level??0));
-      mesh.userData.groundInstances=ground;upperFloor.push(mesh);
+      mesh.userData.floorCounts=counts;upperFloor.push(mesh);
     }
     mesh.geometry.setAttribute('lightZone',new THREE.InstancedBufferAttribute(Float32Array.from(batch.items,i=>i.zone),1));
     batch.items.forEach(({f,tint},i)=>{
@@ -325,8 +326,6 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   group.add(doors.group);
   const solid=[...opaque,...doors.meshes],doorBlockers=[...opaque,...windows.meshes];
   if(windows.meshes.length)group.add(...windows.meshes);
-  for(const mesh of windows.meshes)if(mesh.userData.groundCount!==undefined)
-    mesh.userData.groundIndices=mesh.userData.groundCount*6;
   lighting.attach(windows);group.add(lighting.group);for(const m of materials.values())lighting.decorate(m);
   const contact=makeContactShading(buildings,options);group.add(contact.group);
   group.position.y=options.baseY??0;group.updateMatrixWorld(true);
@@ -374,17 +373,15 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   function realShadows(enabled){doors.shadows(enabled);for(const m of [...opaque,...windows.meshes]){m.castShadow=m.receiveShadow=enabled;m.material.shadowSide=THREE.DoubleSide;}}
   function homeShadows(enabled){doors.shadows(enabled);for(const mesh of homeMeshes)mesh.castShadow=mesh.receiveShadow=enabled;}
   function hideRoofs(hidden){for(const roof of roofs)roof.visible=!hidden;lighting.hideRoofs(hidden);}
-  function hideUpperFloor(hidden){
-    upperFloorHidden=hidden;
-    for(const mesh of upperFloor){
-      if(mesh.isInstancedMesh)mesh.count=hidden?mesh.userData.groundInstances:mesh.instanceMatrix.count;
-      else mesh.geometry.setDrawRange(0,hidden?mesh.userData.groundIndices:Infinity);
-    }
-    windows.hideUpperFloor(hidden);lighting.hideUpperFloor(hidden);contact.hideUpperFloor(hidden);
+  function showStoreysThrough(level){
+    visibleLevel=level;
+    for(const mesh of upperFloor)showThrough(mesh,level);
+    windows.showStoreysThrough(level);lighting.showStoreysThrough(level);contact.showStoreysThrough(level);
   }
+  function hideUpperFloor(hidden){showStoreysThrough(hidden?0:Infinity);}
   function night(enabled){lighting.dayNight(enabled);}
   function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();doors.dispose();windows.dispose();lighting.dispose();contact.dispose();group.removeFromParent();}
-  return {group,roofs,get upperFloorHidden(){return upperFloorHidden;},furnitureInstances,windows,doors,lighting,hideRoofs,hideUpperFloor,homeShadows,realShadows,night,dispose,applyVisualTheme,
+  return {group,roofs,get upperFloorHidden(){return visibleLevel===0;},get visibleLevel(){return visibleLevel;},showStoreysThrough,furnitureInstances,windows,doors,lighting,hideRoofs,hideUpperFloor,homeShadows,realShadows,night,dispose,applyVisualTheme,
     setContactShading:contact.setStrength,contactStats:contact.stats,updateContactVisibility:contact.updateVisibility,
     pickDoor:(ray,walking)=>doors.pick(ray,doorBlockers,walking),
     pickWindow:ray=>windows.pick(ray,solid),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,solid),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};

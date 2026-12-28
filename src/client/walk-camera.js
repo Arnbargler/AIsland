@@ -1,5 +1,5 @@
-import {STOREY_HEIGHT,stairHeight} from '../shared/storeys.js';
-import {span,expanded} from '../shared/planar.js';
+import {STOREY_HEIGHT,stairHeight,straightRise} from '../shared/storeys.js';
+import {span,expanded,contains} from '../shared/planar.js';
 export const WALK_EYE_HEIGHT=1.65,WALK_RADIUS=.24;
 const CELL=8,EPS=.00001,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const key=(x,z)=>x+':'+z;
@@ -31,8 +31,7 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
     visit(p.minX,p.minZ,p.maxX,p.maxZ,(x,z)=>{const k=key(x,z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);});
   }
   for(const r of rectangles)indexSolid(r);
-  // Floor changes are possible only across the open half landing. Index
-  // stairwells alongside walls so looking up the grade is a local query.
+  // Index stairwells alongside walls so looking up a grade stays local.
   const stairCells=new Map();
   for(const {stairs:s,bounds:r,yard} of buildings){
     if(yard)for(const part of yard.solids)indexSolid(part);
@@ -50,6 +49,15 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
       const dx=x-s.origin.x,dz=z-s.origin.z;
       const u=dx*s.right.x+dz*s.right.z,v=dx*s.front.x+dz*s.front.z;
       if(u<s.minX||u>s.maxX||v<s.minZ||v>s.maxZ)continue;
+      if(s.straight){
+        // Stacked runs share a footprint. Continue on the grade nearest
+        // the previous foot height, both climbing and descending.
+        const rise=straightRise(s,v);
+        const flight=clamp(Math.round((elevation-rise)/STOREY_HEIGHT),0,s.flights-1);
+        elevation=flight*STOREY_HEIGHT+rise;
+        level=Math.round(elevation/STOREY_HEIGHT);
+        return;
+      }
       level=Number(u>(s.minX+s.maxX)/2);
       elevation=stairHeight(s,v,level);
       return;
@@ -60,22 +68,27 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
     if(!within(x,z)||!within(nx,nz)||(!level&&doors?.blocked(x,z,nx,nz,radius)))return false;
     return !visit(x,z,nx,nz,(ix,iz)=>cells.get(key(ix,iz))?.some(r=>r.level===level&&intersects(x,z,nx,nz,r)));
   }
-  function drop(x,z){
-    level=0;elevation=0;
-    const result=nearest(x,z);
+  function drop(x,z,inspectionLevel=0){
+    // A cutaway can open directly on the inspected floor, but only over
+    // an existing slab. Orbit views outside the shell still drop to grade.
+    const floor=inspectionLevel>0&&Number.isFinite(inspectionLevel)&&
+      buildings.find(b=>b.storeys>inspectionLevel&&contains(b.bounds,x,z));
+    level=floor?inspectionLevel:0;elevation=level*STOREY_HEIGHT;
+    const result=nearest(x,z,floor?.bounds);
     if(result)surface(result.x,result.z);
     return result;
   }
-  function nearest(x,z){
+  function nearest(x,z,footprint){
+    const available=(x,z)=>(!footprint||contains(footprint,x,z,-radius))&&clear(x,z);
     x=clamp(x,b.minX,b.maxX);z=clamp(z,b.minZ,b.maxZ);
-    if(clear(x,z))return {x,z};
+    if(available(x,z))return {x,z};
     // Preserve the camera's ground projection when clear; otherwise try
     // nearby free points at progressively increasing radial distances.
     for(let r=.25;r<=24;r+=.25){
       const n=Math.max(16,Math.ceil(2*Math.PI*r/.25));
       for(let i=0;i<n;i++){
         const a=2*Math.PI*i/n,nx=x+Math.cos(a)*r,nz=z+Math.sin(a)*r;
-        if(clear(nx,nz))return {x:nx,z:nz};
+        if(available(nx,nz))return {x:nx,z:nz};
       }
     }
     return null;
@@ -106,8 +119,8 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
   }
   return {clear,drop,step,get elevation(){return elevation;},get level(){return level;},approach:doors?.approach};
 }
-export function createWalkCamera(space,origin,direction,heightAt=()=>0){
-  const p=space.drop(origin.x,origin.z);if(!p)return null;
+export function createWalkCamera(space,origin,direction,heightAt=()=>0,inspectionLevel=0){
+  const p=space.drop(origin.x,origin.z,inspectionLevel);if(!p)return null;
   let x=p.x,z=p.z,baseY=heightAt(p.x,p.z)+(space.elevation??0),yaw=Math.hypot(direction.x,direction.z)>1e-8?Math.atan2(direction.x,-direction.z):0,pitch=0;
   function look(dx,dy){yaw+=dx*.004;pitch=clamp(pitch-dy*.004,-Math.PI*.475,Math.PI*.475);}
   // Moving the mouse right turns right; positive pitch looks up. Walking is level

@@ -108,7 +108,7 @@ function plotGeometry(raw,e){
   }
   return {id:raw.id,road:raw.road,bounds:box(),profile,side,frontageDistance:mid,footprint:box(2),entrance:at(0,-2),sidewalkPort:{x:port.x,z:port.z},frame:{origin,front,right,width:raw.width,depth:raw.depth},roadFront:{x:pose.x,z:pose.z}};
 }
-export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,irregularRoads=false,mediumHomes=0,shopRandom=random,mediumShops=0){
+export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,irregularRoads=false,mediumHomes=0,shopRandom=random,mediumShops=0,smallApartments=0){
   if(size<120)error('street maps require at least 120 m');
   const margin=R+18+4,n=Math.max(2,Math.floor((size-2*margin)/115)+1);
   const axis=()=>Array.from({length:n},(_,i)=>Math.round((-size/2+margin+i*(size-2*margin)/(n-1)+(i>0&&i<n-1?(random()-.5)*12:0))*100)/100);
@@ -140,7 +140,7 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
   const driveSites=destinations.length?reserveDestinationLots(nodes,edges,lots,size,destinations,roadFrames):[];
   const result={profile:'main-street-v2',nodes,edges,lots};
   if(shops||mediumShops)result.buildings=selectShopPlacements(result,shops,P,roadFrames,shopRandom,mediumShops,extraWidth,driveSites);
-  if(homes||mediumHomes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random,mediumHomes,extraWidth)];
+  if(homes||mediumHomes||smallApartments)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random,mediumHomes,extraWidth,smallApartments)];
   return result;
 }
 

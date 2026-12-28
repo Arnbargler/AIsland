@@ -334,7 +334,20 @@ function pickupLanding(){
   const model=serviceShelf();
   return {...model,id:'pickup-landing-v1',width:model.width*.65,parts:model.parts.map(p=>({...p,minX:p.minX*.65,maxX:p.maxX*.65})),slots:[]};
 }
+// A two-place dining set has a smaller footprint than the family table.
+// Stand in the aisle beside the chair to eat, clear of the table foot.
+const bistro=cafeTable();
 const additions=[
+  {...bistro,id:'breakfast-table-v1',slots:[slot('eat','eat',0,.90,0,-1)]},
+  {id:'shower-v1',movable:false,width:.94,depth:.90,slots:[slot('bathe','bathe',0,.97,0,-1)],parts:[
+    box('tray','porcelain',-.47,.02,-.45,.47,.10,.45),
+    box('drain','register-metal',-.06,.10,-.06,.06,.107,.06),
+    box('back','porcelain',-.47,.10,-.45,.47,2.14,-.405),
+    box('screen','porcelain',-.47,.10,-.405,-.435,2.05,.45),
+    box('riser','cooler-metal',-.022,.96,-.38,.022,2.04,-.337),
+    box('mixer','register-metal',-.14,.92,-.41,.14,1.01,-.30),
+    box('arm','cooler-metal',-.022,2,-.38,.022,2.04,.02),
+    box('head','cooler-metal',-.115,1.96,-.10,.115,2,.12)]},
   coffeeCounter(),cafeTable(),restaurantTable(),hostCounter(),commercialKitchen(),serviceShelf(),orderCounter(true),orderCounter(false),pickupLanding(),windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
   {...double,id:'double-bed-v2',slots:[slot('sleep-left','sleep',-1.31,.31,1,0),slot('sleep-right','sleep',1.31,.31,-1,0)]},
   ...[-1,1].map(d=>({...single,id:'single-'+(d<0?'left':'right')+'-v1',width:1.04,
@@ -384,6 +397,13 @@ export function compileFurniture(placements,building,seed=42){
     const level=p.level??0;
     if(Object.hasOwn(p,'level')&&(p.level!==level||!Number.isInteger(level)||level<0||level>=(building.storeys??1)))fail('storey '+p.id);
     const layer=level?{level}:{};
+    // Derive a tenant's resources from the containing studio, including
+    // furniture explicitly repositioned in an authored map.
+    if(building.units){
+      const unit=building.units.find(u=>u.level===level&&p.x>=u.minX&&p.x<=u.maxX&&p.z>=u.minZ&&p.z<=u.maxZ);
+      if(!unit)fail('outside residential unit '+p.id);
+      layer.unit=building.id+':unit:'+unit.id;
+    }
     const keys=[...(Object.hasOwn(p,'level')?['level']:[]),'id','model','x','z','rotation',...(model.stock?['stock']:[]),...(Object.hasOwn(p,'appearance')?['appearance']:[])];
     if(Object.keys(p).length!==keys.length||!keys.every(k=>Object.hasOwn(p,k))||(model.stock&&!model.stock.includes(p.stock)))fail('fields/stock '+p.id);
     ids.add(p.id);
@@ -399,7 +419,7 @@ export function compileFurniture(placements,building,seed=42){
     const slots=model.slots.map(s=>({...layer,id:uid+':'+s.id,furniture:uid,role:s.role,...(s.job?{job:s.job}:{}),position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
     // Instance pose and model remain independent from the building shell. Later
     // live movement will update the authoritative pose and revalidate access.
-    const appearance=compileFurnitureFinishes(building,p,model.parts,seed);
+    const appearance=compileFurnitureFinishes(building,p,model.parts,seed,layer.unit);
     const mount=model.lamp;
     const lamp=mount&&{model:mount.model,baseY:model.parts.find(part=>part.id==='top').maxY,
       position:transform(pose,mount.x,mount.z),control:transform(pose,...(mount.control??[mount.x,mount.z])),

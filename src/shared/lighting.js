@@ -23,14 +23,17 @@ function findRoom(rooms,x,z,level=0){
 }
 export function roomAt(b,x,z,level=0){return b.lighting&&findRoom(b.lighting.rooms,x,z,level);}
 export function compileLighting(b,recipe){
-  const unit=b.id+':unit:0',circuits=[],switches=[],fixtures=[];
-  const rooms=(b.rooms??[{id:'shop',minX:-recipe.width/2,maxX:recipe.width/2,minZ:-recipe.depth,maxZ:0}]).map(r=>({...r,id:unit+':room:'+r.id,room:r.id}));
+  const prefix=b.id+':unit:',unit=prefix+(b.units?'common':'0'),circuits=[],switches=[],fixtures=[];
+  const rooms=(b.rooms??[{id:'shop',minX:-recipe.width/2,maxX:recipe.width/2,minZ:-recipe.depth,maxZ:0}]).map(r=>{
+    const owner=r.unit?prefix+r.unit:unit;
+    return {...r,id:owner+':room:'+r.id,room:r.id,unit:owner};
+  });
   const home=b.kind==='home';
   const ceiling=recipe.ceilingHeight??(home?recipe.parts.find(p=>p.kind==='gable').minY:recipe.parts.find(p=>p.id==='roof-slab').minY);
-  function control(key,kind,label,room,initial,sw){
-    const id=unit+':lights:'+key,role=kind==='porch'?'outside':'inside';
-    circuits.push({id,unit,kind,role,room,label,initial});
-    switches.push({id:unit+':switch:'+key,circuit:id,unit,kind,role,room,label,building:b.id,...sw});
+  function control(key,kind,label,room,initial,sw,owner=unit){
+    const id=owner+':lights:'+key,role=kind==='porch'?'outside':'inside';
+    circuits.push({id,unit:owner,kind,role,room,label,initial});
+    switches.push({id:owner+':switch:'+key,circuit:id,unit:owner,kind,role,room,label,building:b.id,...sw});
     return id;
   }
   function plate({x,z,level=0,approach,normal:[nx,nz]=[0,-1]}){
@@ -42,11 +45,11 @@ export function compileLighting(b,recipe){
   // Their positions follow the plan independently of the entrance offset.
   for(const sw of recipe.lightControls){
     const r=rooms.find(room=>room.room===sw.room);
-    const circuit=control(home?'ceiling:'+r.room:r.room==='shop'?'inside':'inside:'+r.room,'ceiling',sw.label,r.id,!home,plate(sw));
+    const circuit=control(home?'ceiling:'+r.room:r.room==='shop'?'inside':'inside:'+r.room,'ceiling',sw.label,r.id,sw.initial??!home,plate(sw),r.unit);
     const spots=sw.ceilings??[sw.ceiling??[(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2]];
     if(!spots.length||spots.length>FIXTURES_PER_ROOM)throw Error('Invalid ceiling count in '+recipe.id);
     for(const [i,[x,z]] of spots.entries()){
-      fixtures.push({id:r.id+':ceiling:'+i,circuit,unit,room:r.id,model:'ceiling',...(r.level?{level:r.level}:{}),local:{x,y:ceiling-.11+(r.level??0)*STOREY_HEIGHT,z},
+      fixtures.push({id:r.id+':ceiling:'+i,circuit,unit:r.unit,room:r.id,model:'ceiling',...(r.level?{level:r.level}:{}),local:{x,y:ceiling-.11+(r.level??0)*STOREY_HEIGHT,z},
         position:localPoint(b,x,z),direction:{x:0,y:-1,z:0},...LIGHT_MODELS.ceiling});
     }
   }
@@ -72,7 +75,7 @@ export function compileLighting(b,recipe){
     const count=furnished.get(room?.id)??0;
     if(!room||count>=FIXTURES_PER_ROOM-1)throw Error('Invalid lamp placement: expected a room with an unused lamp position, '+f.id);
     furnished.set(room.id,count+1);
-    const key='lamp:'+f.placement,fixture=unit+':'+key;
+    const key='lamp:'+f.placement,fixture=room.unit+':'+key;
     // Name a matching pair by position in the plan for the resident
     // inspector. Stable IDs stay attached to the movable furniture.
     const other=count&&fixtures.find(v=>v.room===room.id&&v.model===model);
@@ -87,8 +90,8 @@ export function compileLighting(b,recipe){
       switches.find(s=>s.circuit===other.circuit).label=prior;
     }
     const circuit=control(key,'lamp',label,room.id,false,{fixture,support:f.id,...(f.level?{level:f.level}:{}),position:mount.control,
-      local:toLocal(b,mount.control,local.y),approach});
-    fixtures.push({id:fixture,circuit,unit,model,room:room.id,support:f.id,...(f.level?{level:f.level}:{}),baseY,local,position,
+      local:toLocal(b,mount.control,local.y),approach},room.unit);
+    fixtures.push({id:fixture,circuit,unit:room.unit,model,room:room.id,support:f.id,...(f.level?{level:f.level}:{}),baseY,local,position,
       direction:{x:0,y:-1,z:0},...light});
   }
   const windows=b.windows.map(w=>{

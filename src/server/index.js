@@ -34,13 +34,14 @@ const staticFiles=new Map([
   ['/shared/planar.js','src/shared/planar.js'],['/shared/road-path.js','src/shared/road-path.js'],['/shared/junctions.js','src/shared/junctions.js'],['/shared/streets.js','src/shared/streets.js'],['/shared/drive-through.js','src/shared/drive-through.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/shared/lighting.js','src/shared/lighting.js'],['/lighting-view.js','src/client/lighting-view.js'],['/local-lights.js','src/client/local-lights.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
   ['/door-mesh.js','src/client/door-mesh.js'],['/door-view.js','src/client/door-view.js'],['/shared/doors.js','src/shared/doors.js'],
-  ['/building-controls.js','src/client/building-controls.js'],
+  ['/building-controls.js','src/client/building-controls.js'],['/cutaway.js','src/client/cutaway.js'],
   ['/shared/yard-paths.js','src/shared/yard-paths.js'],
   ['/shared/backyards.js','src/shared/backyards.js'],['/backyard-view.js','src/client/backyard-view.js'],['/garden-plants.js','src/client/garden-plants.js'],
   ['/shared/medium-houses.js','src/shared/medium-houses.js'],['/shared/medium-shells.js','src/shared/medium-shells.js'],
   ['/shared/shell-kit.js','src/shared/shell-kit.js'],['/shared/storeys.js','src/shared/storeys.js'],
   ['/shared/shop-signs.js','src/shared/shop-signs.js'],['/loaf.js','src/client/loaf.js'],
   ['/shared/small-shops.js','src/shared/small-shops.js'],['/shared/shop-shells.js','src/shared/shop-shells.js'],['/shared/shop-interiors.js','src/shared/shop-interiors.js'],
+  ['/shared/small-apartments.js','src/shared/small-apartments.js'],
   ['/shared/small-houses.js','src/shared/small-houses.js'],['/shared/small-shells.js','src/shared/small-shells.js'],
   ['/shared/interior-paths.js','src/shared/interior-paths.js'],
   ['/theme-loader.js','src/client/theme-loader.js'],['/shared/visual-themes.js','src/shared/visual-themes.js'],
@@ -330,7 +331,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','medium-shops','homes','medium-homes','activities','residents','life','clock-rate','daylight-hours','twilight-hours','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','medium-shops','homes','medium-homes','small-apartments','activities','residents','life','clock-rate','daylight-hours','twilight-hours','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
@@ -347,6 +348,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const customHomes=value('homes')!==undefined||value('medium-homes')!==undefined;
   const homes=Number(customHomes?value('homes',0):defaults.homes??0);
   const mediumHomes=Number(customHomes?value('medium-homes',0):defaults.mediumHomes??0);
+  const smallApartments=Number(value('small-apartments',0));
   const activityOption=String(value('activities',defaults.activities&&(shops+mediumShops)>0?'1':'0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
   const freeOption=String(value('free-walking',defaults.freeWalking?'1':'0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
@@ -356,7 +358,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const curveOption=String(value('curved-roads',defaults.curvedRoads?'1':'0'));if(!['0','1'].includes(curveOption))throw Error('Use --curved-roads=0 or 1');
   const config=validateConfig({life:lifeOption==='1',clockRate:Number(value('clock-rate',DEFAULT_CLOCK_RATE)),irregularRoads:irregularOption==='1',curvedRoads:curveOption==='1',freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
     daylightHours:Number(value('daylight-hours',DEFAULT_DAYLIGHT_HOURS)),twilightHours:Number(value('twilight-hours',DEFAULT_TWILIGHT_HOURS)),
-    publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,mediumShops,homes,mediumHomes,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
+    publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,mediumShops,homes,mediumHomes,smallApartments,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');
   return {config,host:value('host',city?'0.0.0.0':hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};

@@ -31,7 +31,13 @@ const contemporary={
   'persimmon':{surface:'home-wood',color:0xde621c},
   'pale-mint':{surface:'home-wood',color:0x96c6af},
   'marigold':{surface:'home-wood',color:0xf5ac19},
-  'fired-brick':{surface:'home-brick',color:0xb65336}
+  'fired-brick':{surface:'home-brick',color:0xb65336},
+  'limestone-ashlar':{surface:'home-ashlar',color:0xe8cca6},
+  'blackened-bronze':{surface:'home-wood',color:0x2c2723},
+  'walnut-golden':{surface:'home-walnut',color:0xa1693e},
+  'walnut-natural':{surface:'home-walnut',color:0x915636},
+  'walnut-smoked':{surface:'home-walnut',color:0x79482e},
+  'walnut-red':{surface:'home-walnut',color:0x944e2c}
 };
 export const HOME_FINISHES=freeze({
   ...contemporary,
@@ -93,7 +99,16 @@ export const HOME_EXTERIORS=freeze({
   coastal:trim('siding-white','marine-teal','cedar-honey','deep-teal','ink-blue','paint-white'),
   woodland:trim('pine','pale-ash','cedar-honey','marigold','paint-cream','honey-oak')
 });
+// A fixed exterior keeps its masonry even on authored placements. Leave
+// the random house schemes and their original seeded ordering untouched.
+const fixedExteriors=freeze({
+  'limestone-walnut':{
+    ...trim('limestone-ashlar','walnut-natural','walnut-natural','honey-oak','blackened-bronze'),
+    cover:'ink-seam',deck:'stain-walnut'
+  }
+});
 const exteriorIds=Object.keys(HOME_EXTERIORS);
+const walnut=Object.keys(HOME_FINISHES).filter(id=>HOME_FINISHES[id].surface==='home-walnut');
 const seams=['bronze-seam','spruce-seam','ink-seam'];
 const roofs=[...seams,'roof-charcoal','roof-brown','roof-slate-green','roof-grey'];
 // Authored maps can also specify standing-seam metal on a wall.
@@ -132,15 +147,21 @@ function overrides(o,keys,name){
 // Old authored maps omit appearance and get a deterministic palette.
 export function compileHomeFinishes(b,seed,authored={}){
   record(authored,['palette','roles','windows','shell','rooms'],'appearance');
-  const palettes=b.style?HOME_EXTERIORS:HOME_PALETTES;
+  const fixed=b.exterior;
+  const palettes=fixed?fixedExteriors:b.style?HOME_EXTERIORS:HOME_PALETTES;
   const pinned=Object.hasOwn(authored,'palette');
-  const palette=pinned?authored.palette:b.style?exteriorIds[windowHash(seed,b.id+':exterior-v1:walls')%exteriorIds.length]:
-    paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
-  if(typeof palette!=='string'||!Object.hasOwn(palettes,palette))fail('palette');
+  let palette=pinned?authored.palette:fixed;
+  if(!pinned&&!fixed){
+    palette=b.style?exteriorIds[windowHash(seed,b.id+':exterior-v1:walls')%exteriorIds.length]:
+      paletteIds[windowHash(seed,b.id+':home-finish-v1')%paletteIds.length];
+  }
+  if(typeof palette!=='string'||!Object.hasOwn(palettes,palette)||(fixed&&palette!==fixed))fail('palette');
   const roleOverrides=Object.hasOwn(authored,'roles')?authored.roles:{};
   overrides(roleOverrides,b.style?exteriorTrim:roleIds,'roles');
   const roles={...palettes[palette]};
-  if(b.style&&!pinned)varyTrim(b,seed,roles);
+  if(fixed==='limestone-walnut'){
+    roles.accent=roles.entry=walnut[windowHash(seed,b.id+':walnut-stain')%walnut.length];
+  }else if(b.style&&!fixed&&!pinned)varyTrim(b,seed,roles);
   Object.assign(roles,roleOverrides);
   const windowOverrides=Object.hasOwn(authored,'windows')?authored.windows:{};
   record(windowOverrides,b.windows.map(w=>w.part),'windows');
@@ -153,6 +174,7 @@ export function compileHomeFinishes(b,seed,authored={}){
     record(shellOverrides,['cladding','accent','entry','cover'],'shell');
     for(const [role,id] of Object.entries(shellOverrides)){
       if(!(role==='cover'?roofs:wallIds).includes(id))fail('shell.'+role);
+      if(fixed&&HOME_FINISHES[id].surface!==HOME_FINISHES[roles[role]].surface)fail('shell.'+role);
       roles[role]=id;
     }
     return {appearance:Object.freeze({palette,roles:Object.freeze(roles),rooms:compileRoomFinishes(b,seed,Object.hasOwn(authored,'rooms')?authored.rooms:{})}),windows};

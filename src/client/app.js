@@ -175,9 +175,10 @@ function toggleWalk(){
     for(const p of c?.lamps??[])rectangles.push({minX:p.x-LAMP_BASE_RADIUS,maxX:p.x+LAMP_BASE_RADIUS,minZ:p.z-LAMP_BASE_RADIUS,maxZ:p.z+LAMP_BASE_RADIUS});
     walkSpace=createWalkSpace(world.bounds,rectangles,undefined,buildingView?.doors,c?.buildings);
   }
+  const inspectionLevel=buildingView?.visibleLevel;
   if($('hideRoofs').checked)setRoofVisibility(false);
   camera.getWorldDirection(forward);
-  walk=createWalkCamera(walkSpace,camera.position,forward,groundHeight);
+  walk=createWalkCamera(walkSpace,camera.position,forward,groundHeight,inspectionLevel);
   if(!walk){curtainMessage('No clear ground nearby. Move the orbit camera and try again.');return;}
   controls.enabled=false;camera.near=.08;camera.updateProjectionMatrix();applyWalkPose();syncWalkUI();mouseLook.capture();
 }
@@ -234,34 +235,36 @@ function selectHomeDesign(){
   updateHomeViews();
 }
 function updateHomeViews(){
-  const {home:b,index,count}=buildingControls.current(),two=BUILDING_CATALOG[b?.recipe]?.storeys===2;
+  const {home:b,index,count}=buildingControls.current(),floors=BUILDING_CATALOG[b?.recipe]?.storeys??1;
   const finish=HOME_FINISHES[b?.appearance?.roles.cladding];
   $('homeFinishRow').hidden=!finish;
   $('nextHome').hidden=count<2;
   if(finish){
     const label=finish.surface==='home-siding-photo'?(finish.horizontal?'Horizontal siding':'Vertical siding'):
-      finish.surface==='home-brick'?'Brick':finish.surface==='home-wood'?'Wood':'Render';
+      finish.surface==='home-ashlar'?'Limestone & walnut':finish.surface==='home-brick'?'Brick':finish.surface==='home-wood'?'Wood':'Render';
     $('homeFinish').textContent=(index+1)+' / '+count+' · '+label;
   }
-  $('homeUpper').hidden=!two;
+  $('homeUpper').hidden=floors<2;
+  $('homeUpper').textContent=floors>2?'Middle floor':'Upper floor';
+  $('homeTop').hidden=floors<3;
   $('homeBackyard').hidden=!b?.yard;
-  $('homeInterior').textContent=two?'Ground floor':'Home interior';
+  $('homeInterior').textContent=floors>1?'Ground floor':'Home interior';
 }
-function setRoofVisibility(hidden,upper=false){
+function setRoofVisibility(hidden,level=0){
   $('hideRoofs').checked=hidden;
   buildingView?.hideRoofs(hidden);
-  buildingView?.hideUpperFloor(hidden&&!upper);dirty=true;
+  buildingView?.showStoreysThrough(hidden?level:Infinity);dirty=true;
   shadowDirty=true;localLights.invalidate();
 }
 function buildingClose(kind,view='front'){
   const b=selectedBuilding(kind);if(!b||(view==='yard'&&!b.yard))return;
   leaveWalk();follower.stop();
-  const upper=view==='upper',interior=upper||view==='interior';
+  const level=view==='top'?b.storeys-1:view==='upper'?1:0,interior=level>0||view==='interior';
   if(kind==='home')homeView=view;
   else shopView=view;
   const {width,depth,height:roofHeight}=BUILDING_CATALOG[b.recipe];
   const {x,z}=b.origin, f=b.front, r=b.right;
-  setRoofVisibility(interior,upper);
+  setRoofVisibility(interior,level);
   if(view==='yard'){
     // Look over the rear fence, with the house beyond the lawn.
     const {center:c,width:w,depth:d}=b.yard;
@@ -272,7 +275,7 @@ function buildingClose(kind,view='front'){
     // Keep the street at the bottom of the roof-free plan, with a
     // little extra space above the rear wall for the status bar.
     const height=Math.max(depth,width/camera.aspect)*1.38+1.9;
-    const base=upper?STOREY_HEIGHT:0;
+    const base=level*STOREY_HEIGHT;
     controls.target.set(x-f.x*depth*.56,base+.5,z-f.z*depth*.56);
     camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
   }else if(b.driveThrough){
@@ -283,7 +286,7 @@ function buildingClose(kind,view='front'){
     const side=fuel?-.58:.4;
     camera.position.set(controls.target.x+distance*f.x+distance*side*r.x,distance*.60,controls.target.z+distance*f.z+distance*side*r.z);
   }else{
-    const shop=kind==='shop',lift=b.stairs?1.7:0;
+    const shop=kind==='shop',lift=((b.storeys??1)-1)*1.7;
     const distance=Math.max(shop?9:10+lift*1.55,width*(shop?1.15:.94)/Math.min(1.3,camera.aspect));
     // Look past the nearest streetlamp instead of through its post.
     let offset=distance*(shop?.08:.22);
@@ -412,8 +415,12 @@ function setWorld(m){
   $('activities').checked=!!config.activities;$('residents').checked=!!config.residents;$('life').checked=!!config.life;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('freeWalking').checked=!!config.freeWalking;$('curvedRoads').checked=!!config.curvedRoads;$('irregularRoads').checked=!!config.irregularRoads;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   const total=(n,label)=>n+' '+label+(n===1?'':'s');
+  const apartments=homes.filter(b=>b.category==='small-apartment');
+  const housing=apartments.length?
+    [total(homes.length-apartments.length,'house'),total(apartments.reduce((n,b)=>n+b.units.length,0),'studio')]:
+    [total(homes.length,'home')];
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+
-    (streetView?' · '+[total(streetView.compiled.lots.length,'lot'),total(streetView.compiled.lamps.length,'lamp'),total(shops.length,'shop'),total(homes.length,'home')].join(' · '):'');
+    (streetView?' · '+[total(streetView.compiled.lots.length,'lot'),total(streetView.compiled.lamps.length,'lamp'),total(shops.length,'shop'),...housing].join(' · '):'');
   $('population').textContent='—';$('tickrate').textContent='—';$('received').textContent='—';
   inspector.reset(!!vehicleView);residentInspector.reset(!!(config.activities||config.pedestrianRecovery||config.residents));residentSlot=-1;residentRing.visible=false;
   decorateLighting();
@@ -450,7 +457,7 @@ function handleSnapshot(buffer){
     const match=haveFrame&&ids[i]===id;
     // Terrain plus any stair rise is interpolated with the same snapshots as X/Z.
     if(!match||current[j]!==x||current[j+1]!==z)surfaceBase[i]=groundHeight(x,z);
-    const y=surfaceBase[i]+(f.elevations?.[i]??0)/50;
+    const y=surfaceBase[i]+(f.elevations?f.elevations[i]/f.elevationUnits:0);
     previousHeight[i]=smooth&&match?currentHeight[i]:y;currentHeight[i]=y;
     previous[j]=smooth&&match?current[j]:x;previous[j+1]=smooth&&match?current[j+1]:z;previous[j+2]=smooth&&match?current[j+2]:angle;
     current[j]=x;current[j+1]=z;current[j+2]=angle;
@@ -552,7 +559,7 @@ function fleetSettings(defaults=false){
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
 $('layout').onchange=()=>fleetSettings(true);$('residents').onchange=()=>fleetSettings();$('freeWalking').onchange=()=>fleetSettings();
-function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),mediumShops:Number($('mediumShops').value),homes:Number($('homes').value),mediumHomes:Number($('mediumHomes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
+function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),mediumShops:Number($('mediumShops').value),homes:Number($('homes').value),mediumHomes:Number($('mediumHomes').value),smallApartments:Number($('smallApartments').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -587,6 +594,7 @@ $('nextHome').onclick=()=>{buildingControls.next();updateHomeViews();buildingClo
 $('homeClose').onclick=()=>buildingClose('home');
 $('homeInterior').onclick=()=>buildingClose('home','interior');
 $('homeUpper').onclick=()=>buildingClose('home','upper');
+$('homeTop').onclick=()=>buildingClose('home','top');
 $('homeBackyard').onclick=()=>buildingClose('home','yard');
 $('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('bendClose').onclick=bendClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('hideRoofs').onchange=()=>setRoofVisibility($('hideRoofs').checked);$('homeShadows').onchange=()=>{shadowDirty=true;};$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
@@ -621,8 +629,9 @@ const inspector=createTrafficInspector({
 });
 function centerSim(id,data,hideInside=true){
   leaveWalk();const i=simSlot(id),x=i>=0?current[i*3]:data.position.x,z=i>=0?current[i*3+1]:data.position.z;
-  if(hideInside&&data.building&&buildingView){setRoofVisibility(true);}
-  const y=i>=0?currentHeight[i]:groundHeight(x,z);controls.target.set(x,y,z);camera.position.set(x+7,y+13,z+7);controls.update();
+  const y=i>=0?currentHeight[i]:groundHeight(x,z);
+  if(hideInside&&data.building&&buildingView)setRoofVisibility(true,Math.max(0,Math.round((y-SURFACE_HEIGHT.floor)/STOREY_HEIGHT)));
+  controls.target.set(x,y,z);camera.position.set(x+7,y+13,z+7);controls.update();
 }
 const residentInspector=createResidentInspector({
   send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
@@ -641,9 +650,14 @@ const residentInspector=createResidentInspector({
 });
 const picker=new THREE.Raycaster(),cursor=new THREE.Vector2();
 const pickBase=new THREE.Vector3(),pickTop=new THREE.Vector3(),pickRayPoint=new THREE.Vector3(),pickSegmentPoint=new THREE.Vector3();
+function visibleWalkerHeight(){
+  return SURFACE_HEIGHT.floor+((buildingView?.visibleLevel??Infinity)+.5)*STOREY_HEIGHT;
+}
 function pickSim(ray){
+  const cutHeight=visibleWalkerHeight();
   let best=Infinity,id=0;
   for(let i=0;i<count;i++){
+    if(currentHeight[i]>cutHeight)continue;
     const x=current[i*3],z=current[i*3+1];pickBase.set(x,currentHeight[i]+.35*markerScale,z);pickTop.set(x,currentHeight[i]+1.35*markerScale,z);
     const distance=ray.distanceSqToSegment(pickBase,pickTop,pickRayPoint,pickSegmentPoint);
     const along=ray.origin.distanceToSquared(pickRayPoint);
@@ -713,12 +727,13 @@ function render(now){
   }
   const a=interpolation?Math.min(1,Math.max(0,(now-drawAt)/interval)):1;
   if(!walk){if(haveFrame)follower.update(ids,count,previous,current,a,controls.target,camera.position,previousHeight,currentHeight);controls.update();}
+  const cutHeight=visibleWalkerHeight();
   if(haveFrame&&(dirty||a<1)){
     for(let i=0,j=0;i<count;i++,j+=3){
       const x=previous[j]+(current[j]-previous[j])*a,z=previous[j+1]+(current[j+1]-previous[j+1])*a;
       // Capsule is yaw-symmetric; no need to ship arm/heading animation yet.
       const y=previousHeight[i]+(currentHeight[i]-previousHeight[i])*a;
-      const scale=buildingView?.upperFloorHidden&&y>SURFACE_HEIGHT.floor+STOREY_HEIGHT/2?0:markerScale;
+      const scale=y>cutHeight?0:markerScale;
       matrix.makeScale(scale,scale,scale);matrix.setPosition(x,y+.85*scale,z);mesh.setMatrixAt(i,matrix);
     }
     mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=a<1;
@@ -726,7 +741,7 @@ function render(now){
   const highlight=residentInspector.selected||follower.id;
   if(highlight&&haveFrame){
     const i=simSlot(highlight),j=i*3;
-    residentRing.visible=i>=0&&!(buildingView?.upperFloorHidden&&currentHeight[i]>SURFACE_HEIGHT.floor+STOREY_HEIGHT/2);
+    residentRing.visible=i>=0&&currentHeight[i]<=cutHeight;
     if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,previousHeight[i]+(currentHeight[i]-previousHeight[i])*a+.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
   }else residentRing.visible=false;
   const doors=buildingView?.doors,wasBlocked=doors?.obstructed;
@@ -806,7 +821,8 @@ function updateUI(){
         ['Bedtime lamp uses',l.bedroomLampUses??0],['Switch-offs stopped at arrival',l.protectedOff??0],
         ['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim blind / curtain changes',l.curtainOperations]]);
     }
-    $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],...(b.shops?shopDesignCounts:[]),['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,['Home bed positions',b.bedSlots],
+    $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / residential buildings',b.shops+' / '+(b.homes??0)],...(b.shops?shopDesignCounts:[]),['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,
+      ...(b.smallApartments?[['Apartment buildings / units',b.smallApartments+' / '+b.apartmentUnits]]:[]),['Home bed positions',b.bedSlots],
       ...(b.gardens?[['Backyards / unfenced',b.gardens.yards+' / '+b.gardens.open],['Outdoor seats / garden plants',b.gardens.seats+' / '+b.gardens.plants]]:[]),
       ['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],...(s.doors?[['Doors open / held / total',[s.doors.open,s.doors.held,s.doors.total].join(' / ')],['Home doors left open / closed by others',s.doors.leftOpen+' / '+s.doors.closedByOthers]]:[]),['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / coverings closed',s.curtains.windows+' / '+s.curtains.closed],['Covering changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;

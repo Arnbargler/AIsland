@@ -1,3 +1,4 @@
+import {floorCounts,showThrough} from './cutaway.js';
 import * as THREE from 'three';
 import {transformPoint} from '../shared/buildings.js';
 import {CURTAIN_STYLES,curtainRegion,GLASS_OPACITY,CURTAIN_OPACITY} from '../shared/windows.js';
@@ -80,9 +81,10 @@ if (closedCurtain > 0.5) {
   };
   material.customProgramCacheKey=()=> 'aisland-window-curtain-v4';
   let disposed=false;
-  for(const level of [0,1])for(const b of buildings){
+  const storeys=buildings.reduce((n,b)=>Math.max(n,b.storeys??1),1);
+  for(let level=0;level<storeys;level++)for(const b of buildings){
+    if(level>=(b.storeys??1)||!b.windows?.length)continue;
     const key=Math.floor(b.origin.x/regionSize)+':'+Math.floor(b.origin.z/regionSize),parts=new Map(b.parts.map(p=>[p.id,p]));
-    if(!b.windows?.length)continue;
     if(!batches.has(key))batches.set(key,{positions:[],normals:[],uv:[],flags:[],regions:[],tints:[],indices:[],ids:[]});
     const batch=batches.get(key);
     for(const w of b.windows){
@@ -114,7 +116,7 @@ if (closedCurtain > 0.5) {
     for(const name of ['paneInside','paneOutside'])g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(batch.flags.length*3),3).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(batch.indices);g.computeBoundingBox();g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,material);mesh.userData.windowIds=batch.ids;
-    mesh.userData.groundCount=batch.ids.filter(id=>!windows.get(id).descriptor.level).length;batch.mesh=mesh;meshes.push(mesh);
+    mesh.userData.floorCounts=floorCounts(batch.ids,id=>windows.get(id).descriptor.level,6);batch.mesh=mesh;meshes.push(mesh);
     for(const id of batch.ids){const s=windows.get(id);s.attribute=g.getAttribute('curtainClosed');s.tintAttribute=g.getAttribute('curtainTint');s.inside=g.getAttribute('paneInside');s.outside=g.getAttribute('paneOutside');delete s.batch;}
   }
   if(!themeManaged&&windows.size)loader().then(t=>{if(!disposed){atlas.value=t;ready.value=1;onStatus('loaded');}}).catch(e=>{if(!disposed)onStatus('Window covering colour fallback: '+e.message);});
@@ -155,10 +157,6 @@ if (closedCurtain > 0.5) {
   }
   function night(level){darkness.value=level;}
   function dispose(){disposed=true;material.dispose();fallback.dispose();for(const mesh of meshes)mesh.geometry.dispose();}
-  function hideUpperFloor(hidden){
-    for(const mesh of meshes){
-      mesh.geometry.setDrawRange(0,hidden?6*mesh.userData.groundCount:Infinity);
-    }
-  }
-  return {meshes,windows,material,hideUpperFloor,set,setLight,snapshot,pick,night,dispose,applyVisualTheme};
+  function showStoreysThrough(level){for(const mesh of meshes)showThrough(mesh,level);}
+  return {meshes,windows,material,showStoreysThrough,set,setLight,snapshot,pick,night,dispose,applyVisualTheme};
 }

@@ -22,6 +22,7 @@ export class Curtains{
     const k=this.k,l=k.street.net.links[k.walkLink[i]];
     if(l?.kind!=='interior'||l.building!==w.building||l.level!==w.level||l.flight)return Infinity;
     const x=k.x[i],z=k.z[i],b=this.buildings.get(w.building);let best=Infinity;
+    if(b.units&&k.residents?.people.get(k.id[i])?.home?.unitId!==w.unit)return Infinity;
     // Check the two curtain edges as well as the centre so that a broad
     // shopfront can be operated from a physically accessible end.
     for(const p of w.reachPoints){
