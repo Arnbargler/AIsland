@@ -39,6 +39,8 @@ In **G → Buildings on reset**, use sliders or exact numbers for **Small houses
 
 For a [lighting comparison on Thinker](docs/LIGHTING_CHECKS.md), keep High · 16 selected in G. **G → Local view → Instant light radius** adjusts how close the camera must be to a switch for immediate shadows. The browser remembers the setting, which defaults to 12 m. Set it to 0 m to compare normal fades. B reports the radius and separates camera rendering from shadow work.
 
+**G → [Surfaces and atmosphere](docs/ENVIRONMENT.md)** adjusts ground weathering, contact shading, distance haze and cloud cover. Toggle the group to compare a fixed view in **B**. Settings are local to this browser.
+
 **G → Headlights and brake lights** controls [vehicle lighting](docs/VEHICLE_LIGHTING.md). Try Night preview and compare Off, Fixtures only and Full. The default 30 m low beams illuminate pavement, traffic, pedestrians and lower walls. Both cars and buses have brake lights that work in daylight. Vehicle lights use **zero** of the 16 local shadow slots. **B → Vehicle lighting · browser** reports beam and fixture counts, obstruction, memory and CPU timing.
 
 [Exterior doors](docs/EXTERIOR_DOORS.md) swing inward at houses. In first person, click the panel within 1.5 m to open or close it. Most Sims shut the door behind them and will close a door left open by someone else. Cedar, Sage, Twin Gables and all four medium houses have single front doors. Each medium house also has an independently operated single back door with the same controls and closing behaviour. Clay has double doors. The bakery has one automatic glass door and Willow Foods and Roast King have two. Click any shop entrance to hold or release it. **B → Buildings** shows the shared counts.

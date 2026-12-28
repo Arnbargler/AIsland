@@ -2,6 +2,7 @@ import {backyardMeshes} from './backyard-view.js';
 import {vertices,polygon,rotate} from '../shared/planar.js';
 import * as THREE from 'three';
 import {makeGroundLighting} from './ground-lighting.js';
+import {makeGroundWeathering} from './ground-weathering.js';
 import {compileStreets,LAMP_BASE_RADIUS} from '../shared/streets.js';
 import {compileSurfaceRelief,elevation,SURFACE_HEIGHT} from '../shared/surface-relief.js';
 import {linkElevation} from '../shared/storeys.js';
@@ -148,7 +149,8 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   let disposed=false;
   const batches=new Map(Object.keys(fallback).map(id=>[id,batch()]));
   for(const p of relief.patches)top(batches.get(p.material),p);
-  for(const p of relief.walls())wall(batches.get(p.material),p);
+  const walls=relief.walls(),weather=makeGroundWeathering(world.bounds,walls,c.lanes,world.seed);
+  for(const p of walls)wall(batches.get(p.material),p);
   for(const [id,g] of batches){
     const mat=new THREE.MeshLambertMaterial({name:id,color:fallback[id]});materials.set(id,mat);group.add(meshOf(g,mat));
   }
@@ -167,7 +169,8 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   function showLots(visible){boundaries.visible=vacant.visible=visible;}
   showLots(false);
   const groundLights=makeGroundLighting(world.bounds);
-  for(const mesh of group.children)groundLights.decorate(mesh.material);
+  function decorateGround(m){groundLights.decorate(m);weather.decorate(m);}
+  for(const mesh of group.children)decorateGround(mesh.material);
   const gardens=backyardMeshes(c.buildings);
   for(const mesh of gardens)group.add(mesh);
   const iron=new THREE.MeshLambertMaterial({color:0x20292a});
@@ -245,11 +248,11 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
   function debug(walk,vehicle){walkDebug.visible=walk;vehicleDebug.visible=vehicle;}
 
   function applyVisualTheme(pack){
-    if(disposed)return;for(const [id,m] of materials){atlasMaterial(m,pack.street,id);groundLights.decorate(m);}
+    if(disposed)return;for(const [id,m] of materials){atlasMaterial(m,pack.street,id);decorateGround(m);}
     iron.color.setHex(pack.theme.materialColors['lamp-metal']??0x20292a);onTextureStatus('loaded');
   }
-  if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials){atlasMaterial(m,atlas,id);groundLights.decorate(m);}onTextureStatus('loaded');})
+  if(!options.themeManaged)atlasLoader().then(atlas=>{if(disposed)return;for(const [id,m] of materials){atlasMaterial(m,atlas,id);decorateGround(m);}onTextureStatus('loaded');})
     .catch(e=>{if(!disposed)onTextureStatus('Texture fallback: '+e.message);});
-  function dispose(){disposed=true;groundLights.dispose();const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
-  return {group,compiled:c,relief,night,debug,showLots,dispose,applyVisualTheme,lightSources,get lightVersion(){return lightVersion;},realShadows,groundLights,setCoverage:groundLights.setCoverage,groundWashes:lampWashes};
+  function dispose(){disposed=true;weather.dispose();groundLights.dispose();const gs=new Set(),ms=new Set();group.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());group.removeFromParent();}
+  return {group,compiled:c,relief,night,debug,showLots,dispose,applyVisualTheme,lightSources,setWeathering:weather.setWeathering,weatheringStats:weather.weatheringStats,get lightVersion(){return lightVersion;},realShadows,groundLights,setCoverage:groundLights.setCoverage,groundWashes:lampWashes};
 }

@@ -1,6 +1,14 @@
 # Handoff — 2026-12-28
 
-## Current milestone — overnight pedestrian follow-up
+## Current milestone — [surfaces and atmosphere](ENVIRONMENT.md)
+
+Pull and restart Colossus so it can serve the four new client modules. Reload Thinker and compare **G → Surfaces and atmosphere → Enable effects** at a fixed preview time. The starting values are 75% ground weathering, 80% contact shading, 35% haze and 40% cloud cover. Each browser remembers its choices. The client keeps the existing 16 local light slots on supported hardware, 12 m instant radius and capsule pedestrians. The simulation, traffic and snapshot protocol are unchanged.
+
+**B** includes effective settings, map sizes, contact counts before frustum culling, haze, sunlight transmission, frame intervals and optional whole-frame GPU samples. Export a comparison within 60 windows and skip windows marked `changedInWindow`. Heavy cloud cover adjusts the existing sun and hemisphere lights. Furniture and vehicle contact shading is an approximation with a 45–100 m fade.
+
+All 419 tests passed. Chromium software WebGL checks covered daylight, twilight, night, first person, interior cutaways, overcast and an AA rebuild. A seed-42 default city with 1,000 residents and 550 vehicles rendered with 16 slots and exported the new B data. Its 600 buildings shared 18 floor masks. A Burger World noon view used 719 camera draws with effects off and 725 with them on. This is one view in a live town. Frame pacing and GPU cost on Thinker remain to be measured.
+
+## Earlier milestone — overnight pedestrian follow-up
 
 The seed-42 overnight capture (1,000 residents, 550 vehicles, 24× clock, ~1.98M ticks) showed continuing vehicle throughput but long-lived interior pedestrian stalls and many failed life-route attempts. Eric Evans (#23) could not reach the left Burger World register because the right register's standing employee occupied the only staff aisle. This update leaves all vehicle traffic code, shop locations, exterior footprints, parking, light budget and physics unchanged.
 

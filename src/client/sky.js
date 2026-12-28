@@ -14,12 +14,63 @@ void main(){
   ray=position;
   ${project}
 }`;
+// One periodic, seeded R8 tile for the whole sky. Its mip chain avoids
+// shimmer where the projected cloud layer recedes toward the horizon.
+function cloudTexture(){
+  const size=256,field=new Float32Array(size*size);
+  let seed=1943056,weight=1,total=0;
+  for(let n=8;n<=size;n*=2){
+    const grid=new Float32Array(n*n);
+    for(let i=0;i<grid.length;i++){
+      seed=(1664525*seed+1013904223)>>>0;
+      grid[i]=seed/4294967296;
+    }
+    for(let y=0;y<size;y++){
+      const v=y*n/size,iy=Math.floor(v),row=iy*n,next=((iy+1)%n)*n;
+      const fy=v-iy,sy=fy*fy*(3-2*fy);
+      for(let x=0;x<size;x++){
+        const u=x*n/size,ix=Math.floor(u),right=(ix+1)%n;
+        const fx=u-ix,sx=fx*fx*(3-2*fx);
+        const a=grid[row+ix]*(1-sx)+grid[row+right]*sx,b=grid[next+ix]*(1-sx)+grid[next+right]*sx;
+        field[y*size+x]+=weight*(a*(1-sy)+b*sy);
+      }
+    }
+    total+=weight;weight*=.66;
+  }
+  const tile=new THREE.DataTexture(Uint8Array.from(field,x=>Math.round(x*255/total)),size,size,THREE.RedFormat);
+  tile.name='Cloud noise';tile.wrapS=tile.wrapT=THREE.RepeatWrapping;
+  tile.generateMipmaps=true;tile.minFilter=THREE.LinearMipmapLinearFilter;tile.magFilter=THREE.LinearFilter;
+  tile.needsUpdate=true;
+  return tile;
+}
+
+// The same projected density masks the stars in their vertex shader.
+// A rotated, smaller sample supplies wispy edges without a large texture.
+const cloudLayer=`
+uniform sampler2D cloudNoise;
+uniform vec2 cloudWind;
+uniform float cloudCover;
+vec2 cloudUV(vec3 dir){
+  return dir.xz*(.27/(.12+max(0.,dir.y)))+cloudWind;
+}
+float cloudField(vec2 p){
+  float mass=texture2D(cloudNoise,p).r;
+  float detail=texture2D(cloudNoise,vec2(p.x+p.y,p.x-p.y)*3.1).r;
+  return .82*mass+.18*detail;
+}
+float cloudOpacity(float density,float height){
+  float edge=.75-.49*cloudCover;
+  return smoothstep(edge-.095,edge+.105,density)*smoothstep(0.,.16,cloudCover)*smoothstep(.012,.18,height);
+}
+`;
 const skyFragment=`
 varying vec3 ray;
 uniform vec3 solar;
 uniform float daylight;
 uniform float warmth;
 uniform float sunlight;
+uniform float overcast;
+${cloudLayer}
 void main(){
   vec3 dir=normalize(ray);
   float height=max(0.0,dir.y);
@@ -39,6 +90,21 @@ void main(){
   vec3 radiance=mix(vec3(1.,.67,.27),vec3(1.,.94,.79),1.0-warmth);
   sky+=radiance*halo*(.34+.66*warmth)*sunlight;
   sky=mix(sky,vec3(1.,.98,.78),smoothstep(0.,.32,sunlight)*(1.-smoothstep(.014-width,.014+width,disc)));
+  if(cloudCover>0.){
+    vec2 p=cloudUV(dir);
+    float density=cloudField(p);
+    // The falloff toward the sun highlights exposed edges and cools the
+    // interiors. Keep some contrast even under a full overcast.
+    float shelter=texture2D(cloudNoise,p+.014*solar.xz).r;
+    float rim=clamp(.48+2.65*(density-shelter)-1.12*(density-.53),0.,1.);
+    float light=clamp(.82*rim+.29*toward*toward,0.,1.);
+    vec3 lit=mix(vec3(.42,.51,.63),vec3(1.02,1.,.97),light);
+    lit=mix(lit,vec3(1.,.49,.24)*(.4+.72*light),warmth*(.4+.58*toward));
+    lit*=1.-.22*overcast;
+    vec3 night=mix(vec3(.006,.009,.019),vec3(.019,.025,.045),light);
+    vec3 cloud=mix(night,lit,daylight);
+    sky=mix(sky,cloud,cloudOpacity(density,height)*(.89+.1*overcast));
+  }
   // Continue below the edge of the finite map without drawing sky overhead
   // colours directly underneath an orbiting camera.
   vec3 below=mix(vec3(.0024,.0044,.0116),vec3(.032,.063,.08),daylight);
@@ -67,15 +133,22 @@ function starField(){
 
 export function makeSky(){
   const group=new THREE.Group(),direction=new THREE.Vector3(0,1,0);
-  const uniforms={solar:{value:direction},daylight:{value:1},warmth:{value:0},sunlight:{value:1}};
+  const cloudUniforms={cloudNoise:{value:null},cloudWind:{value:new THREE.Vector2()},cloudCover:{value:0}};
+  const uniforms={...cloudUniforms,overcast:{value:0},solar:{value:direction},daylight:{value:1},warmth:{value:0},sunlight:{value:1}};
   const sky=new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.ShaderMaterial({
     uniforms,vertexShader:skyVertex,fragmentShader:skyFragment,side:THREE.BackSide,depthWrite:false,toneMapped:false
   }));
   const opacity={value:0};
   const stars=new THREE.Points(starField(),new THREE.ShaderMaterial({
-    uniforms:{strength:opacity},transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,
-    vertexShader:`attribute vec3 tint; attribute float diameter; varying vec3 starlight;
-      void main(){starlight=tint;gl_PointSize=diameter;${project}}`,
+    uniforms:{...cloudUniforms,strength:opacity},transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,
+    vertexShader:`${cloudLayer}
+      attribute vec3 tint; attribute float diameter; varying vec3 starlight;
+      void main(){
+        starlight=tint;
+        if(cloudCover>0.)starlight*=1.-cloudOpacity(cloudField(cloudUV(position)),position.y);
+        gl_PointSize=diameter;
+        ${project}
+      }`,
     fragmentShader:`uniform float strength; varying vec3 starlight;
       void main(){
         vec2 d=gl_PointCoord-.5;
@@ -93,16 +166,44 @@ export function makeSky(){
   const nightSky=new THREE.Color(0x7896be),daySky=new THREE.Color(0xe4f3f9),rose=new THREE.Color(0xffc69c);
   const nightGround=new THREE.Color(0x343848),dayGround=new THREE.Color(0x748177);
   const ivory=new THREE.Color(0xfff2dc),gold=new THREE.Color(0xff9645);
-  function update(state,sun,skyLight,streets){
+  const mist=new THREE.FogExp2(0,0);
+  const nightHorizon=new THREE.Color(.009,.017,.043),dayHorizon=new THREE.Color(.65,.81,.92);
+  const violet=new THREE.Color(.39,.115,.125),amber=new THREE.Color(1,.37,.085);
+  let haze=0,clouds=0,sunTransmission=1;
+  function setAtmosphere(settings){
+    const level=x=>Number.isFinite(x)?THREE.MathUtils.clamp(x,0,1):0;
+    haze=level(settings.haze);clouds=level(settings.clouds);
+    if(clouds&&!cloudUniforms.cloudNoise.value)cloudUniforms.cloudNoise.value=cloudTexture();
+  }
+  function atmosphereStats(){
+    return {haze,clouds,fogDensity:mist.density,hazeAt400m:1-Math.exp(-((400*mist.density)**2)),
+      sunTransmission,cloudSamples:cloudUniforms.cloudCover.value?3:0};
+  }
+  function update(state,sun,skyLight,streets,now=0,altitude=0){
     const {x,y,z,daylight,warm,direct}=state;
+    // Real seconds keep the wind gentle even at 120x civil speed. Wrap
+    // the large displacement over whole periods of both cloud octaves.
+    cloudUniforms.cloudWind.value.set((now/720000)%10,(now/2400000)%10);
+    cloudUniforms.cloudCover.value=streets?clouds:0;
+    const overcast=THREE.MathUtils.smoothstep(cloudUniforms.cloudCover.value,.56,1);
+    uniforms.overcast.value=overcast;
+    sunTransmission=1-.74*overcast;
+    // Match the sky opposite the sun. Thin the layer at altitude so the
+    // whole island stays legible in the high map view. Keep one fog object
+    // on street worlds even at zero to avoid recompiling lit materials.
+    const twilight=4*daylight*(1-daylight);
+    mist.color.lerpColors(nightHorizon,dayHorizon,daylight).lerp(violet,twilight*.82).lerp(amber,Math.max(twilight,warm*.74)*.15);
+    mist.density=streets ? .0022*haze*(1+.2*twilight)/Math.hypot(1,Math.max(0,altitude)/220) : 0;
     direction.set(x,y,z);
-    uniforms.daylight.value=daylight;uniforms.warmth.value=warm;uniforms.sunlight.value=direct;
+    uniforms.daylight.value=daylight;uniforms.warmth.value=warm;uniforms.sunlight.value=direct*sunTransmission;
     opacity.value=state.stars;stars.visible=state.stars>0;
     skyLight.color.lerpColors(nightSky,daySky,daylight).lerp(rose,warm*.58);
     skyLight.groundColor.lerpColors(nightGround,dayGround,daylight);
     skyLight.intensity=.27+((streets?1.65:2)-.27)*daylight*(1-warm*.25);
     sun.color.lerpColors(ivory,gold,warm);
-    sun.intensity=(streets?2.3:2.1)*direct;
+    skyLight.intensity+=overcast*.28*daylight;
+    sun.intensity=(streets?2.3:2.1)*direct*sunTransmission;
+    return streets?mist:null;
   }
-  return {group,update,direction};
+  return {group,update,direction,setAtmosphere,atmosphereStats};
 }

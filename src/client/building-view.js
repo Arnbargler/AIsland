@@ -1,4 +1,5 @@
 import {addLoaf} from './loaf.js';
+import {makeContactShading} from './contact-shading.js';
 import {SHOP_SIGNS,SIGN_ROWS} from '../shared/shop-signs.js';
 import * as THREE from 'three';
 import {STOREY_HEIGHT} from '../shared/storeys.js';
@@ -327,6 +328,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   for(const mesh of windows.meshes)if(mesh.userData.groundCount!==undefined)
     mesh.userData.groundIndices=mesh.userData.groundCount*6;
   lighting.attach(windows);group.add(lighting.group);for(const m of materials.values())lighting.decorate(m);
+  const contact=makeContactShading(buildings,options);group.add(contact.group);
   group.position.y=options.baseY??0;group.updateMatrixWorld(true);
   if(!options.themeManaged&&buildings.length)atlasLoader().then(atlas=>{
     if(disposed)return;for(const [id,m] of materials)if(textured.has(id)){lighting.unwrap(m);buildingMaterial(m,atlas,id);lighting.decorate(m);}onStatus('loaded');
@@ -378,11 +380,12 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
       if(mesh.isInstancedMesh)mesh.count=hidden?mesh.userData.groundInstances:mesh.instanceMatrix.count;
       else mesh.geometry.setDrawRange(0,hidden?mesh.userData.groundIndices:Infinity);
     }
-    windows.hideUpperFloor(hidden);lighting.hideUpperFloor(hidden);
+    windows.hideUpperFloor(hidden);lighting.hideUpperFloor(hidden);contact.hideUpperFloor(hidden);
   }
   function night(enabled){lighting.dayNight(enabled);}
-  function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();doors.dispose();windows.dispose();lighting.dispose();group.removeFromParent();}
+  function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();doors.dispose();windows.dispose();lighting.dispose();contact.dispose();group.removeFromParent();}
   return {group,roofs,get upperFloorHidden(){return upperFloorHidden;},furnitureInstances,windows,doors,lighting,hideRoofs,hideUpperFloor,homeShadows,realShadows,night,dispose,applyVisualTheme,
+    setContactShading:contact.setStrength,contactStats:contact.stats,updateContactVisibility:contact.updateVisibility,
     pickDoor:(ray,walking)=>doors.pick(ray,doorBlockers,walking),
     pickWindow:ray=>windows.pick(ray,solid),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,solid),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }

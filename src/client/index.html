@@ -19,6 +19,11 @@
     <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
     <p id="runInfo" class="muted">Waiting for server</p>
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
+    <div id="environmentPanel" hidden>
+      <div class="section-label">Surfaces and atmosphere · browser</div>
+      <dl id="environmentStats"></dl>
+      <p class="muted">Map sizes exclude mipmaps. Contact counts precede camera frustum culling. Compare the same view with effects on and off in G. GPU samples cover the whole frame.</p>
+    </div>
     <div class="section-label">Step timing diagnostics</div>
     <label class="check"><input id="timingProfile" type="checkbox"> Detailed timing (server-wide)</label>
     <p id="timingStatus" class="muted" role="status">Enable to measure where step time is spent. No reset needed.</p>
@@ -75,6 +80,21 @@
     <p id="instantLightRadiusHint" class="muted">Nearby switches skip the shadow fade. Set to 0 for normal fades.</p>
     <label class="check" id="homeShadowsRow" hidden><input id="homeShadows" type="checkbox" checked> Nearby sun shadows (daytime)</label>
     <p id="curtainTextureStatus" class="muted" role="status" hidden></p>
+    <section id="environmentControls" hidden>
+      <div class="section-label">Surfaces and atmosphere</div>
+      <div class="field">
+        <label class="check"><input id="environmentEnabled" type="checkbox" checked> Enable effects</label>
+        <button id="environmentDefaults" type="button" aria-label="Restore surface and atmosphere defaults">Defaults</button>
+      </div>
+      <div class="field"><label for="groundWeathering">Ground weathering</label><output id="groundWeatheringValue" for="groundWeathering"></output></div>
+      <input type="range" id="groundWeathering" min="0" max="100" step="1">
+      <div class="field"><label for="contactShading">Contact shading</label><output id="contactShadingValue" for="contactShading"></output></div>
+      <input type="range" id="contactShading" min="0" max="100" step="1">
+      <div class="field"><label for="distanceHaze">Distance haze</label><output id="distanceHazeValue" for="distanceHaze"></output></div>
+      <input type="range" id="distanceHaze" min="0" max="100" step="1">
+      <div class="field"><label for="cloudCover">Cloud cover</label><output id="cloudCoverValue" for="cloudCover"></output></div>
+      <input type="range" id="cloudCover" min="0" max="100" step="1">
+    </section>
     <div class="section-label">Sky and sunlight</div>
     <label class="check"><input id="movingSun" type="checkbox" checked> Moving sun</label>
     <label class="check"><input id="followClock" type="checkbox" checked> Follow world day/night</label>

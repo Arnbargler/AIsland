@@ -114,3 +114,21 @@ test('paired lenses use the beam anchors, include bus markers, fade to points an
   assert.ok(lamps.group.children.every(m=>!m.visible&&m.geometry.instanceCount===0));
   lamps.dispose();
 });
+
+test('vehicle contacts reuse the body pose without adding shadow casters or pick targets',t=>{
+  const v=makeVehicleView(1,0);t.after(()=>v.dispose());
+  v.capture(frame(1,400),true);v.capture(frame(3,400.2,{heading:.5}),true);v.render(.5);
+  const shadow=v.group.getObjectByName('Vehicle contact'),batch=v.shadowBatches[0];
+  assert.equal(shadow.instanceMatrix,batch.root.instanceMatrix);
+  assert.equal(shadow.count,1);
+  assert.equal(batch.parts.includes(shadow),false);
+  assert.equal(shadow.castShadow,false);
+  const hits=[];shadow.raycast(null,hits);assert.equal(hits.length,0);
+  v.setContactShading(.8);
+  assert.deepEqual(v.contactStats(),{strength:.8,instances:1,batches:1});
+  assert.equal(shadow.material.uniforms.strength.value,.8);
+  v.setContactShading(0);
+  assert.equal(shadow.parent.visible,false);
+  assert.deepEqual(v.contactStats(),{strength:0,instances:0,batches:0});
+  assert.equal(batch.root.visible,true);
+});

@@ -10,6 +10,45 @@ function instance(group,g,color,count){
   const o=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({color}),count);
   o.count=0;o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);o.frustumCulled=false;group.add(o);return o;
 }
+// A depth-tested footprint under each chassis, with a smaller contact at
+// each tyre. Share the body's exact interpolated matrix buffer, so turning,
+// braking and stationary vehicles need no additional pose upload or light.
+function contactMesh(body,profile,strength){
+  const {front,rear,width,wheelbase}=profile,halfLength=(front+rear)/2,center=(front-rear)/2;
+  const g=new THREE.PlaneGeometry(2*halfLength+1,width+1);
+  g.rotateX(-Math.PI/2);g.translate(center,.011,0);
+  const material=new THREE.ShaderMaterial({
+    uniforms:{strength,shape:{value:new THREE.Vector4(center,halfLength,width/2,wheelbase)}},
+    transparent:true,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    vertexShader:`
+      varying vec2 local;
+      varying float fade;
+      void main(){
+        vec4 pos=modelViewMatrix*instanceMatrix*vec4(position,1.);
+        local=position.xz;
+        fade=1.-smoothstep(45.,100.,length(pos.xyz));
+        gl_Position=projectionMatrix*pos;
+      }`,
+    fragmentShader:`
+      uniform vec4 shape;
+      uniform float strength;
+      varying vec2 local;
+      varying float fade;
+      void main(){
+        if(fade<=0.)discard;
+        vec2 offset=abs(local-vec2(shape.x,0.))-shape.yz+vec2(.53,.35);
+        float belly=1.-smoothstep(.02,.82,length(max(offset,vec2(0.))));
+        float axle=min(abs(local.x),abs(local.x-shape.w));
+        vec2 tyre=vec2(.78*axle,abs(local.y)-shape.z+.11);
+        float rubber=1.-smoothstep(.06,.38,length(tyre));
+        gl_FragColor=vec4(0.,0.,0.,(.48*belly+.34*rubber)*strength*fade);
+      }`
+  });
+  const m=new THREE.InstancedMesh(g,material,0);
+  m.instanceMatrix=body.instanceMatrix;m.frustumCulled=false;m.renderOrder=-2;
+  m.name='Vehicle contact';m.raycast=()=>{};
+  return m;
+}
 // Snapshots carry the stopped bit and a rear-axle position. Compare speeds
 // at the midpoints of two tick intervals, independent of network arrival
 // times, render interpolation and the island's accelerated civil clock.
@@ -24,6 +63,8 @@ function brakeState(p,q,dt){
 }
 export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PER_TYPE){
   const group=new THREE.Group(),batches=[],matrix=new THREE.Matrix4(),wheelMatrix=new THREE.Matrix4(),wheelOffset=new THREE.Matrix4(),color=new THREE.Color();
+  const contacts=new THREE.Group(),strength={value:0};
+  contacts.visible=false;group.add(contacts);
   for(const [name,profile] of Object.entries(VEHICLE_PROFILES)){
     const car=name==='car',MAX=Math.max(1,car?cars:buses),length=profile.front+profile.rear,center=(profile.front-profile.rear)/2,w=profile.width;
     const body=instance(group,box(length,car?.64:1.58,w,center,car?.60:1.13),car?0xffffff:0x426e64,MAX);
@@ -31,7 +72,8 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
     const roof=instance(group,box(car?1.95:length-.16,.16,w-(car?.20:.04),car?1.03:center,car?1.39:2.60),car?0xffffff:0xe9ddbd,MAX);
     const radius=car?.31:.39,wheelWidth=.22,geometry=new THREE.CylinderGeometry(radius,radius,wheelWidth,10);geometry.rotateX(Math.PI/2);
     const wheels=instance(group,geometry,0x24282a,MAX*4);
-    batches.push({body,glass,roof,wheels,profile,car,radius,wheelWidth,coloredIds:new Uint32Array(MAX)});
+    const contact=contactMesh(body,profile,strength);contacts.add(contact);
+    batches.push({body,glass,roof,wheels,profile,car,radius,wheelWidth,contact,coloredIds:new Uint32Array(MAX)});
   }
   // One selection outline, excluded from ordinary fleet batch counts.
   const outline=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([
@@ -84,8 +126,15 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
     }
     for(let i=0;i<2;i++){
       const b=batches[i],n=indexes[i];for(const m of [b.body,b.glass,b.roof]){m.count=n;m.instanceMatrix.needsUpdate=true;}
+      b.contact.count=n;b.contact.visible=n>0;
       b.wheels.count=n*4;b.wheels.instanceMatrix.needsUpdate=true;
     }
+  }
+  function setContactShading(value){
+    strength.value=Number.isFinite(value)?THREE.MathUtils.clamp(value,0,1):0;contacts.visible=strength.value>0;
+  }
+  function contactStats(){
+    return {strength:strength.value,instances:contacts.visible?count:0,batches:contacts.visible?batches.filter(b=>b.contact.count).length:0};
   }
   function pick(worldRay){
     let best=Infinity,id=0;
@@ -106,5 +155,5 @@ export function makeVehicleView(cars=MAX_VEHICLES_PER_TYPE,buses=MAX_VEHICLES_PE
   }
   const shadowBatches=batches.map(b=>({root:b.body,wheels:b.wheels,parts:[b.body,b.glass,b.roof,b.wheels],
     radius:Math.hypot(Math.max(b.profile.rear,b.profile.front),b.profile.width/2)}));
-  return {group,shadowBatches,capture,render,dispose,pick,poses:displayed,select(id){selected=id;if(!id)outline.visible=false;},pose(id){return displayed.find(p=>p.id===id);},get count(){return count;}};
+  return {group,shadowBatches,setContactShading,contactStats,capture,render,dispose,pick,poses:displayed,select(id){selected=id;if(!id)outline.visible=false;},pose(id){return displayed.find(p=>p.id===id);},get count(){return count;}};
 }
