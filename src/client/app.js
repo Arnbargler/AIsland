@@ -794,6 +794,7 @@ function updateUI(){
       ...Object.entries(l.avg).map(([key,value])=>[key+' (mean / below 25)',fmt(value,1)+' / '+l.low[key]]),
       ['Domestic travel',summary(l.travel)],['Using objects',summary(l.using)],['Started',summary(l.started)],['Completed',summary(l.finished)],
       ['Meals / conversation participants',l.meals+' / '+l.conversations],['Plans / unavailable / failed',l.plans+' / '+l.unavailable+' / '+l.planFailures],
+      ['Life route failure reasons',summary(l.planFailureReasons??{})],['Work commutes interrupted',summary(l.commuteInterruptions??{})],
       ['Completed / interrupted',l.completed+' / '+l.interrupted],['Decisions / budget per tick',l.decisions+' / '+l.decisionBudget],
       ['Scheduled decisions / use timers',l.decisionsQueued+' / '+l.dueActions],
       ['Current / peak overdue (game s)',fmt(l.oldestDecisionLagSeconds,1)+' / '+fmt(l.peakDecisionLagSeconds,1)]]);}
@@ -845,7 +846,8 @@ function updateUI(){
       ['Remembered destinations / skipped',r.rememberedDestinations+' / '+r.rememberedGoalSkips],
       ['Alternative route checks / installed',r.routeAttempts+' / '+r.routeChanges],
       ['No alternative / deferred',r.routeUnavailable+' / '+r.routeDeferred],
-      ['Destinations reconsidered',r.destinationsReconsidered]]);}
+      ['Destinations reconsidered',r.destinationsReconsidered],
+      ...(r.stalls??[]).map(w=>[(w.name??'Sim')+' #'+w.id+' · '+fmt(w.secondsWithoutProgress,1)+' s',w.activity+' · '+(w.building??w.link??'—')+' · '+(w.blocker?'Body ahead #'+w.blocker.id:w.rememberedBlocker?.blocker?'Remembered #'+w.rememberedBlocker.blocker:w.lastVeto??w.mode)+(w.lastPlanFailure?' · Last failed route: '+w.lastPlanFailure.reason:'')])]);}
     $('trafficPanel').hidden=!s.traffic;
     if(s.traffic){const v=s.traffic;rows('trafficStats',[
       ['Distribution',v.distribution??'centralized'],['Vehicles within 220 m of center',v.centerVehicles??'—'],

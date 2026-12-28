@@ -288,6 +288,38 @@ export class PedestrianRecovery {
     // Resume direct movement on the very next tick if a blocker clears.
     return false;
   }
+  // Reporting only: never feed the ranked list or ages into movement.
+  stallDetail(id,s){
+    const k=this.k,i=k.slots.get(id),link=this.net.links[k.walkLink[i]],a=k.activities?.people.get(id),person=k.residents?.people.get(id);
+    const memory=this.memory.inspect(id),remembered=memory?.obstructions.find(o=>o.link===link?.id);
+    const p=this.street.routes[i]?.[k.walkCursor[i]],x=k.x[i],z=k.z[i],g=k.grid;
+    let blocker=null,best=Infinity;
+    // Identify a body actually in the next short swept segment. A remembered
+    // obstacle is labelled separately; it need not be the current blocker.
+    if(p){
+      const d=Math.hypot(p.x-x,p.z-z),dx=d?(p.x-x)/d:0,dz=d?(p.z-z)/d:0,reach=Math.min(1.6,d);
+      for(let row=g.row(z-2.3);row<=g.row(z+2.3);row++)for(let col=g.col(x-2.3);col<=g.col(x+2.3);col++){
+        for(let j=g.head[row*g.width+col];j!==-1;j=g.next[j]){
+          if(j===i||g.verticallySeparate(i,j))continue;
+          const qx=k.x[j]-x,qz=k.z[j]-z,along=qx*dx+qz*dz,t=Math.min(reach,along);
+          if(along<=0||along>reach+D||Math.hypot(qx-dx*t,qz-dz*t)>=D+.025)continue;
+          if(along<best||along===best&&k.id[j]<blocker.id){
+            best=along;const b=k.residents?.people.get(k.id[j]);
+            blocker={id:k.id[j],name:b?b.firstName+' '+b.lastName:null,stationary:!k.active[j],activity:k.activities?.people.get(k.id[j])?.kind??null};
+          }
+        }
+      }
+    }
+    return {id,name:person?person.firstName+' '+person.lastName:null,secondsWithoutProgress:(k.tick-s.lastForward)/k.config.hz,
+      mode:s.mode,link:link?.id??null,building:link?.building??null,position:{x,z},destinationBuilding:a?.venue??null,
+      activity:a?.kind??'outdoor',phase:a?.phase??'moving',blocker,rememberedBlocker:remembered??null,
+      lastVeto:s.lastDirectVeto??null,lastPlanFailure:k.life?.people.get(id)?.lastPlanFailure??null};
+  }
+  longestStalls(limit=10){
+    const k=this.k;
+    return [...this.states].filter(([id,s])=>k.active[k.slots.get(id)]&&(k.tick-s.lastForward)/k.config.hz>=this.policy.stalledAfter)
+      .sort((a,b)=>a[1].lastForward-b[1].lastForward||a[0]-b[0]).slice(0,limit).map(([id,s])=>this.stallDetail(id,s));
+  }
   stats(){
     const k=this.k,p=this.policy;let tracked=0,stalled=0,yielding=0,retreating=0,longest=0;
     for(const [id,s] of this.states){
@@ -297,11 +329,11 @@ export class PedestrianRecovery {
       if(s.retreat)retreating++;longest=Math.max(longest,age);if(age>=p.stalledAfter)stalled++;
       if(s.holdUntil>k.tick)yielding++;
     }
-    return {...this.counters,...this.scheduler.stats(k.config.hz),...this.memory.stats(),tracked,stalled,yielding,retreating,longestNoProgressSeconds:longest};
+    return {...this.counters,...this.scheduler.stats(k.config.hz),...this.memory.stats(),tracked,stalled,yielding,retreating,longestNoProgressSeconds:longest,stalls:this.longestStalls()};
   }
   inspect(id){
     const k=this.k,s=this.states.get(id),memory=this.memory.inspect(id),wait=this.scheduler.wait(id);
-    return s||memory?{mode:s?.mode??'normal',secondsWithoutProgress:s?(k.tick-s.lastForward)/k.config.hz:0,retreating:!!s?.retreat,memory,
+    return s||memory?{mode:s?.mode??'normal',secondsWithoutProgress:s?(k.tick-s.lastForward)/k.config.hz:0,retreating:!!s?.retreat,memory,stall:s&&k.active[k.slots.get(id)]?this.stallDetail(id,s):null,
       decisionQueueSeconds:wait===null?null:wait/k.config.hz,
       lastScoredDecisionSeconds:s?.lastDecisionTick===undefined?null:(k.tick-s.lastDecisionTick)/k.config.hz,
       lastDecisionWaitSeconds:s?.lastDecisionWaitTicks===undefined?null:s.lastDecisionWaitTicks/k.config.hz}:null;

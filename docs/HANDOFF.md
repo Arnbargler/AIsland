@@ -1,6 +1,15 @@
-# Handoff — 2026-12-27
+# Handoff — 2026-12-28
 
-## Current milestone — [Fuel Box, compact Burger World and shared cash register](SMALL_SHOPS.md)
+## Current milestone — overnight pedestrian follow-up
+
+The seed-42 overnight capture (1,000 residents, 550 vehicles, 24× clock, ~1.98M ticks) showed continuing vehicle throughput but long-lived interior pedestrian stalls and many failed life-route attempts. Eric Evans (#23) could not reach the left Burger World register because the right register's standing employee occupied the only staff aisle. This update leaves all vehicle traffic code, shop locations, exterior footprints, parking, light budget and physics unchanged.
+
+- [Shop interiors](SMALL_SHOPS.md): independent terminal work positions in Burger World and Maple Table, a rear register bypass, compile-time occupied-workstation route validation, and physical round-trip regression tests with both other workers present.
+- [Resident life](RESIDENT_LIFE.md): on ordinary civil-time decisions, a pending work commute can yield to critical hunger, fatigue, hygiene or the end of a shift. Release temporary claims only after choosing a real replacement route; employment and physical position stay intact. No stall timer, watchdog or forced movement.
+- N / B / JSON now report the ten longest current tracked pedestrian stalls, location, physical body ahead (if identified), remembered obstruction, last life route failure and commute interruption reasons. Failure counts distinguish graph disconnection, memory restrictions/search limit and invalid endpoints/transitions. These are diagnostics only.
+- Social satisfaction remains a separate follow-up. Repeat the same seed, clock, population and traffic count to compare the next overnight export.
+
+## Earlier milestone — [Fuel Box, compact Burger World and shared cash register](SMALL_SHOPS.md)
 
 Pull and restart Colossus, then hard-refresh Thinker. G → Shop design includes **Fuel Box**, a 22 × 16 m medium-shop lot, 8 × 4.5 m orange ribbed kiosk, a white canopy, two fuel pumps and a separate pedestrian approach. The canopy lights share the exterior shop switch. **Burger World** is now 10 × 11 m on a 20 × 19 m lot, retaining twelve dining places, two registers, staff access, automatic doors and the original 3.2 m side lanes. The single cash register definition is reused in every shop with the same physical size, dual displays, printed keypad, receipt printer and cash drawer. Six new tiles are appended to the existing atlas; existing tiles retain pixel addresses. No new dependencies; 16 shadow slots and 12 m instant radius remain unchanged.
 

@@ -99,9 +99,9 @@ function maple(){
   const furniture=[
     item('host','host-counter-v1',-4.5,-2.3,1),
     ...[[-1.65,-2.15],[3.45,-2.15],[-3.8,-5.45],[0,-5.45],[3.8,-5.45]].map(([x,z],i)=>item('table-'+(i+1),'restaurant-table-v1',x,z)),
-    item('fridge','fridge-v1',-4.85,-9.35),
+    item('fridge','fridge-v1',.1,-9.35),
     item('kitchen','commercial-kitchen-v1',-2.6,-9.35),
-    item('service','service-shelf-v1',3.6,-9.35)
+    item('service','service-shelf-v1',4.5,-9.35)
   ];
   // Continuous cross-aisles separate the two rows of table groups. Narrow
   // perimeter access is only for the individual outer seats.
@@ -116,7 +116,7 @@ function maple(){
     'left-wide-in':[-1.9,-4.95],'right-wide-in':[1.9,-4.95],'left-wide-out':[-1.9,-6.02],'right-wide-out':[1.9,-6.02],
     'rear-left':[-5.15,-6.70],'rear-inner-left-back':[-1.9,-6.70],'rear-inner-right-back':[1.9,-6.70],'rear-right':[5.15,-6.70],
     room:[0,-3.82],'kitchen-door':[1.9,-7.34],'kitchen-main':[1.9,-8.25],
-    'kitchen-left':[-4.85,-8.25],'kitchen-right':[3.6,-8.25],
+    'kitchen-fridge':[.1,-8.15],'kitchen-left':[-2.6,-8.35],'kitchen-right':[4.5,-8.35],
     'front-left-seat':[-2.90,-2.15],'front-right-seat':[4.70,-2.15]
   };
   const links=[
@@ -130,7 +130,7 @@ function maple(){
     ['cross-right','rear-right-mid',1.1],['rear-right-mid','rear-right',1.0],
     ['rear-left','rear-inner-left-back',.9],['rear-inner-left-back','rear-inner-right-back',.9],['rear-inner-right-back','rear-right',.9],
     ['rear-inner-right-back','kitchen-door',1.25],['kitchen-door','kitchen-main',1.25],
-    ['kitchen-main','kitchen-left',1.35],['kitchen-main','kitchen-right',1.35]
+    ['kitchen-main','kitchen-fridge',.95],['kitchen-fridge','kitchen-left',.95],['kitchen-main','kitchen-right',.95]
   ];
   return {furniture,navigation:plan(1.55,1.6,points,links)};
 }
@@ -150,7 +150,7 @@ export function shopInterior(style){
   if(style==='burger'){
     const furniture=[
       ...[[-2.65,-2.15],[2.65,-2.15],[0,-4.85]].map(([x,z],i)=>item('table-'+(i+1),'restaurant-table-v1',x,z)),
-      item('fridge','fridge-v1',3.4,-10.35),item('kitchen','commercial-kitchen-v1',-1.85,-10.35),
+      item('fridge','fridge-v1',.15,-10.35),item('kitchen','commercial-kitchen-v1',3.05,-10.35),
       item('pickup','pickup-landing-v1',-4.4,-9,1),
       item('register-left','order-counter-v1',-3.5,-7.65),item('register-right','order-counter-v1',-1.1,-7.65),
       item('counter-landing','order-landing-v1',3.5,-7.65)
@@ -162,18 +162,20 @@ export function shopInterior(style){
       'rear-left':[-1.7,-4.85],'rear-right':[1.7,-4.85],'rear-seat-left':[-1.25,-4.85],'rear-seat-right':[1.25,-4.85],
       'back-left':[-1.7,-6.4],'back-right':[1.7,-6.4],'back-centre':[0,-6.10],
       'order-left':[-3.5,-6.7],'order-right':[-1.1,-6.7],
-      'staff-door':[1.2,-7.65],'staff-aisle':[1.2,-8.75],'staff-right':[3.4,-8.75],
-      'staff-switch':[3.8,-8.65],'staff-fridge':[3.4,-9.15],
-      'staff-order-right':[-1.1,-8.65],'staff-order-left':[-3.5,-8.65],cook:[-1.85,-9.35]};
+      'staff-door':[1.2,-7.65],'staff-aisle':[1.2,-8.50],'staff-right':[3.4,-8.50],
+      'staff-switch':[3.8,-8.65],'staff-fridge':[.15,-9.15],
+      'staff-spine':[1.2,-9.45],'spine-right':[-1.1,-9.45],'spine-left':[-3.5,-9.45],
+      'staff-order-right':[-1.1,-8.65],'staff-order-left':[-3.5,-8.65],cook:[3.05,-9.35]};
     const links=[
       ['inside','centre',1.6],['centre','room',.9],['inside','fl',.9],['inside','fr',.9],['fl','lf',.9],['fr','rf',.9],
       ['lf','lm',.9],['rf','rm',.9],['lm','lc',1.05],['rm','rc',1.05],['centre','left-seat',.9],['centre','right-seat',.9],
       ['lc','li',.9],['li','room',.9],['room','ri',.9],['ri','rc',.9],
       ['li','rear-left',1.1],['ri','rear-right',1.1],['rear-left','back-left',1.1],['rear-right','back-right',1.1],
       ['back-left','back-centre',.9],['back-centre','back-right',.9],['rear-left','rear-seat-left',.9],['rear-right','rear-seat-right',.9],['back-left','order-left',.9],['back-left','order-right',.9],
-      ['back-right','staff-door',1],['staff-door','staff-aisle',1.05],['staff-aisle','staff-right',1.15],
-      ['staff-right','staff-switch',.9],['staff-right','staff-fridge',1.05],
-      ['staff-aisle','staff-order-right',1.05],['staff-order-right','staff-order-left',1.05],['staff-order-right','cook',.85]
+      ['back-right','staff-door',1],['staff-door','staff-aisle',1.05],['staff-aisle','staff-right',.85],
+      ['staff-right','staff-switch',.9],['staff-right','cook',.85],
+      ['staff-aisle','staff-spine',.9],['staff-spine','spine-right',.85],['spine-right','spine-left',.85],
+      ['staff-spine','staff-fridge',.85],['spine-right','staff-order-right',.85],['spine-left','staff-order-left',.85]
     ];
     return {furniture,navigation:plan(1.55,1.6,points,links)};
   }

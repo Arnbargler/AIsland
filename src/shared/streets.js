@@ -633,4 +633,42 @@ export function validateBuildingCorridors(buildings,pedestrian){
     // The X/Z endpoint alone is ambiguous on stacked floors.
     if(b.stairs)slot.link=link;
   }
+  // A solo walk is not proof of access: a staffed counter is a physical
+  // circle. Require a connected centreline with explicit passing space,
+  // even when every other employee is at their assigned position.
+  for(const b of buildings)if(b.kind==='shop')validateOccupiedWorkstations(b,pedestrian,interiors.get(b.id)??[]);
+
+}
+
+// Compile-time only. A conservative authored-route check, not a runtime
+// obstacle reservation or a replacement for actual swept-circle movement.
+export function validateOccupiedWorkstations(b,net,links){
+  const workers=b.slots.filter(s=>s.role==='work');
+  if(!workers.length)return;
+  const ids=new Set(links.flatMap(i=>[net.links[i].a,net.links[i].b]));
+  const entry=[...ids].find(i=>Math.hypot(net.points[i].x-b.navigation.inside.x,net.points[i].z-b.navigation.inside.z)<1e-5);
+  if(entry===undefined)error('missing staffed shop entrance '+b.id);
+  const distance=(p,a,c)=>{
+    const dx=c.x-a.x,dz=c.z-a.z,den=dx*dx+dz*dz;
+    const t=den?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/den)):0;
+    return Math.hypot(p.x-a.x-dx*t,p.z-a.z-dz*t);
+  };
+  for(const target of b.slots){
+    const occupied=workers.filter(w=>w!==target&&w.level===target.level);
+    if(!occupied.length)continue;
+    // Body radii plus a small arrival tolerance. Terminal work spurs must
+    // be accessible from the aisle without walking through another worker.
+    const clear=(a,c)=>occupied.every(w=>distance(w.position,a,c)>=2*WALK_RADIUS+.08-1e-6);
+    const reachable=new Set([entry]),queue=[entry];
+    const adjacency=new Map();
+    for(const i of links){
+      const l=net.links[i];
+      if(l.level!==target.level||l.flight||!clear(net.points[l.a],net.points[l.b]))continue;
+      for(const [a,c] of [[l.a,l.b],[l.b,l.a]]){if(!adjacency.has(a))adjacency.set(a,[]);adjacency.get(a).push(c);}
+    }
+    for(const a of queue)for(const c of adjacency.get(a)??[])if(!reachable.has(c)){reachable.add(c);queue.push(c);}
+    const link=net.links[links.find(i=>{const l=net.links[i];return !l.flight&&l.level===target.level&&contains(l.safe,target.position.x,target.position.z);})];
+    if(!link||![link.a,link.b].some(n=>reachable.has(n)&&clear(net.points[n],target.position)))
+      error('occupied workstations block access to '+target.id);
+  }
 }

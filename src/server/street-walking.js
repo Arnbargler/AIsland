@@ -204,19 +204,20 @@ export class StreetWalking {
     const steps=this.findPlan(i,x,z,targetHint,avoid);
     return steps?this.assign(i,steps):false;
   }
-  findPlan(i,x,z,targetHint=-1,avoid=null){
+  findPlan(i,x,z,targetHint=-1,avoid=null,diagnostic=null){
     const timing=this.k.timing;
-    if(!timing?.inStep)return this.findPlanUntimed(i,x,z,targetHint,avoid);
+    if(!timing?.inStep)return this.findPlanUntimed(i,x,z,targetHint,avoid,diagnostic);
     const t=timing.mark();
-    try{return this.findPlanUntimed(i,x,z,targetHint,avoid);}finally{timing.add('routeSearch',t);}
+    try{return this.findPlanUntimed(i,x,z,targetHint,avoid,diagnostic);}finally{timing.add('routeSearch',t);}
   }
-  findPlanUntimed(i,x,z,targetHint,avoid){
+  findPlanUntimed(i,x,z,targetHint,avoid,diagnostic){
+    const fail=reason=>{if(diagnostic)diagnostic.reason=reason;return false;};
     const k=this.k,n=this.net,source=k.walkLink[i],src=n.links[source];
-    if(!src)return false;
+    if(!src)return fail('No source corridor');
     const hint=n.links[targetHint];
     const target=(!hint||hint.level===src.level)&&walkPoint(src,x,z)?source:
       hint&&walkPoint(hint,x,z)?targetHint:n.links.findIndex(l=>walkPoint(l,x,z));
-    if(target<0)return false;
+    if(target<0)return fail('Goal outside walkable corridors');
     if(source===target&&this.clear(i,k.x[i],k.z[i],x,z)&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
     const dst=n.links[target],N=n.points.length,dist=new Float64Array(N).fill(Infinity),parent=new Int32Array(N).fill(-1),via=new Int32Array(N).fill(-1);
     const heap=[];
@@ -225,7 +226,7 @@ export class StreetWalking {
     for(const a of [src.a,src.b]){if(avoid?.(source,{x:k.x[i],z:k.z[i]},n.points[a]))continue;dist[a]=Math.hypot(n.points[a].x-k.x[i],n.points[a].z-k.z[i]);push(a,dist[a]);}
     let best=-1,bestCost=Infinity,visited=0;
     while(heap.length){
-      const {node,cost}=pop();if(cost!==dist[node])continue;if(cost>=bestCost)break;if(avoid&&++visited>MEMORY_POLICY.maxSearchNodes)return false;
+      const {node,cost}=pop();if(cost!==dist[node])continue;if(cost>=bestCost)break;if(avoid&&++visited>MEMORY_POLICY.maxSearchNodes)return fail('Memory-aware search limit');
       if((node===dst.a||node===dst.b)&&!avoid?.(target,n.points[node],{x,z})){const full=cost+Math.hypot(n.points[node].x-x,n.points[node].z-z);if(full<bestCost){best=node;bestCost=full;}}
       for(const edge of n.adj[node]){
         const l=n.links[edge];
@@ -235,13 +236,13 @@ export class StreetWalking {
         if(d<dist[next]){dist[next]=d;parent[next]=node;via[next]=edge;push(next,d);}
       }
     }
-    if(best<0)return false;
+    if(best<0)return fail(avoid?'No route avoiding remembered obstacles':'No connected route');
     // Reconstruct back from the unchanged destination so each intermediate
     // target can use the actual outgoing corridor, including on replans.
     const reverse=[{link:target,x,z}];let node=best;
     for(;;){
       const first=parent[node]<0,step=this.endStep(first?source:via[node],node,reverse.at(-1).link);
-      if(!step)return false;
+      if(!step)return fail('Incompatible corridor transition');
       reverse.push(step);
       if(first)return reverse.reverse();
       node=parent[node];

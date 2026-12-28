@@ -42,14 +42,14 @@ class Deadlines{
 export class Life{
   constructor(k){
     this.k=k;this.a=k.activities;this.people=new Map();this.decisions=new Deadlines();this.completions=new Deadlines();
-    this.homes=new Map();this.shopSlots=[];this.counters={decisions:0,plans:0,unavailable:0,planFailures:0,completed:0,interrupted:0,conversations:0,meals:0,started:{},finished:{},peakDecisionLagSeconds:0};
+    this.homes=new Map();this.homeEntrances=new Map();this.shopSlots=[];this.counters={decisions:0,plans:0,unavailable:0,planFailures:0,planFailureReasons:{},commuteInterruptions:{},completed:0,interrupted:0,conversations:0,meals:0,started:{},finished:{},peakDecisionLagSeconds:0};
     for(const b of k.world.streetGeometry.buildings){
       if(b.kind==='home'){
         const slots=[...this.a.makeSlots(b),...(k.lighting?.slots.get(b.id)??[])];
         for(const s of b.yard?.slots??[])slots.push({...s,yard:true});
         // The same position claim/conflict rule as ordinary furniture use.
         for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&Math.hypot(p.position.x-s.position.x,p.position.z-s.position.z)<.88).map(p=>p.id);
-        this.homes.set(b.id,slots);
+        this.homes.set(b.id,slots);this.homeEntrances.set(b.id,b.navigation.outside);
       }
       else if(k.config.activities){const v=this.a.venues.get(b.id);if(v){const slot=v.slots.find(s=>s.role==='browse'||s.role==='dine');if(slot)this.shopSlots.push({v,position:slot.position});}}
     }
@@ -76,14 +76,36 @@ export class Life{
   settle(r){r.need=this.values(r);r.at=this.k.clock.elapsed;return r.need;}
   schedule(r,delay){this.decisions.set(r.id,this.k.clock.second+Math.max(1,delay));}
   retry(r){this.schedule(r,120+profileHash(this.k.config.seed,r.id,'retry')%180);}
+  failedPlan(r,kind,s,reason){
+    this.counters.planFailures++;
+    this.counters.planFailureReasons[reason]=(this.counters.planFailureReasons[reason]??0)+1;
+    r.planFailures=(r.planFailures??0)+1;
+    r.lastPlanFailure={tick:this.k.tick,kind,building:s.building??null,slot:s.id??null,reason};
+  }
+  interruptedCommute(r,reason){
+    this.counters.commuteInterruptions[reason]=(this.counters.commuteInterruptions[reason]??0)+1;
+    r.lastCommuteInterruption={tick:this.k.tick,reason};
+    this.a.note(this.a.record(r.id),'work commute interrupted',reason);
+  }
+  returnHome(i,r,home){
+    const p=this.homeEntrances.get(home);
+    if(!p)return false;
+    const memory=this.k.recovery?.memory,diagnostic={};
+    const steps=this.k.street.findPlan(i,p.x,p.z,-1,memory?.avoidance(r.id),diagnostic);
+    if(!steps){this.failedPlan(r,'return home',{building:home},diagnostic.reason);return false;}
+    this.a.cancel(r.id);this.k.street.assign(i,steps);
+    r.reason='Return home after missed shift';r.retry=null;this.counters.plans++;this.retry(r);
+    return true;
+  }
   // Cancel only after a replacement path has been verified. Claims cannot
   // be taken through an occupied slot; releasing one does not clear bodies.
   travel(i,r,s,kind,reason){
     if(!this.a.available(i,s)){this.counters.unavailable++;return false;}
     const memory=this.k.recovery?.memory;
     if(memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z)){this.counters.unavailable++;return false;}
-    const steps=this.k.street.findPlan(i,s.position.x,s.position.z,s.link,memory?.avoidance(r.id));
-    if(!steps){this.counters.planFailures++;return false;}
+    const diagnostic={};
+    const steps=this.k.street.findPlan(i,s.position.x,s.position.z,s.link,memory?.avoidance(r.id),diagnostic);
+    if(!steps){this.failedPlan(r,kind,s,diagnostic.reason);return false;}
     this.settle(r);if(this.a.active.has(r.id))this.a.cancel(r.id);this.decisions.delete(r.id);
     const a=this.a.record(r.id);
     if(!this.a.travel(i,a,s,kind,steps))throw Error('Interaction claim changed within owner step');
@@ -151,9 +173,38 @@ export class Life{
     this.counters.decisions++;const need=this.settle(r);
     // Finish the current optional shop action/chat before re-evaluating.
     // Domestic travel is arrival-driven, not repeatedly re-planned.
-    if(isDomestic(a)||a?.partner||a?.phase==='travel'&&a.kind==='work'||a&&a.phase!=='moving'&&a.kind!=='work'){this.retry(r);return;}
+    if(isDomestic(a)||a?.partner||a&&a.phase!=='moving'&&a.kind!=='work'){this.retry(r);return;}
     const hour=k.clock.hour,work=p.jobId&&k.config.activities&&hour>=8&&hour<17;
-    const options=this.options(r,p,need),home=p.home&&k.residents.homes.get(p.home.unitId)?.building;
+    const commuting=a?.kind==='work'&&a.phase==='travel',shiftEnded=hour>=17||hour<7;
+    const hunger=need.hunger<=15,energy=need.energy<=15,hygiene=need.hygiene<=10;
+    if(commuting&&!shiftEnded&&!hunger&&!energy&&!hygiene){this.retry(r);return;}
+    let options=this.options(r,p,need);
+    const home=p.home&&k.residents.homes.get(p.home.unitId)?.building;
+    // Civil priorities, not a stuck timer. The same rule applies to a
+    // perfectly moving commuter. Preserve the original route until a
+    // viable replacement exists, and retain the employment assignment.
+    if(commuting){
+      const reason=shiftEnded?'Shift ended':hunger?'Urgent hunger':energy?'Urgent fatigue':'Urgent hygiene';
+      if(!shiftEnded)options=options.filter(({kind})=>
+        hunger&&['retrieve','prepare','eat'].includes(kind)||energy&&kind==='sleep'||hygiene&&['wash','bathe'].includes(kind));
+      let searches=0;
+      for(const {s,kind} of options){
+        if(!this.a.available(i,s)){this.counters.unavailable++;continue;}
+        if(searches++>=2)break;
+        if(this.travel(i,r,s,kind,reason+' during work commute')){this.interruptedCommute(r,reason);return;}
+      }
+      if(shiftEnded){
+        if(this.returnHome(i,r,home)){this.interruptedCommute(r,reason);return;}
+        // No reachable home (or no home assigned): a normal local trip is
+        // preferable to pursuing a job outside its test shift.
+        if(k.street.choose(i,true)){
+          this.a.cancel(r.id);r.reason='Off duty; no reachable home';r.retry=null;
+          this.interruptedCommute(r,reason);this.retry(r);return;
+        }
+      }
+      r.retry=reason+'; no viable replacement route';
+      this.retry(r);return;
+    }
     const here=home&&k.street.net.links[k.walkLink[i]]?.building===home;
     // At most one switch on the way out and one control at the
     // destination. A completed visit must not spawn more errands.
@@ -293,6 +344,7 @@ export class Life{
     const r=this.people.get(id);if(!r)return null;
     const due=this.completions.a[this.completions.index.get(id)]?.due,decision=this.decisions.a[this.decisions.index.get(id)]?.due;
     return {needs:this.values(r),reason:r.reason,retry:r.retry,mealStage:['none','ingredients retrieved','meal prepared'][r.meal],
+      planFailures:r.planFailures??0,lastPlanFailure:r.lastPlanFailure??null,lastCommuteInterruption:r.lastCommuteInterruption??null,
       preferredBedtime:timeLabel(r.wakeMinute+16*60),preferredWake:timeLabel(r.wakeMinute),
       remainingGameSeconds:due===undefined?null:Math.max(0,due-this.k.clock.elapsed),nextDecisionGameSeconds:decision===undefined?null:Math.max(0,decision-this.k.clock.elapsed)};
   }

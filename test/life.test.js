@@ -112,3 +112,50 @@ for(const mode of ['worker','inline'])test(mode+' authorized live clock and dayl
     assert.equal(reset.time,'07:00:00');assert.equal(reset.daylightHours,18);assert.equal(reset.twilightHours,1);
   }finally{for(const ws of sockets)ws.terminate();await s.close();}
 });
+
+test('ordinary civil priorities interrupt a pending work commute, release only its claim and keep the job',()=>{
+  const make=()=>new Kernel({...config,clockRate:24,shops:1,activities:true,pedestrianRecovery:true,freeWalking:true});
+  for(const scenario of ['healthy','hunger','energy','hygiene','shift']){
+    const k=make(),p=k.residents.people.get(1),r=k.life.people.get(1),i=k.slots.get(1),a=k.activities.people.get(1);
+    assert.ok(p.home&&p.jobId);assert.equal(a.kind,'work');assert.equal(a.phase,'travel');
+    const job=p.jobId,slot=a.slot.id,position=[k.x[i],k.z[i]],route=k.street.routes[i];
+    k.clock.units=(scenario==='shift'?10:2)*3600*120;
+    Object.assign(r.need,{hunger:100,energy:100,hygiene:100,social:100,comfort:100,privacy:100});r.at=k.clock.elapsed;
+    if(scenario==='hunger')r.need.hunger=10;
+    if(scenario==='energy')r.need.energy=10;
+    if(scenario==='hygiene')r.need.hygiene=5;
+    k.life.decide(r);
+    assert.deepEqual([k.x[i],k.z[i]],position,'no artificial motion');
+    assert.equal(p.jobId,job);assert.equal(k.residents.jobOwners.get(job),1);
+    assert.ok(k.verify(),scenario);
+    if(scenario==='healthy'){
+      assert.equal(k.street.routes[i],route);assert.equal(k.activities.claims.get(slot),1);
+      assert.deepEqual(k.life.counters.commuteInterruptions,{});
+    }else{
+      const next=k.activities.people.get(1);
+      assert.notEqual(k.street.routes[i],route);assert.ok(!k.activities.claims.has(slot));
+      const reason={hunger:'Urgent hunger',energy:'Urgent fatigue',hygiene:'Urgent hygiene',shift:'Shift ended'}[scenario];
+      assert.equal(k.life.inspect(1).lastCommuteInterruption.reason,reason);
+      assert.equal(k.life.counters.commuteInterruptions[reason],1);
+      if(scenario==='shift')assert.equal(next.kind,'outdoor');
+      else assert.ok(({hunger:['retrieve'],energy:['sleep'],hygiene:['wash','bathe']})[scenario].includes(next.kind));
+      // An actual walk, not a synthetic arrival or a need refill.
+      assert.ok(k.active[i]);assert.equal(k.arrivals,0);assert.equal(k.life.values(r)[scenario==='shift'?'energy':scenario],scenario==='shift'?100:scenario==='hygiene'?5:10);
+    }
+  }
+});
+
+test('life route failure reasons remain bounded and inspection does not change movement',()=>{
+  const k=new Kernel({...config,pedestrianRecovery:true}),r=k.life.people.get(1),i=k.slots.get(1),details={};
+  assert.equal(k.street.findPlan(i,1e8,1e8,-1,null,details),false);
+  assert.equal(details.reason,'Goal outside walkable corridors');
+  const position={x:1e8,z:1e8},slot={id:'invalid',building:'example',position,link:-1,level:0,conflicts:[]};
+  // Record a failed search with a synthetic invalid destination, not an
+  // actual movement claim. Override only the test's availability probe.
+  const available=k.activities.available;k.activities.available=()=>true;
+  try{assert.equal(k.life.travel(i,r,slot,'sleep','test'),false);}finally{k.activities.available=available;}
+  const before=k.digest(),life=k.inspectResident(1).selected.life,stats=k.stats().life;
+  assert.equal(life.lastPlanFailure.reason,details.reason);
+  assert.equal(life.planFailures,1);assert.equal(stats.planFailureReasons[details.reason],1);
+  assert.equal(k.digest(),before);assert.ok(k.verify());
+});

@@ -342,6 +342,7 @@ export class Kernel {
       data.participants=participants.map(r=>({...r,...this.residentActivity(this.slots.get(r.id))}));data.roster={...roster,stats:this.residents.stats()};
       if(data.selected){data.selected.identity=this.residents.inspect(id);data.selected.traits=this.residents.traits(id);}
     }
+    if(this.recovery)data.stalls=this.recovery.longestStalls();
     if(data.selected){const i=this.slots.get(id);Object.assign(data.selected,this.residentActivity(i));if(this.life)data.selected.life=this.life.inspect(id);if(this.lighting)data.selected.lighting=this.lighting.inspect(id);if(this.free){data.selected.freeWalking=this.free.inspect(i);if(!this.residents)data.selected.traits=residentPersonality(this.config.seed,id);}}
     return data;
   }

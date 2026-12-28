@@ -67,7 +67,7 @@ test('clerks finish the seeded commute, leave via a real exit and favour their o
   const k=new Kernel({...city,shops:1,activities:true}),l=k.life,r=l.people.get(1),a=l.action(1);
   const counter=a.slot.id;
   assert.equal(a.phase,'travel');assert.equal(a.kind,'work');
-  at(k,17.1);l.decisions.set(1,k.clock.second+1);for(let i=0;i<5;i++)k.step();
+  at(k,9);l.decisions.set(1,k.clock.second+1);for(let i=0;i<5;i++)k.step();
   assert.equal(a.kind,'work');assert.equal(k.activities.claims.get(counter),1);
   until(k,()=>a.kind==='work'&&a.phase==='using');
   const pos=[k.x[0],k.z[0]];

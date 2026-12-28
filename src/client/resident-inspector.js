@@ -31,6 +31,15 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
       b.type='button';b.setAttribute('aria-pressed',String(selected===r.id));strong.textContent=roster?name(r)+' · #'+r.id:'Sim #'+r.id;
       span.textContent=label(r)+' · '+r.phase+(r.partner?' · #'+r.partner:'');b.append(strong,span);b.onclick=()=>select(r.id);list.append(b);
     }
+    $('residentStallsPanel').hidden=!data.stalls;
+    const stalls=$('residentStalls');stalls.replaceChildren();
+    if(data.stalls&&!data.stalls.length)stalls.textContent='No tracked walkers stalled for 2 s or longer.';
+    for(const wait of data.stalls??[]){
+      const b=document.createElement('button'),strong=document.createElement('strong'),span=document.createElement('span');
+      b.type='button';strong.textContent=(wait.name??('Sim #'+wait.id))+' · #'+wait.id+' · '+wait.secondsWithoutProgress.toFixed(1)+' s';
+      span.textContent=wait.activity+' · '+(wait.building??wait.link??'Unknown location')+' · '+(wait.blocker?'Body ahead #'+wait.blocker.id:wait.rememberedBlocker?.blocker?'Remembered #'+wait.rememberedBlocker.blocker:wait.lastVeto??wait.mode);
+      b.append(strong,span);b.onclick=()=>select(wait.id);stalls.append(b);
+    }
     const r=data.selected,valid=r&&r.id===selected;
     $('residentDetail').hidden=!valid;$('residentFocus').disabled=!valid;$('residentExport').disabled=false;syncFollow();
     if(!valid)return;
@@ -76,6 +85,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         ['Last movement veto',r.freeWalking.lastVeto?r.freeWalking.lastVeto.reason+' · '+r.freeWalking.lastVeto.secondsAgo.toFixed(1)+' s ago':'—']]:[]),
       ...('movementRecovery' in r?[['Recovery mode',r.movementRecovery?.mode??'Normal'],['No forward progress',r.movementRecovery?r.movementRecovery.secondsWithoutProgress.toFixed(2)+' s':'—'],
         ['Navigation intent',r.navigationIntent??'—'],
+        ['Current corridor',r.movementRecovery?.stall?.link??'—'],['Body ahead',r.movementRecovery?.stall?.blocker?('#'+r.movementRecovery.stall.blocker.id+' · '+(r.movementRecovery.stall.blocker.name??'')+' · '+(r.movementRecovery.stall.blocker.stationary?'stationary':'moving')):'None identified'],
         ['Decision queue',r.movementRecovery?.decisionQueueSeconds!=null?r.movementRecovery.decisionQueueSeconds.toFixed(2)+' s waiting':'Not queued'],
         ['Last scored decision',r.movementRecovery?.lastScoredDecisionSeconds!=null?r.movementRecovery.lastScoredDecisionSeconds.toFixed(2)+' s ago':'—'],
         ['Wait for last decision',r.movementRecovery?.lastDecisionWaitSeconds!=null?r.movementRecovery.lastDecisionWaitSeconds.toFixed(2)+' s':'—'],
@@ -98,7 +108,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     $('residentNeedsPanel').hidden=!r.life;
     if(r.life){const l=r.life,gameTime=v=>v===null?'—':Math.ceil(v/60)+' game min';
       rows('residentNeeds',Object.entries(l.needs).map(([key,v])=>[key[0].toUpperCase()+key.slice(1),Math.round(v)+' / 100']));
-      rows('residentLife',[['Preferred sleep',l.preferredBedtime+'–'+l.preferredWake],['Last intention',l.reason],['Waiting / retry',l.retry??'—'],['Meal preparation',l.mealStage],['Use time remaining',gameTime(l.remainingGameSeconds)],['Next decision',gameTime(l.nextDecisionGameSeconds)]]);
+      rows('residentLife',[['Preferred sleep',l.preferredBedtime+'–'+l.preferredWake],['Last intention',l.reason],['Waiting / retry',l.retry??'—'],['Life route failures',l.planFailures??0],['Last failed route',l.lastPlanFailure?l.lastPlanFailure.reason+' · '+l.lastPlanFailure.kind+' · '+(l.lastPlanFailure.slot??l.lastPlanFailure.building??'')+' · tick '+l.lastPlanFailure.tick:'—'],['Last commute interruption',l.lastCommuteInterruption?l.lastCommuteInterruption.reason+' · tick '+l.lastCommuteInterruption.tick:'—'],['Meal preparation',l.mealStage],['Use time remaining',gameTime(l.remainingGameSeconds)],['Next decision',gameTime(l.nextDecisionGameSeconds)]]);
     }
     rows('residentTraits',Object.entries(r.traits).map(([k,v])=>[k[0].toUpperCase()+k.slice(1),v+' / 100']));
     const history=$('residentHistory');history.replaceChildren();
