@@ -17,6 +17,7 @@ export class StreetWalking {
     this.bedSlots=homes.flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;
     const apartments=homes.filter(b=>b.category==='small-apartment');
     this.smallApartments=apartments.length;
+    this.balconySeats=apartments.reduce((n,b)=>n+b.slots.filter(s=>s.balcony).length,0);
     this.apartmentUnits=apartments.reduce((n,b)=>n+b.units.length,0);
     this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
     // The yard is a private branch. After a visit, return through the
@@ -96,12 +97,14 @@ export class StreetWalking {
     const a=d(x,z)<0,b=d(nx,nz)<0;if(!a&&b){this.k.lighting?.threshold(i,true,l.building);this.entries++;if(this.homes&&this.homeIds.has(l.building))this.homeEntries++;}if(a&&!b){this.k.lighting?.threshold(i,false,l.building);this.exits++;if(this.homes&&this.homeIds.has(l.building))this.homeExits++;}
   }
   buildingStats(){
-    let inside=0,homeInside=0;const k=this.k;
+    let inside=0,homeInside=0,balconyOccupied=0;const k=this.k;
     for(let i=0;i<k.count;i++){
-      const l=this.net.links[k.walkLink[i]],t=l.threshold;
-      if(l.kind==='interior'||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0)){inside++;if(this.homes&&this.homeIds.has(l.building))homeInside++;}
+      const l=this.net.links[k.walkLink[i]],t=l.threshold??l.balcony;
+      if(l.balcony&&k.activities?.seated.has(k.id[i]))balconyOccupied++;
+      if(l.kind==='interior'&&!l.balcony||(t&&(k.x[i]-t.x)*t.front.x+(k.z[i]-t.z)*t.front.z<0)){inside++;if(this.homes&&this.homeIds.has(l.building))homeInside++;}
     }
     return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,
+      ...(this.balconySeats?{balconySeats:this.balconySeats,balconyOccupied}:{}),
       ...(this.smallApartments?{smallApartments:this.smallApartments,apartmentUnits:this.apartmentUnits}:{}),
       ...(this.gardens?{gardens:this.gardens}:{}),...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
   }

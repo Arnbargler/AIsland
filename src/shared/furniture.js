@@ -10,6 +10,8 @@ const box=(id,material,minX,minY,minZ,maxX,maxY,maxZ)=>({id,kind:'box',material,
 const top=(id,material,minX,minZ,maxX,maxZ,y)=>({id,kind:'top',material,minX,minY:y,minZ,maxX,maxY:y,maxZ});
 const face=(id,material,minX,minY,maxX,maxY,z)=>({id,kind:'sign',material,minX,minY,minZ:z,maxX,maxY,maxZ:z});
 const slot=(id,role,x,z,dx,dz)=>({id,role,x,z,dx,dz});
+// Height above the finished floor for seats with a centred sitting pose.
+export const SEAT_HEIGHT=.46;
 export const STOCK_MATERIALS=freeze(['produce-apples','produce-oranges','produce-greens','produce-carrots']);
 export const FURNITURE_MATERIALS=freeze({
   'bread-crust':0xd78b3b,'bread-rye':0xa55b23,'bakery-cream':0xffdb98,'fruit-glaze':0xb63728,

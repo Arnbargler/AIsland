@@ -180,14 +180,21 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
           for(const p of nav.nodes)if(p.id!=='inside'){
             const index=add(building.id+':'+p.id,p.x,p.z);
             if(p.level)points[index].level=p.level;
+            if(p.balcony)points[index].balcony=true;
             nodes.set(p.id,index);
           }
           for(const [a,b,width,flight] of nav.links){
             const k=link(building.id+':aisle:'+a+':'+b,nodes.get(a),nodes.get(b),'interior',width);
             links[k].building=building.id;
             if(points[nodes.get(a)].level)links[k].level=points[nodes.get(a)].level;
+            const p=points[nodes.get(a)],q=points[nodes.get(b)];
+            if(p.balcony||q.balcony){
+              // This is an exterior space on a private route. Track which
+              // side of the slider the Sim is on without counting a home exit.
+              const door=building.balconyDoors.find(d=>d.level===p.level);
+              links[k].balcony={...door.center,front:building.front};
+            }
             if(passage){
-              const p=points[nodes.get(a)],q=points[nodes.get(b)];
               if(inRect(passage,p.x,p.z)||inRect(passage,q.x,q.z))links[k].stairHall=stairHall;
             }
             if(flight)Object.assign(links[k],{flight,stairs:building.stairs});

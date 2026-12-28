@@ -335,7 +335,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor){mesh.instanceColor.needsUpdate=true;mesh.userData.furnitureFinish=true;mesh.userData.finishRole=batch.role;tintInstances.push({mesh,items:batch.items.map(({tint,finishId})=>({tint,finishId}))});}mesh.computeBoundingSphere();group.add(mesh);
   }
   const opaque=group.children.slice(),windows=makeWindowView(buildings,{onStatus:options.onCurtainStatus,loader:options.curtainLoader,regionSize:REGION,themeManaged:options.themeManaged});
-  const doors=makeDoorView(buildings,lighting);
+  const doors=makeDoorView(buildings,lighting,windows);
   group.add(doors.group);
   const solid=[...opaque,...doors.meshes],doorBlockers=[...opaque,...windows.meshes];
   if(windows.meshes.length)group.add(...windows.meshes);

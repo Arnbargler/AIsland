@@ -4,6 +4,7 @@ import {daylightAt} from '../shared/daylight.js';
 import {profileHash} from './personality.js';
 const clamp=v=>Math.max(0,Math.min(100,v));
 export const NEEDS=Object.freeze({hunger:6,energy:4,hygiene:4,social:3,comfort:5,privacy:2});
+const restGains={comfort:115,energy:12,privacy:65};
 // Rates are satisfaction points per simulated hour, including passive drain.
 // Durations are simulated seconds. Furniture roles are the reusable contract.
 export const ACTIONS=Object.freeze({
@@ -16,8 +17,9 @@ export const ACTIONS=Object.freeze({
   wash:{role:'wash',seconds:4*60,gains:{hygiene:360}},
   gardening:{role:'garden',seconds:18*60,gains:{comfort:74,privacy:38}},
   explore:{role:'explore',seconds:4*60,gains:{comfort:55,privacy:40}},
-  'outdoor-rest':{role:'yard-seat',seconds:25*60,gains:{comfort:115,energy:12,privacy:65}},
-  rest:{role:'sit',seconds:30*60,gains:{comfort:115,energy:12,privacy:65}}
+  'outdoor-rest':{role:'yard-seat',seconds:25*60,gains:restGains},
+  'balcony-rest':{role:'balcony-seat',seconds:25*60,gains:restGains},
+  rest:{role:'sit',seconds:30*60,gains:restGains}
 });
 const KEYS=Object.keys(NEEDS),BUDGET=4;
 const isDomestic=r=>r&&Object.hasOwn(ACTIONS,r.kind)&&r.phase!=='moving';
@@ -69,7 +71,9 @@ export class Life{
     const r={id,need,wakeMinute,at:this.k.clock.elapsed,actionStart:null,explicit:false,meal:0,reason:'Initial needs',retry:null};
     const unit=this.k.residents.people.get(id)?.home?.unitId;
     const home=this.k.residents.homes.get(unit);
-    if(home&&this.homes.get(home.building)?.some(s=>s.yard))r.yardDue=this.k.clock.second+300+profileHash(seed,id,'first-yard')%5400;
+    const slots=this.unitSlots.get(unit)??this.homes.get(home?.building);
+    if(slots?.some(s=>s.yard))r.yardDue=this.k.clock.second+300+profileHash(seed,id,'first-yard')%5400;
+    if(slots?.some(s=>s.balcony))r.balconyDue=this.k.clock.second+300+profileHash(seed,id,'first-balcony')%5400;
     this.people.set(id,r);this.decisions.set(id,this.k.clock.second+1+profileHash(seed,id,'first-life')%300);
   }
   action(id){return this.a.people.get(id);}
@@ -115,26 +119,31 @@ export class Life{
     const a=this.a.record(r.id);
     if(!this.a.travel(i,a,s,kind,steps))throw Error('Interaction claim changed within owner step');
     r.reason=reason;r.retry=null;this.counters.plans++;
-    if(s.yard){
+    if(s.yard||s.balcony){
       // Space out outings without polling or rerolling a failed approach.
-      r.lastYard=s.id;
-      r.yardDue=this.k.clock.second+10800+profileHash(this.k.config.seed,r.id,'yard-break:'+s.id)%7200;
+      const due=this.k.clock.second+10800+profileHash(this.k.config.seed,r.id,(s.yard?'yard':'balcony')+'-break:'+s.id)%7200;
+      if(s.yard){r.lastYard=s.id;r.yardDue=due;}
+      else r.balconyDue=due;
     }
     if(!isDomestic(a))this.schedule(r,180);
     return true;
   }
-  yardOptions(r,person,home,slots){
-    const k=this.k,clock=k.clock;
-    if(!home||r.yardDue===undefined||clock.second<r.yardDue||clock.hour<7||clock.hour>=20||
+  outdoorOptions(r,person,home,slots){
+    const k=this.k,clock=k.clock,due=r.yardDue??r.balconyDue;
+    if(!home||due===undefined||clock.second<due||clock.hour<7||clock.hour>=20||
        (person.jobId&&k.config.activities&&clock.hour<17)||
        daylightAt(clock.hour,clock).daylight<.75)return [];
-    // A seated housemate may have company. Give an approaching or returning
-    // resident room to pass the door before starting a new optional outing.
+    // Give a returning resident room to clear the door. Partners can head
+    // towards separate balcony chairs together or join someone already seated.
     for(const other of k.residents.members.get(home.id)??[]){
       if(other===r.id)continue;
-      const j=k.slots.get(other),action=this.action(other);
-      if((action?.slot?.yard&&action.phase==='travel')||
-          (k.active[j]&&k.street.net.links[k.walkLink[j]]?.yard))return [];
+      const j=k.slots.get(other),action=this.action(other),link=k.active[j]&&k.street.net.links[k.walkLink[j]];
+      if((action?.slot?.yard&&action.phase==='travel')||link?.yard||link?.balcony)return [];
+    }
+    if(r.balconyDue!==undefined){
+      const chairs=slots.filter(s=>s.role==='balcony-seat');
+      if(profileHash(k.config.seed,r.id,'balcony:'+due)%2)chairs.reverse();
+      return chairs.map(s=>({kind:'balcony-rest',s,reason:'Relax on the balcony'}));
     }
     const t=person.traits,key='yard:'+r.yardDue;
     const pick=name=>profileHash(k.config.seed,r.id,key+name);
@@ -167,10 +176,10 @@ export class Life{
     ];
     // Food already retrieved/prepared is per-resident temporary state, not
     // a real inventory. A meal resumes if a table/counter is busy.
-    // Satisfy needs and finish preparing a meal before optional yard time.
+    // Satisfy needs and finish preparing a meal before optional outdoor time.
     const choices=scores.filter(([,score])=>score>0).sort((a,b)=>b[1]-a[1]).flatMap(([kind,score])=>
       slots.filter(s=>s.role===ACTIONS[kind].role&&(kind!=='sleep'||s.id===person.home?.slotId)).map(s=>({s,kind,reason:'Need '+kind+' · score '+score.toFixed(1)})));
-    return choices.length||r.meal?choices:this.yardOptions(r,person,home,slots);
+    return choices.length||r.meal?choices:this.outdoorOptions(r,person,home,slots);
   }
   decide(r){
     const k=this.k,i=k.slots.get(r.id),p=k.residents.people.get(r.id),a=this.action(r.id);

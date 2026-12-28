@@ -15,7 +15,7 @@ test('each unit door opens and closes on the correct floor on trips to a bed and
   const k=new Kernel(config),g=k.world.streetGeometry;
   k.street.choose=i=>{k.active[i]=0;return false;};
   k.doors.traits=()=>({rebelliousness:0});
-  assert.equal(k.doors.doors.size,g.buildings.reduce((n,b)=>n+1+b.units.length,0));
+  assert.equal(k.doors.doors.size,g.buildings.reduce((n,b)=>n+1+b.units.length+(b.balconyDoors?.length??0),0));
   for(const b of g.buildings){
     const port=g.lots.find(l=>l.id===b.lot).sidewalkPort;
     const approach=k.street.net.links.findIndex(l=>l.id===b.lot+':approach');

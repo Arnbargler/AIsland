@@ -25,7 +25,7 @@ export class Lighting{
     this.k=k;this.buildings=new Map();this.circuits=new Map();this.switches=new Map();this.slots=new Map();this.unitSlots=new Map();this.people=new Map();this.sequence=0;this.dirty=new Map();
     this.counters={playerChanges:0,simChanges:0,controlTrips:0,controlFailures:0,bedtimeOff:0,relit:0,curtainOperations:0,protectedOff:0,bedroomLampUses:0};
     const n=k.street.net,links=new Map();
-    for(const [i,l] of n.links.entries())if(l.building&&l.kind!=='yard'){if(!links.has(l.building))links.set(l.building,[]);links.get(l.building).push(i);}
+    for(const [i,l] of n.links.entries())if(l.building&&l.kind!=='yard'&&!l.balcony){if(!links.has(l.building))links.set(l.building,[]);links.get(l.building).push(i);}
     for(const b of k.world.streetGeometry.buildings){
       this.buildings.set(b.id,b);const group=[];
       for(const c of b.lighting.circuits)this.circuits.set(c.id,{...c,building:b.id,on:c.initial,lastBy:null,lastTick:-1,version:0});
@@ -91,7 +91,7 @@ export class Lighting{
     if(!b||i<0||i>=k.count||l?.building!==b.id)return false;
     if(b.units&&k.residents&&sw.unit!==k.residents?.people.get(k.id[i])?.home?.unitId)return false;
     const door=l.threshold;
-    const inside=l.kind==='interior'||l.kind==='doorway'&&
+    const inside=l.kind==='interior'&&!l.balcony||l.kind==='doorway'&&
       (p.x-door.x)*door.front.x+(p.z-door.z)*door.front.z<-.35;
     if(!inside||l.level!==sw.level||!this.reach(b,p,sw.position,sw.support,sw.level))return false;
     if(sw.room&&this.occupied(b,sw.room,k.id[i],on)){

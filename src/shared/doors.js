@@ -23,16 +23,23 @@ export function exteriorDoorFrames(b){
   if(b.rearDoor)frames.push({id,kind,building:b,door:b.rearDoor,
     front:{x:-front.x,z:-front.z},right:{x:-right.x,z:-right.z}});
   for(const door of b.unitDoors??[])frames.push({id,kind,building:b,door,front:door.front,right:door.right});
+  for(const door of b.balconyDoors??[])frames.push({id,kind,building:b,door,front,right});
   return frames;
 }
 
 // Mount a residential leaf at the indoor edge of the jamb so it clears
 // the wall as it swings in. Shop leaves still open onto the pavement.
-export const doorSwingSign=b=>b.kind==='home'?-1:1;
-export const doorPivotZ=b=>b.kind==='home'?-b.door.jambDepth-DOOR_PIVOT_Z:DOOR_PIVOT_Z;
+// A sliding panel's centre is already on its track, with no hinge offset.
+export const doorSwingSign=b=>b.door.sliding?0:b.kind==='home'?-1:1;
+export const doorPivotZ=b=>b.door.sliding?0:b.kind==='home'?-b.door.jambDepth-DOOR_PIVOT_Z:DOOR_PIVOT_Z;
+
+// Bounding radius of the full motion around the opening centre, before
+// adding panel thickness or body clearance.
+export const doorExtent=b=>Math.hypot(b.door.width/2+Math.abs(b.door.slide??0),
+  Math.abs(doorPivotZ(b))+Math.abs(doorSwingSign(b))*doorLeafWidth(b.door));
 
 export function doorLeafPose(b,side,open){
-  const {center,width}=b.door,offset=side*width/2,pivot=doorPivotZ(b);
+  const {center,width,slide=0}=b.door,offset=side*width/2+slide*open,pivot=doorPivotZ(b);
   return {
     x:center.x+offset*b.right.x+pivot*b.front.x,
     z:center.z+offset*b.right.z+pivot*b.front.z,

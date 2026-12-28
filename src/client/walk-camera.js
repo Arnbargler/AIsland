@@ -33,7 +33,10 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
   for(const r of rectangles)indexSolid(r);
   // Index stairwells alongside walls so looking up a grade stays local.
   const stairCells=new Map();
-  for(const {stairs:s,bounds:r,yard} of buildings){
+  for(const {stairs:s,bounds:r,yard,cameraSolids} of buildings){
+    // A Sim can approach the centre of a chair to sit. A walking camera
+    // should stop at its front edge.
+    if(cameraSolids)for(const part of cameraSolids)indexSolid(part);
     if(yard)for(const part of yard.solids)indexSolid(part);
     if(!s)continue;
     visit(r.minX,r.minZ,r.maxX,r.maxZ,(x,z)=>{

@@ -1,6 +1,6 @@
 import {contains} from '../shared/planar.js';
 import {WALK_RADIUS} from '../shared/mobility.js';
-import {exteriorDoorFrames,DOOR_REACH,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorPivotZ,doorSwingSign,crossesDoor} from '../shared/doors.js';
+import {exteriorDoorFrames,DOOR_REACH,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorPivotZ,doorSwingSign,doorExtent,crossesDoor} from '../shared/doors.js';
 import {profileHash,residentPersonality} from './personality.js';
 
 const margin=WALK_RADIUS+DOOR_HALF_DEPTH+.01;
@@ -21,9 +21,15 @@ export class Doors {
     this.doors=new Map();this.byLink=new Array(k.street.net.links.length);
     const buildings=new Map();
     for(const b of k.world.streetGeometry.buildings.flatMap(exteriorDoorFrames)){
-      const {id,center,width}=b.door,pivot=doorPivotZ(b),tip=pivot+doorSwingSign(b)*doorLeafWidth(b.door);
-      const d={id,b,level:b.door.level??0,home:b.kind==='home',center,front:b.front,right:b.right,side:width/2+margin,portal:-1,
-        inside:Math.min(pivot,tip)-margin,outside:Math.max(pivot,tip)+margin,tip,
+      const {id,center,width,slide=0,hinge=-1,leaves}=b.door;
+      const pivot=doorPivotZ(b),tip=pivot+doorSwingSign(b)*doorLeafWidth(b.door);
+      // The pull of an open slider sits on the trailing edge, by the jamb.
+      const pull=slide?slide-Math.sign(slide)*width/2:(leaves===2?1:hinge)*width/2;
+      // Open only at the aperture, but check the full track for clearance.
+      const side=width/2+margin;
+      const d={id,b,level:b.door.level??0,home:b.kind==='home',center,front:b.front,right:b.right,side,portal:-1,
+        leftEdge:Math.min(0,slide)-side,rightEdge:Math.max(0,slide)+side,search:doorExtent(b)+margin*Math.SQRT2+1,
+        inside:Math.min(pivot,tip)-margin,outside:Math.max(pivot,tip)+margin,tip,pull,
         open:false,held:false,readyAt:0,closeAt:0,opener:null,closer:null,crossings:0};
       this.doors.set(id,d);
       if(!buildings.has(b.id))buildings.set(b.id,[]);
@@ -41,8 +47,8 @@ export class Doors {
         if(!entries.includes(d)||d.portal!==-1)throw Error('Invalid exterior portal '+l.id);
         d.portal=index;d.passing=l.passing;
       }else if(l.kind==='interior'){
-        // The one indoor aisle through a private entry is still an
-        // interior link, never an exit into the outdoor walking system.
+        // Both a private entrance and a balcony threshold stay on this
+        // floor's interior network, never the outdoor walking system.
         const a=k.street.net.points[l.a],b=k.street.net.points[l.b];
         for(const d of entries)if(d.b.door.unit&&crossesDoor(d.b,0,a.x,a.z,b.x,b.z,0)){
           if(d.portal!==-1)throw Error('Ambiguous unit portal '+d.id);
@@ -125,8 +131,8 @@ export class Doors {
     return true;
   }
   needsClearance(d,i,x,z){
-    const k=this.k,a=depth(d,x,z);
-    if(Math.abs(lateral(d,x,z))>d.side)return false;
+    const k=this.k,a=depth(d,x,z),side=lateral(d,x,z);
+    if(side<d.leftEdge||side>d.rightEdge)return false;
     if(a>=d.inside&&a<=d.outside)return true;
     const lead=k.speed[i]*(DOOR_SWING_SECONDS+.13);
     return a>=d.inside-lead&&a<=d.outside+lead&&this.crossing(d,i,a);
@@ -142,7 +148,7 @@ export class Doors {
     const a=depth(d,nx,nz);
     if(a<d.inside&&depth(d,x,z)<d.inside||a>d.outside&&depth(d,x,z)>d.outside)return true;
     const side=lateral(d,nx,nz);
-    if(side< -d.side&&lateral(d,x,z)< -d.side||side>d.side&&lateral(d,x,z)>d.side)return true;
+    if(side<d.leftEdge&&lateral(d,x,z)<d.leftEdge||side>d.rightEdge&&lateral(d,x,z)>d.rightEdge)return true;
     return !crossesDoor(d.b,Number(d.open),x,z,nx,nz,WALK_RADIUS);
   }
   moved(i,x,z){
@@ -169,16 +175,15 @@ export class Doors {
     }else if(!d.closeAt&&k.tick>=d.readyAt&&a<0&&Math.abs(a-d.tip)<DOOR_REACH){
       // Also notice an unattended open panel in passing, e.g. on a trip
       // to the entry light switch. No remote closes from other rooms.
-      const side=lateral(d,x,z);
-      const dx=(d.b.door.leaves===2?Math.abs(side):side*(d.b.door.hinge??-1))-d.b.door.width/2;
-      if(Math.abs(side)<=d.side&&dx*dx+(a-d.tip)**2<=DOOR_REACH**2&&!this.crossing(d,i,a)&&!rebellious(this.traits(id)))
+      const side=lateral(d,x,z),dx=(d.b.door.leaves===2?Math.abs(side):side)-d.pull;
+      if(side>=d.leftEdge&&side<=d.rightEdge&&dx*dx+(a-d.tip)**2<=DOOR_REACH**2&&!this.crossing(d,i,a)&&!rebellious(this.traits(id)))
         this.schedule(d,k.tick+Math.ceil(k.config.hz*.4),id);
     }
   }
   occupied(d){
     // Query only when attempting to close. Include stopped occupants,
     // people queued at the portal and unrelated walkers in the swing area.
-    const k=this.k,g=k.grid,{x,z}=d.center,r=Math.max(-d.inside,d.outside)*Math.SQRT2+1;
+    const k=this.k,g=k.grid,{x,z}=d.center,r=d.search;
     const lastCol=g.col(x+r),lastRow=g.row(z+r),firstCol=g.col(x-r);
     for(let row=g.row(z-r);row<=lastRow;row++)for(let col=g.col(x-r);col<=lastCol;col++){
       for(let i=g.head[row*g.width+col];i!==-1;i=g.next[i]){

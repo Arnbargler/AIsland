@@ -54,7 +54,7 @@ export function shellLevel(d,parts,level=0){
       box(name,'house-siding',a,y,b,v,{wallSide:side,finishRole:role,solid:true,...props});
     }
     let cursor=start;
-    for(const {a,b,doorway,garage,low,high,bars,transom,key} of openings){
+    for(const {a,b,doorway,slider,garage,low,high,bars,transom,key} of openings){
       if(a<cursor||b>end)throw Error('Overlapping opening '+key);
       if(a>cursor)wall(id+'-pier-'+key,cursor,0,a,H);
       if(doorway){
@@ -65,6 +65,13 @@ export function shellLevel(d,parts,level=0){
         box(name+'-right','house-trim',b-jambWidth,0,b,h,jamb);
         box(name+'-cap','house-trim',a,h,b,h+.11,trim);
         wall(name+'-header',a,h+.11,b,H,{solid:false});
+      }else if(slider){
+        const {height:h,jamb:j}=slider,trim={finishRole:'fascia'},post={...trim,solid:true};
+        box(key+'-left','house-trim',a,0,a+j,h,post);
+        box(key+'-right','house-trim',b-j,0,b,h,post);
+        box(key+'-head','house-trim',a,h,b,h+j,trim,-.075);
+        box(key+'-track','house-trim',a+j,FLOOR_THICKNESS,b-j,FLOOR_THICKNESS+.012,trim,-.075);
+        wall(key+'-header',a,h+j,b,H,{solid:false});
       }else if(garage){
         // The vehicle shutter is a closed solid. Recess the panel, with
         // separate slats and a painted reveal on the street side only.

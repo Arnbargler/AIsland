@@ -1,10 +1,18 @@
 # Handoff — 2026-12-28
 
-## Current milestone — [The Cove and apartment doors](SMALL_APARTMENTS.md)
+## Current milestone — [The Cove balconies](SMALL_APARTMENTS.md#the-cove)
+
+Pull and restart Colossus, then reload Thinker to pick up the new door geometry and seated snapshots. Set **G → Buildings on reset → Small apartments** to 2 in the default city, reset and select **The Cove** under **Home design**. Walk up to 201, 301 or 401 and click the glass within 1.5 m. Each slider travels over the left fixed pane as seen from the street. If an indoor blind hides the open panel, open the blind first. Ground-floor glazing, parking, lot dimensions, traffic and the 16-light budget are unchanged.
+
+Residents with Life enabled can sit outside together during the day, with private claims on both chairs. **B → Buildings** shows occupied and total balcony seats. **N** shows **Relaxing on balcony**. The server sends v6 while any chair is occupied, adding two bytes per seated Sim to v5. The same floor-relative geometry drives the opening, walking paths, seat positions, railings and first-person collision.
+
+All 456 tests passed. A 432,000-tick run at 24× with seed 43, 14 residents, two apartment buildings and no vehicles completed 35 balcony visits with 70 crossings. All six chairs were used, each pair of housemates sat together and all 14 occupants slept in their assigned beds both nights. No failed Life plans were recorded. Chromium software WebGL checks covered clicking from both sides and rendering the seated pose. The standard city with 1,000 Sims and 550 vehicles passed short generation and integrity checks with 2 and 100 apartment buildings. Thinker hardware performance remains unmeasured.
+
+## Earlier milestone — [The Cove and apartment doors](SMALL_APARTMENTS.md)
 
 Pull and restart Colossus, then reload Thinker for the new client modules and v5 height decoding. On the default seed-42 city, set **G → Buildings on reset → Small apartments** to 2 and reset to get one of each. Under **Home design**, select **The Cove** and inspect all four floors, or use **F** to walk up. The controls and 16-slot High lighting setting are unchanged. The apartment count remains zero by default.
 
-The Cove has four double-bed apartments, an 11 × 10 m shell, no parking, fixed ivory stucco and three seeded trim schemes. Balcony slabs, railings and planted pots are decorative. The Cove and The Kiln have independent, numbered private doors on every floor. They use the standard residential opening and closing rules. Occupants moving in opposite directions can use a checked space beside the Cove entry to pass. No vehicle rules changed.
+The Cove has four double-bed apartments, an 11 × 10 m shell, no parking, fixed ivory stucco and three seeded trim schemes. The Cove and The Kiln have independent, numbered private doors on every floor. They use the standard residential opening and closing rules. Occupants moving in opposite directions can use a checked space beside the Cove entry to pass. No vehicle rules changed.
 
 All 446 tests passed. Chromium software WebGL checks covered both designs, floor selection, reset and reload, three trim palettes and door rendering. A two-day seed-43 test with 14 occupants and no vehicles reached all 14 assigned beds on both nights and passed the integrity checks. One route attempt failed due to remembered obstacles. Default city generation with 1,000 residents and 550 vehicles passed checks with both 2 and 100 apartment buildings. Hardware performance on Thinker remains to be measured. With both pedestrian recovery and free walking disabled, a lone walker can oscillate on a curved outdoor sidewalk in the 300 m seed-42 test. This also reproduced on the previous Kiln-only revision. The normal city preset enables both settings.
 

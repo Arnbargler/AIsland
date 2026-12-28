@@ -26,6 +26,12 @@ Residents of [medium houses](MEDIUM_HOUSES.md#backyards) consider their own yard
 
 Each destination has its own claim. The same clearance and facing rules as indoor furniture apply. Housemates can share a bench if both positions are free. A new outing waits while a housemate is making the trip. Sims walk through the rear door, start their timer on arrival and return through the door. Durations vary with laziness. The capsule shows the activity in **N** and faces the target. Seating and gardening have no dedicated animation yet. Plants do not grow or decay.
 
+## Balcony breaks
+
+The three upper households in [The Cove](SMALL_APARTMENTS.md#the-cove) have two chairs each. Residents consider an outing under the same hours, daylight, work and needs rules as yard visits. They can choose different chairs and sit together. A resident crossing the slider or walking back from a chair has room to clear the passage before another optional visit starts.
+
+A break lasts about 25 game minutes, adjusted by laziness, and restores comfort, privacy and some energy. Only arrival at the claimed seat starts the timer and the seated pose. Completion or interruption releases both. The next opportunity comes three to five game hours after choosing the outing. **N** shows **Relaxing on balcony** and **B → Buildings** reports occupancy. Someone on a balcony is outside the indoor count but still at home.
+
 ## Ownership
 
 - `Residents` remains the single writer of stable identity, personality, owning home, permanent bed assignment and job assignment.

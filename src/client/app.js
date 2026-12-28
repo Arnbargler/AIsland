@@ -10,6 +10,7 @@ import {makeActorShadows,trackShadowPasses} from '/shadow-passes.js';
 import {makeShadowGeometry} from '/shadow-geometry.js';
 import {makeStreetView} from '/street-view.js';
 import {makeBuildingView} from '/building-view.js';
+import {SEAT_HEIGHT} from '/shared/furniture.js';
 import {STOREY_HEIGHT} from '/shared/storeys.js';
 import {DOOR_REACH} from '/shared/doors.js';
 import {makeLocalLights,supportsLightQuality,supportedLightQuality,LIGHT_QUALITY} from '/local-lights.js';
@@ -35,6 +36,7 @@ let renderer,controls,grid,ground,obstacles=new THREE.Group(),mesh,world,config,
 let socket,reconnectTimer,lastSequence=0,lastTick=0,lastArrival=0,interval=33.33,offset=null,bestRtt=Infinity;
 let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0;
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
+const sitting=new Uint8Array(10000),seatBlend=new Float32Array(10000),seatCompression=.46;
 const surfaceBase=new Float32Array(10000),currentHeight=new Float32Array(10000),previousHeight=new Float32Array(10000);
 let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
 const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
@@ -178,7 +180,7 @@ function toggleWalk(){
   const inspectionLevel=buildingView?.visibleLevel;
   if($('hideRoofs').checked)setRoofVisibility(false);
   camera.getWorldDirection(forward);
-  walk=createWalkCamera(walkSpace,camera.position,forward,groundHeight,inspectionLevel);
+  walk=createWalkCamera(walkSpace,camera.position,forward,(x,z)=>walkSpace.elevation?SURFACE_HEIGHT.floor:groundHeight(x,z),inspectionLevel);
   if(!walk){curtainMessage('No clear ground nearby. Move the orbit camera and try again.');return;}
   controls.enabled=false;camera.near=.08;camera.updateProjectionMatrix();applyWalkPose();syncWalkUI();mouseLook.capture();
 }
@@ -460,7 +462,10 @@ function handleSnapshot(buffer){
     const match=haveFrame&&ids[i]===id;
     // Terrain plus any stair rise is interpolated with the same snapshots as X/Z.
     if(!match||current[j]!==x||current[j+1]!==z)surfaceBase[i]=groundHeight(x,z);
-    const y=surfaceBase[i]+(f.elevations?f.elevations[i]/f.elevationUnits:0);
+    // Upper slabs are level even where they project over grass or a path.
+    const y=f.elevations?.[i]?SURFACE_HEIGHT.floor+f.elevations[i]/f.elevationUnits:surfaceBase[i];
+    sitting[i]=f.seated?.[i]??0;
+    if(!match||!smooth)seatBlend[i]=sitting[i];
     previousHeight[i]=smooth&&match?currentHeight[i]:y;currentHeight[i]=y;
     previous[j]=smooth&&match?current[j]:x;previous[j+1]=smooth&&match?current[j+1]:z;previous[j+2]=smooth&&match?current[j+2]:angle;
     current[j]=x;current[j+1]=z;current[j+2]=angle;
@@ -662,7 +667,8 @@ function pickSim(ray){
   let best=Infinity,id=0;
   for(let i=0;i<count;i++){
     if(currentHeight[i]>cutHeight)continue;
-    const x=current[i*3],z=current[i*3+1];pickBase.set(x,currentHeight[i]+.35*markerScale,z);pickTop.set(x,currentHeight[i]+1.35*markerScale,z);
+    const x=current[i*3],z=current[i*3+1],y=currentHeight[i]+seatBlend[i]*SEAT_HEIGHT;
+    pickBase.set(x,y+.35*markerScale,z);pickTop.set(x,y+(1.35-1.7*seatCompression*seatBlend[i])*markerScale,z);
     const distance=ray.distanceSqToSegment(pickBase,pickTop,pickRayPoint,pickSegmentPoint);
     const along=ray.origin.distanceToSquared(pickRayPoint);
     if(distance<=(.35*markerScale)**2&&along<best){best=along;id=ids[i];}
@@ -733,14 +739,21 @@ function render(now){
   if(!walk){if(haveFrame)follower.update(ids,count,previous,current,a,controls.target,camera.position,previousHeight,currentHeight);controls.update();}
   const cutHeight=visibleWalkerHeight();
   if(haveFrame&&(dirty||a<1)){
+    let seating=false;
     for(let i=0,j=0;i<count;i++,j+=3){
       const x=previous[j]+(current[j]-previous[j])*a,z=previous[j+1]+(current[j+1]-previous[j+1])*a;
       // Capsule is yaw-symmetric; no need to ship arm/heading animation yet.
       const y=previousHeight[i]+(currentHeight[i]-previousHeight[i])*a;
       const scale=y>cutHeight?0:markerScale;
-      matrix.makeScale(scale,scale,scale);matrix.setPosition(x,y+.85*scale,z);mesh.setMatrixAt(i,matrix);
+      // Settle onto the seat without moving the Sim's physical centre.
+      if(seatBlend[i]!==sitting[i]){
+        seatBlend[i]+=Math.sign(sitting[i]-seatBlend[i])*Math.min(dt*5,Math.abs(sitting[i]-seatBlend[i]));
+        seating=true;
+      }
+      const sy=scale*(1-seatCompression*seatBlend[i]);
+      matrix.makeScale(scale,sy,scale);matrix.setPosition(x,y+SEAT_HEIGHT*seatBlend[i]+.85*sy,z);mesh.setMatrixAt(i,matrix);
     }
-    mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=a<1;
+    mesh.instanceMatrix.needsUpdate=true;vehicleView?.render(a);dirty=seating||a<1;
   }
   const highlight=residentInspector.selected||follower.id;
   if(highlight&&haveFrame){
@@ -750,7 +763,7 @@ function render(now){
   }else residentRing.visible=false;
   const doors=buildingView?.doors,wasBlocked=doors?.obstructed;
   const doorMotion=doors?.update(dt,walk?camera.position:null,walkSpace?.level);
-  if(!wasBlocked&&doors?.obstructed)curtainMessage('Step clear to let the door swing');
+  if(!wasBlocked&&doors?.obstructed)curtainMessage('Step clear to let the door move');
   if(actorShadows&&$('lightQuality').value!=='distant')actorShadows.capture();
   else if(doorMotion)shadowDirty=true;
   lighting(now);
@@ -827,6 +840,7 @@ function updateUI(){
     }
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / residential buildings',b.shops+' / '+(b.homes??0)],...(b.shops?shopDesignCounts:[]),['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,
       ...(b.smallApartments?[['Apartment buildings / units',b.smallApartments+' / '+b.apartmentUnits]]:[]),['Home bed positions',b.bedSlots],
+      ...(b.balconySeats?[['Balcony seats occupied / total',b.balconyOccupied+' / '+b.balconySeats]]:[]),
       ...(b.gardens?[['Backyards / unfenced',b.gardens.yards+' / '+b.gardens.open],['Outdoor seats / garden plants',b.gardens.seats+' / '+b.gardens.plants]]:[]),
       ['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],...(s.doors?[['Doors open / held / total',[s.doors.open,s.doors.held,s.doors.total].join(' / ')],['Home doors left open / closed by others',s.doors.leftOpen+' / '+s.doors.closedByOthers]]:[]),['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / coverings closed',s.curtains.windows+' / '+s.curtains.closed],['Covering changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;

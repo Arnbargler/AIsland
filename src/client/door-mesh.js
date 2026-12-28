@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {exteriorDoorFrames,DOOR_THICKNESS,doorHinges,doorLeafPose,doorLeafWidth,doorPivotZ} from '../shared/doors.js';
+import {exteriorDoorFrames,DOOR_THICKNESS,DOOR_HALF_DEPTH,doorHinges,doorLeafPose,doorLeafWidth,doorExtent} from '../shared/doors.js';
 import {GLASS_OPACITY} from '../shared/windows.js';
 import {FLOOR_THICKNESS} from '../shared/surface-relief.js';
 import {STOREY_HEIGHT} from '../shared/storeys.js';
@@ -7,10 +7,10 @@ import {HOME_FINISHES} from '../shared/home-finishes.js';
 import {visualTheme,themeTint} from '../shared/visual-themes.js';
 import {floorCounts,showThrough} from './cutaway.js';
 
-// Each leaf runs from the hinge at x=0 to the meeting stile at x=1.
+// Each leaf runs from its pivot or track origin at x=0 to the pull at x=1.
 // Scale X/Y per opening and leave Z in metres. The short pulls stay
 // within 4 cm of the pivot plane, preserving the clear walking corridor.
-function leafGeometry(glazed,unit){
+function leafGeometry(type){
   const g=new THREE.BufferGeometry(),cube=new THREE.BoxGeometry(),p=cube.attributes.position;
   const positions=[],normals=[],colors=[],hardware=[],indices=[],half=DOOR_THICKNESS/2;
   function box(x,y,z,w,h,d,tint){
@@ -23,7 +23,18 @@ function leafGeometry(glazed,unit){
     normals.push(...cube.attributes.normal.array);
     for(const i of cube.index.array)indices.push(start+i);
   }
-  if(glazed){
+  if(type==='slider'){
+    // Slim metal frame and a pair of shallow bronze pulls on the closing
+    // stile. Keep the inside pull clear of the fixed pane behind the track.
+    for(const x of [.024,.976])box(x,.5,0,.048,1,DOOR_THICKNESS);
+    for(const y of [.013,.987])box(.5,y,0,.904,.026,DOOR_THICKNESS);
+    // Brush seals meet the jambs so daylight cannot leak past the stiles.
+    for(const x of [.006,.994])box(x,.5,-(half+DOOR_HALF_DEPTH)/2,.012,1,DOOR_HALF_DEPTH-half);
+    for(const side of [-1,1]){
+      for(const y of [.359,.501])box(.967,y,side*(half+.004),.034,.014,.008,0x775537);
+      box(.957,.43,side*(half+.011),.021,.158,.007,0xd6ac73);
+    }
+  }else if(type==='shop'){
     // Rigid stiles, head rail and kick plate. Leave a real opening
     // through the frame so the stock behind the door stays visible.
     for(const x of [.05,.95])box(x,.5,0,.10,1,DOOR_THICKNESS);
@@ -36,7 +47,7 @@ function leafGeometry(glazed,unit){
   }else{
     box(.5,.5,0,1,1,DOOR_THICKNESS);
     for(const side of [-1,1]){
-      if(unit){
+      if(type==='unit'){
         // Recessed bronze lock set and a short lever on each face.
         box(.91,.465,side*(half+.002),.048,.093,.004,0x41322a);
         box(.91,.494,side*(half+.006),.022,.011,.005,0xd4a95d);
@@ -121,30 +132,32 @@ function leafMaterial(lighting,unit){
   return m;
 }
 
-// Shop glass and frames share one moving instance transform. The pane
+// Door glass and frames share one moving instance transform. The pane
 // fills the aperture for picking and depth passes just like a fixed window.
-function shopGlass(frame){
-  const geometry=new THREE.PlaneGeometry(.82,.85).translate(.5,.535,0);
+function doorGlass(frame,type){
+  const geometry=type==='slider'?new THREE.PlaneGeometry(.91,.95).translate(.5,.5,0):
+    new THREE.PlaneGeometry(.82,.85).translate(.5,.535,0);
   const material=new THREE.MeshPhongMaterial({name:'door-glass',color:0x91bbc9,transparent:true,opacity:GLASS_OPACITY,
     depthWrite:false,side:THREE.DoubleSide,shadowSide:THREE.DoubleSide,forceSinglePass:true,shininess:80,specular:0x353f47});
   const glass=new THREE.InstancedMesh(geometry,material,frame.count);
-  glass.name='shop-door-glass';
+  glass.name=type+'-door-glass';
   glass.instanceMatrix=frame.instanceMatrix;
   glass.boundingBox=frame.boundingBox;
   glass.boundingSphere=frame.boundingSphere;
   return glass;
 }
 
-function makeLeafBatch(entries,lighting,glazed,unit){
+function makeLeafBatch(entries,lighting,type){
   // Pack only the actual leaves. A ray hit identifies a leaf, while
   // animation and network updates address one complete entrance.
   const first=new Uint32Array(entries.length);
   let count=0;
   entries.forEach(({door},i)=>{first[i]=count;count+=doorHinges(door).length;});
   const owner=new Uint32Array(count),entranceIndex=instanceId=>owner[instanceId];
-  const geometry=leafGeometry(glazed,unit),material=leafMaterial(lighting,unit);
+  const unit=type==='unit',slider=type==='slider',glazed=type==='shop'||slider;
+  const geometry=leafGeometry(type),material=leafMaterial(lighting,unit);
   const mesh=new THREE.InstancedMesh(geometry,material,count),matrix=new THREE.Matrix4();
-  mesh.name=unit?'unit-doors':glazed?'shop-door-frames':'exterior-doors';
+  mesh.name=unit?'unit-doors':glazed?type+'-door-frames':'exterior-doors';
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const zones=new Float32Array(count),boards=new Float32Array(count);
   const landing=unit?new Float32Array(count*2):null;
@@ -172,7 +185,7 @@ function makeLeafBatch(entries,lighting,glazed,unit){
   }
   entries.forEach((b,i)=>{
     const home=b.building??b;
-    const {center,width,height,level=0}=b.door,roles=home.appearance?.roles,id=unit?roles?.deck:roles?.door;
+    const {center,height,level=0}=b.door,roles=home.appearance?.roles,id=unit?roles?.deck:slider?roles?.windowFrame:roles?.door;
     color.setHex(id?themeTint(theme,id,HOME_FINISHES[id].color):b.door.frameColor);
     // Sample just inside this doorway in the original floor-plan frame.
     const sides=doorHinges(b.door);
@@ -190,23 +203,23 @@ function makeLeafBatch(entries,lighting,glazed,unit){
       zones[leaf]=sides[j]*room;
       if(unit){landing[2*leaf]=zone(.1);landing[2*leaf+1]=-sides[j]*Number(b.door.number);}
     }
-    // A fully open single leaf reaches further than half the opening.
-    const extent=Math.hypot(width/2,doorLeafWidth(b.door)+Math.abs(doorPivotZ(b)))+.1;
+    const extent=doorExtent(b)+.1;
     bounds.expandByPoint(new THREE.Vector3(center.x-extent,level*STOREY_HEIGHT,center.z-extent));
     bounds.expandByPoint(new THREE.Vector3(center.x+extent,level*STOREY_HEIGHT+height+.001,center.z+extent));
     setOpen(i,0);
   });
   geometry.setAttribute('boards',new THREE.InstancedBufferAttribute(boards,1));
-  if(unit){
-    geometry.setAttribute('landing',new THREE.InstancedBufferAttribute(landing,2));
-    mesh.userData.floorCounts=floorCounts(entries,b=>b.door.level);
-  }
+  if(unit)geometry.setAttribute('landing',new THREE.InstancedBufferAttribute(landing,2));
   if(lighting)geometry.setAttribute('lightZone',new THREE.InstancedBufferAttribute(zones,1));
   mesh.boundingBox=bounds;
   mesh.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
   mesh.instanceMatrix.clearUpdateRanges();
   flush();
-  const meshes=glazed?[mesh,shopGlass(mesh)]:[mesh];
+  const meshes=glazed?[mesh,doorGlass(mesh,type)]:[mesh];
+  if(unit||slider){
+    const counts=floorCounts(entries,b=>b.door.level);
+    for(const m of meshes)m.userData.floorCounts=counts;
+  }
   function dispose(){
     for(const m of meshes){m.removeFromParent();m.dispose();m.geometry.dispose();m.material.dispose();}
   }
@@ -215,20 +228,20 @@ function makeLeafBatch(entries,lighting,glazed,unit){
 
 export function makeDoorMesh(buildings,lighting){
   const entries=buildings.flatMap(exteriorDoorFrames),groups=[],lookup=new Map(),targets=[];
-  // Both kinds of entrance can coexist on one map. The click target must
+  // All kinds of entrance can coexist on one map. The click target must
   // identify the same entrance whether it hit the frame, glass or handle.
-  for(const type of ['home','shop','unit']){
-    const indices=entries.flatMap((b,i)=>(b.door.unit?'unit':b.kind)===type?[i]:[]);
+  for(const type of ['home','shop','unit','slider']){
+    const indices=entries.flatMap((b,i)=>(b.door.sliding?'slider':b.door.unit?'unit':b.kind)===type?[i]:[]);
     if(!indices.length)continue;
-    if(type==='unit')indices.sort((i,j)=>entries[i].door.level-entries[j].door.level);
-    const batch=makeLeafBatch(indices.map(i=>entries[i]),lighting,type==='shop',type==='unit');
+    if(type==='unit'||type==='slider')indices.sort((i,j)=>entries[i].door.level-entries[j].door.level);
+    const batch=makeLeafBatch(indices.map(i=>entries[i]),lighting,type);
     groups.push(batch);
     indices.forEach((i,j)=>{targets[i]={batch,j};});
     for(const mesh of batch.meshes)lookup.set(mesh,id=>indices[batch.entranceIndex(id)]);
   }
   return {entries,meshes:groups.flatMap(g=>g.meshes),shadowParts:groups.map(g=>g.meshes),
     showStoreysThrough(level){
-      for(const g of groups)if(g.meshes[0].userData.floorCounts)showThrough(g.meshes[0],level);
+      for(const m of lookup.keys())if(m.userData.floorCounts)showThrough(m,level);
     },
     entranceIndex:(mesh,id)=>lookup.get(mesh)(id),
     setOpen(i,t){const {batch,j}=targets[i];batch.setOpen(j,t);},

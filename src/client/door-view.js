@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {DOOR_REACH,crossesDoor,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorSwingSign,doorPivotZ} from '../shared/doors.js';
+import {DOOR_REACH,crossesDoor,DOOR_SWING_SECONDS,DOOR_HALF_DEPTH,doorLeafWidth,doorSwingSign,doorPivotZ,doorExtent} from '../shared/doors.js';
 import {WALK_RADIUS} from './walk-camera.js';
 import {makeDoorMesh} from './door-mesh.js';
 
@@ -8,7 +8,38 @@ import {makeDoorMesh} from './door-mesh.js';
 const CELL=8;
 const key=(x,z)=>Math.floor(x/CELL)+65536*Math.floor(z/CELL);
 const ease=t=>t*t*(3-2*t);
-export function makeDoorView(buildings,lighting){
+
+// Wait for the observer to leave the remaining travel of the leaf. They
+// can still move through the opening while the panel is paused locally.
+function obstructsMotion(b,from,next,to,{x,z}){
+  const {front,right,door}=b;
+  if(door.sliding){
+    // Sweep the observer oppositely along the track against a fixed leaf.
+    const travel=(to-from)*door.slide;
+    return crossesDoor(b,from,x,z,x-travel*right.x,z-travel*right.z,WALK_RADIUS);
+  }
+  const dx=x-door.center.x,dz=z-door.center.z;
+  const d=(dx*front.x+dz*front.z-doorPivotZ(b))*doorSwingSign(b);
+  const margin=(WALK_RADIUS+DOOR_HALF_DEPTH)*Math.SQRT2;
+  if(d< -margin||d>doorLeafWidth(door)+margin||Math.abs(dx*right.x+dz*right.z)>door.width/2+margin)return false;
+  if(crossesDoor(b,next,x,z,x,z,WALK_RADIUS))return true;
+  const steps=Math.ceil(Math.abs(to-from)*24);
+  for(let i=1;i<=steps;i++)if(crossesDoor(b,from+(to-from)*i/steps,x,z,x,z,WALK_RADIUS))return true;
+  return false;
+}
+
+// From inside, an open slider can sit behind the fixed pane beside it.
+// The visible leaf gets the click there. A closed blind is still picked
+// first, as are any intervening walls, frames or unrelated windows.
+function behindClearPane({door,right},pane){
+  if(!pane||pane.closed)return false;
+  const w=pane.descriptor;
+  if(w.unit!==door.unit||w.axis!=='z'||w.outward!==1)return false;
+  const offset=(w.center.x-door.center.x)*right.x+(w.center.z-door.center.z)*right.z;
+  return offset*door.slide>0;
+}
+
+export function makeDoorView(buildings,lighting,windows){
   const batch=makeDoorMesh(buildings,lighting),{entries,meshes}=batch,group=new THREE.Group();
   group.name='doors';
   // Exclude moving leaves from the permanent static depth tiles.
@@ -17,11 +48,11 @@ export function makeDoorView(buildings,lighting){
   let sequence=0,obstructed=false;
   const states=entries.map((b,i)=>{
     const {id,center}=b.door;
-    const reach=Math.hypot(b.door.width/2,doorLeafWidth(b.door)+Math.abs(doorPivotZ(b)));
+    const reach=doorExtent(b);
     const state={id,b,i,reach,automatic:b.kind==='shop',open:false,held:false,t:0,assist:0};
     byId.set(id,state);
     // At most a handful of candidates per camera step. Include neighbouring
-    // cells so the entire approach and swing fit even on a rotated parcel.
+    // cells so the entire approach and travel fit even on a rotated parcel.
     for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
       const cell=key(center.x,center.z)+x+65536*z;
       if(!cells.has(cell))cells.set(cell,[]);
@@ -89,22 +120,8 @@ export function makeDoorView(buildings,lighting){
       s.assist=observer?Math.max(0,s.assist-seconds):0;
       const opening=s.open||s.assist>0;
       const t=THREE.MathUtils.clamp(s.t+(opening?1:-1)*seconds/DOOR_SWING_SECONDS,0,1);
-      if(observer&&t!==s.t&&(s.b.door.level??0)===level){
-        const {front,right,door}=s.b,dx=observer.x-door.center.x,dz=observer.z-door.center.z;
-        const d=(dx*front.x+dz*front.z-doorPivotZ(s.b))*doorSwingSign(s.b);
-        // Include the observer radius at the rotated tip and the hinge.
-        const margin=(WALK_RADIUS+DOOR_HALF_DEPTH)*Math.SQRT2;
-        if(d>=-margin&&d<=doorLeafWidth(door)+margin&&Math.abs(dx*right.x+dz*right.z)<=door.width/2+margin){
-          // If the observer stands in the remaining swing, wait before
-          // moving. This keeps the whole passage open during a crossing.
-          const from=ease(s.t),to=Number(opening),steps=Math.ceil(Math.abs(to-from)*24);
-          const {x,z}=observer;
-          let blocked=crossesDoor(s.b,ease(t),x,z,x,z,WALK_RADIUS);
-          for(let i=1;!blocked&&i<=steps;i++){
-            blocked=crossesDoor(s.b,from+(to-from)*i/steps,x,z,x,z,WALK_RADIUS);
-          }
-          if(blocked){obstructed=true;continue;}
-        }
+      if(observer&&t!==s.t&&(s.b.door.level??0)===level&&obstructsMotion(s.b,ease(s.t),ease(t),Number(opening),observer)){
+        obstructed=true;continue;
       }
       if(t!==s.t){
         s.t=t;batch.setOpen(s.i,ease(t));changed=true;
@@ -118,10 +135,11 @@ export function makeDoorView(buildings,lighting){
     raycaster.ray.copy(ray);raycaster.far=Infinity;
     const hit=raycaster.intersectObjects(meshes,false)[0];
     if(!hit)return null;
-    raycaster.far=Math.max(0,hit.distance-.002);
-    if(raycaster.intersectObjects(blockers.filter(m=>m.visible),false).length)return null;
     const s=states[batch.entranceIndex(hit.object,hit.instanceId)];
     if(walking&&(s.b.door.level??0)!==level)return null;
+    raycaster.far=Math.max(0,hit.distance-.002);
+    const intervening=raycaster.intersectObjects(blockers.filter(m=>m.visible),false);
+    if(intervening.some(block=>!s.b.door.sliding||!s.t||!behindClearPane(s.b,windows?.windowAt(block))))return null;
     // Measure to the visible panel rather than the centre of the doorway.
     // A click on the top or bottom of a panel has the same horizontal reach.
     const tooFar=walking&&!s.automatic&&Math.hypot(hit.point.x-ray.origin.x,hit.point.z-ray.origin.z)>DOOR_REACH;
@@ -133,8 +151,8 @@ export function makeDoorView(buildings,lighting){
       m.material.shadowSide=THREE.DoubleSide;
     }
   }
-  // Shadows are culled from the hinge position. A single panel reaches
-  // farther from that pivot than either half of a paired door.
+  // Shadows are culled from the moving leaf origin, including the full
+  // reach of a single panel or either half of a paired door.
   const radius=entries.reduce((r,b)=>Math.max(r,doorLeafWidth(b.door)+DOOR_HALF_DEPTH),0);
   return {group,meshes,shadowBatches:batch.shadowParts.map(parts=>({root:parts[0],parts,radius,trackVersion:true})),
     snapshot,apply,pick,blocked,approach,update,shadows,showStoreysThrough:batch.showStoreysThrough,state:id=>byId.get(id),

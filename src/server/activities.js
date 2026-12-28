@@ -12,7 +12,7 @@ export {personality} from './personality.js';
 export class Activities {
   constructor(k){
     this.k=k;this.street=k.street;this.net=k.street.net;
-    this.people=new Map();this.active=new Set();this.claims=new Map();this.events=new Map();this.venues=new Map();this.near=new Map();
+    this.people=new Map();this.active=new Set();this.seated=new Set();this.claims=new Map();this.events=new Map();this.venues=new Map();this.near=new Map();
     this.counters={decisions:0,visits:0,departures:0,browses:0,wanders:0,sits:0,dines:0,chats:0,clerkChats:0,shopperChats:0,completed:0,planFailures:0};
     this.interiorLinks=new Map();
     for(const [i,l] of this.net.links.entries())if(l.kind==='interior'&&l.building){
@@ -78,6 +78,7 @@ export class Activities {
     if(!this.events.has(r.due))this.events.set(r.due,new Set());this.events.get(r.due).add(r.id);
   }
   release(r){
+    if(r.slot?.seated)this.seated.delete(r.id);
     if(r.slot&&this.claims.get(r.slot.id)===r.id)this.claims.delete(r.slot.id);
     r.slot=null;
   }
@@ -85,6 +86,7 @@ export class Activities {
   available(i,s){return !this.claims.has(s.id)&&!s.conflicts.some(id=>this.claims.has(id))&&this.clearAt(i,s.position,s.level);}
   stop(i,r){
     const k=this.k;k.active[i]=0;k.detourUntil[i]=0;k.blocked[i]=0;
+    if(r.slot?.seated)this.seated.add(r.id);
     if(r.slot?.facing)k.heading[i]=Math.atan2(r.slot.facing.z,r.slot.facing.x);
   }
   travel(i,r,s,kind,steps=null){
@@ -351,12 +353,14 @@ export class Activities {
       if(r.due&&!this.events.get(r.due)?.has(id))return false;
       if(r.partner&&this.people.get(r.partner)?.partner!==id)return false;
       if(r.phase==='using'&&(k.active[i]||!r.slot||dist(this.position(i),r.slot.position)>ARRIVAL+1e-6))return false;
+      if(this.seated.has(id)!==(r.phase==='using'&&!!r.slot?.seated))return false;
       if((r.phase!=='moving')!==this.active.has(id))return false;
       if(r.phase==='travel'&&!k.active[i])return false;
       if(r.phase==='using'&&r.kind!=='work'&&!r.due&&!this.people.get(r.partner)?.due&&!k.life?.completions.index.has(id))return false;
       if(this.active.has(id)&&r.kind!=='work'&&!isDomestic(r)&&!this.venues.get(r.venue)?.visitors.has(id))return false;
     }
     for(const id of this.active)if(!this.people.has(id))return false;
+    for(const id of this.seated)if(!this.active.has(id))return false;
     for(const [s,id] of this.claims)if(this.people.get(id)?.slot?.id!==s)return false;
     for(const [tick,ids] of this.events)for(const id of ids)if(tick<=k.tick||this.people.get(id)?.due!==tick)return false;
     for(const v of this.venues.values())for(const id of v.visitors)if(this.people.get(id)?.venue!==v.id)return false;

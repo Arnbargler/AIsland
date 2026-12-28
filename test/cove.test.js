@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {BUILDING_CATALOG,transformPoint} from '../src/shared/buildings.js';
-import {encodeSnapshot,decodeSnapshot,readPose,readVehiclePose,FOUR_STOREY_VERSION,HEADER,STRIDE,VEHICLE_STRIDE} from '../src/shared/protocol.js';
+import {encodeSnapshot,decodeSnapshot,readPose,readVehiclePose,FOUR_STOREY_VERSION,SEATED_VERSION,HEADER,STRIDE,VEHICLE_STRIDE} from '../src/shared/protocol.js';
 import {STOREY_HEIGHT} from '../src/shared/storeys.js';
 import {createWalkSpace} from '../src/client/walk-camera.js';
 
@@ -108,4 +108,60 @@ test('first person can climb all three Cove flights and descend without falling 
     walk(base);assert.equal(space.level,level);
     if(level){walk(front);walk(back);walk(top);}
   }
+});
+
+test('upper guards and furniture stop a walking observer without blocking the path or the ground below',()=>{
+  const k=new Kernel(config),b=cove(k);
+  const space=createWalkSpace(k.world.bounds,b.walls,undefined,null,[b]);
+  const q=(x,z)=>transformPoint(b,x-5.5,z),inside=q(6.5,-.93),landing=q(6.5,.85);
+  const clear=(from,to)=>space.clear(from.x,from.z,to.x,to.z);
+  for(const level of [1,2,3]){
+    space.drop(inside.x,inside.z,level);
+    assert.equal(space.level,level);
+    assert.ok(clear(inside,landing)&&clear(landing,inside));
+    // Every outward ray from the landing must meet a guard, a return
+    // or furniture. The fixed glass either side also remains solid.
+    for(let i=0;i<=100;i++){
+      const a=i*Math.PI/100;
+      assert.ok(!clear(landing,q(6.5+7*Math.cos(a),.85+7*Math.sin(a))));
+    }
+    for(const seat of b.slots.filter(s=>s.balcony&&s.level===level)){
+      assert.ok(!clear(landing,seat.position));
+      const p=k.street.net.links[seat.link];
+      assert.ok(p.balcony&&p.level===level&&!p.flight);
+    }
+    for(const x of [5.52,7.42])assert.ok(!clear(q(x,-.8),q(x,.82)));
+    assert.ok(k.lighting.slots.get(b.id).every(s=>!k.street.net.links[s.link].balcony));
+  }
+  space.drop(landing.x,landing.z);
+  assert.equal(space.level,0);
+  assert.ok(clear(q(3.25,.85),q(10.3,.85)));
+  assert.ok(clear(landing,q(6.5,2.25)));
+  assert.ok(!clear(landing,inside));
+});
+
+test('sparse seated poses survive dense slot changes, reject corrupt frames and preserve vehicles',()=>{
+  const k=new Kernel({...config,residents:true,life:true,cars:1,count:5});
+  const last=k.id[4],second=k.id[1],snapshot=()=>encodeSnapshot(k,1);
+  const original=snapshot();
+  k.activities.seated.add(last);k.activities.seated.add(second);
+  const packet=snapshot(),frame=decodeSnapshot(packet);
+  assert.equal(frame.view.getUint16(4,true),SEATED_VERSION);
+  assert.equal(frame.bytes,original.byteLength+4);
+  assert.deepEqual([...frame.seated],[0,1,0,0,1]);
+  assert.deepEqual(readVehiclePose(frame,0),readVehiclePose(decodeSnapshot(original),0));
+  for(const slot of [4,5]){
+    const bad=packet.slice(0);
+    new DataView(bad).setUint16(bad.byteLength-2,slot,true);
+    assert.throws(()=>decodeSnapshot(bad),/seated walker/);
+  }
+  assert.throws(()=>decodeSnapshot(packet.slice(0,-1)),/Invalid snapshot/);
+  k.remove(k.id[0]);
+  const next=decodeSnapshot(snapshot());
+  assert.equal(readPose(next,0).id,last);
+  assert.deepEqual([...next.seated],[1,1,0,0]);
+  k.activities.seated.clear();
+  const ending=decodeSnapshot(snapshot());
+  assert.equal(ending.view.getUint16(4,true),FOUR_STOREY_VERSION);
+  assert.equal(ending.seated,undefined);
 });

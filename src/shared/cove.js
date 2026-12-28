@@ -4,6 +4,12 @@ import {addUnitDoorFrames} from './shell-kit.js';
 
 export const COVE=Object.freeze({id:'cove-v1',name:'The Cove',beds:8,storeys:4});
 
+// The slider, seats and their walking targets share the same drawing.
+export const COVE_BALCONY={
+  opening:{center:6.5,width:1.32,height:2.47,jamb:.04,z:.04,slide:-1.38},
+  seats:[{id:'left',x:4.85},{id:'right',x:8.8}],z:.85
+};
+
 // One complete home per landing. Coordinates on the drawing run from
 // the left street corner toward the rear bedroom and bathroom.
 export function coveRecipe(shell){
@@ -76,7 +82,14 @@ export function coveRecipe(shell){
     path(level<recipe.storeys-1?'stairs-'+level:key('landing-front'),2.06,entry);
     const via=(name,x,y)=>path(key(name),x,y);
     via('entrance',4.66,entry);via('lounge-aisle',5.67,entry);
-    via('living-window',5.67,.93);via('lounge-turn',4.66,3.68);
+    via('living-window',5.67,.93);
+    if(level){
+      const {opening,seats,z}=COVE_BALCONY;
+      via('slider',opening.center,.93);
+      units.at(-1).balcony={door:{...opening,x:X(opening.center)},
+        seats:seats.map(s=>({id:key('chair-'+s.id),x:X(s.x),z}))};
+    }
+    via('lounge-turn',4.66,3.68);
     via('through',6.5,3.52);via('bedroom-door',6.5,4.55);
     via('bedroom-in',6.5,6.27);via('bed-front',5.62,6.27);
     via('bed-foot',5.89,7.67);via('bed-back',5.89,9.02);
@@ -88,5 +101,17 @@ export function coveRecipe(shell){
   addStraightStairParts(recipe,{minX:X(1.39),maxX:X(2.85),minZ:-7.87,maxZ:-3.11});
   addUnitDoorFrames(recipe);
   recipe.navigation=interiorPaths(recipe,spine);
+  // Add the outside branches last, so furniture and switches inside
+  // cannot acquire a shortcut across the glass or through another chair.
+  const {nodes,links}=recipe.navigation;
+  for(const {id,level,balcony} of units)if(balcony){
+    const landing=id+'-balcony';
+    nodes.push({id:landing,level,x:balcony.door.x,z:COVE_BALCONY.z,balcony:true});
+    links.push([id+'-slider',landing,1.08]);
+    for(const seat of balcony.seats){
+      nodes.push({...seat,level,balcony:true});
+      links.push([landing,seat.id,.84]);
+    }
+  }
   return recipe;
 }

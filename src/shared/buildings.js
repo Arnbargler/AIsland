@@ -89,12 +89,26 @@ export function compileBuildings(placements,lots,ids,seed=42){
     b.walls=[];
     for(const part of recipe.parts){
       if(!fits(worldRect(b,part),lot.footprint))fail('part outside lot '+part.id);
+      if(part.cameraSolid)(b.cameraSolids??=[]).push({...worldRect(b,part),level:part.level});
       if(part.solid)b.walls.push({...worldRect(b,part),...(part.level?{level:part.level}:{}),...(part.outdoorSolid?{outdoorSolid:true}:{}),id:b.id+':'+part.id});
     }
     b.furniture=compileFurniture(Object.hasOwn(p,'furniture')?p.furniture:recipe.furniture,b,seed);
     b.slots=b.furniture.flatMap(f=>f.slots);
     for(const unit of b.units??[]){
       const key=b.id+':unit:'+unit.id;
+      if(unit.balcony){
+        const {level,balcony:{door,seats}}=unit;
+        const {x,z,width,height,slide}=door;
+        if(![x,z,width,height,slide].every(Number.isFinite)||width<.9||height<1.8||Math.abs(slide)<width)
+          fail('invalid sliding door '+key);
+        (b.balconyDoors??=[]).push({id:key+':balcony-door',unit:key,level,sliding:true,slide,
+          center:transformPoint(b,x,z),width,height,leaves:1,jambDepth:0,frameColor:0x292622});
+        for(const seat of seats){
+          const furniture=b.id+':'+seat.id;
+          b.slots.push({id:furniture+':sit',furniture,building:b.id,unit:key,level,role:'balcony-seat',
+            balcony:true,seated:true,position:transformPoint(b,seat.x,seat.z),facing:b.front});
+        }
+      }
       if(b.slots.filter(s=>s.unit===key&&s.role==='sleep').length!==unit.beds)fail('incorrect sleeping capacity for '+key);
     }
     for(const f of b.furniture)b.walls.push({...f.bounds,...(f.level?{level:f.level}:{}),id:f.id});
@@ -119,7 +133,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
     }
     b.navigation={outside:transformPoint(b,doorX,n.outside),inside:transformPoint(b,doorX,n.inside),back:transformPoint(b,doorX,n.back),
       ...(recipe.style||b.kind==='shop'?{threshold:b.door.center,doorX:doorX+offset,setback:recipe.frontSetback}:{}),
-      portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({id:p.id,...(p.level?{level:p.level}:{}),...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};
+      portalWidth:n.portalWidth,...(n.nodes?{nodes:n.nodes.map(p=>({...p,...transformPoint(b,p.x,p.z)})),links:n.links}:{roomWidth:n.roomWidth})};
     b.lighting=compileLighting(b,recipe);
     out.push(b);
   }

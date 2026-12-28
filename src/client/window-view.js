@@ -127,6 +127,9 @@ if (closedCurtain > 0.5) {
     s.attribute.addUpdateRange(s.base,4);s.attribute.needsUpdate=true;return true;
   }
   function snapshot(closed){const ids=new Set(closed);for(const id of windows.keys())set(id,ids.has(id));}
+  function windowAt(hit){
+    return windows.get(hit.object.userData.windowIds?.[Math.floor(hit.faceIndex/2)]);
+  }
   function pick(ray,opaque){
     raycaster.ray.copy(ray);raycaster.near=0;raycaster.far=Infinity;
     const hit=raycaster.intersectObjects(meshes,false)[0];if(!hit)return null;
@@ -134,8 +137,8 @@ if (closedCurtain > 0.5) {
     // furniture or roof. The expensive opaque test only runs on a pane hit.
     raycaster.far=Math.max(0,hit.distance-.002);
     if(raycaster.intersectObjects(opaque.filter(m=>m.visible),false).length)return null;
-    const id=hit.object.userData.windowIds[Math.floor(hit.faceIndex/2)],s=windows.get(id);
-    return s?{id,closed:s.closed}:null;
+    const s=windowAt(hit);
+    return s?{id:s.descriptor.id,closed:s.closed}:null;
   }
   function applyVisualTheme(pack){
     if(disposed)return;
@@ -158,5 +161,5 @@ if (closedCurtain > 0.5) {
   function night(level){darkness.value=level;}
   function dispose(){disposed=true;material.dispose();fallback.dispose();for(const mesh of meshes)mesh.geometry.dispose();}
   function showStoreysThrough(level){for(const mesh of meshes)showThrough(mesh,level);}
-  return {meshes,windows,material,showStoreysThrough,set,setLight,snapshot,pick,night,dispose,applyVisualTheme};
+  return {meshes,windows,material,showStoreysThrough,set,setLight,snapshot,windowAt,pick,night,dispose,applyVisualTheme};
 }
