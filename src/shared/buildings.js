@@ -2,7 +2,8 @@ import {compileBackyard} from './backyards.js';
 import {SMALL_HOUSES,smallHouseRecipes} from './small-houses.js';
 import {MEDIUM_HOUSES,mediumHouseRecipes} from './medium-houses.js';
 import {SMALL_APARTMENTS,smallApartmentRecipes} from './small-apartments.js';
-export {SMALL_HOUSES,MEDIUM_HOUSES,SMALL_APARTMENTS};
+import {MEDIUM_APARTMENTS} from './medium-apartments.js';
+export {SMALL_HOUSES,MEDIUM_HOUSES,SMALL_APARTMENTS,MEDIUM_APARTMENTS};
 import {roadPath} from './road-path.js';
 import {oriented,fits} from './planar.js';
 import {SMALL_SHOPS,MEDIUM_SHOPS,smallShopRecipes} from './small-shops.js';
@@ -18,13 +19,13 @@ import {compileLighting} from './lighting.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the centre of the front wall at grade.
 const fail=m=>{throw Error('Invalid building: '+m);};
-export const MAX_TEST_SHOPS=100,MAX_TEST_MEDIUM_SHOPS=50,MAX_TEST_SMALL_APARTMENTS=100;
+export const MAX_TEST_SHOPS=100,MAX_TEST_MEDIUM_SHOPS=50,MAX_TEST_SMALL_APARTMENTS=100,MAX_TEST_MEDIUM_APARTMENTS=50;
 export const BUILDING_MATERIALS=Object.freeze({
   'wall-brick':0x97513d,'cream-stone':0xd5bd96,'shop-green':0x284a42,'glass':0x49616a,
   'shop-floor':0xa49d8d,'roof':0x555655,...SHOP_MATERIALS,'house-siding':0xddd0af,'house-trim':0xe5dfce,'interior-wall':0xe1d8c5
 });
 const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
-export const BUILDING_CATALOG=freeze({...Object.fromEntries([...smallHouseRecipes(),...mediumHouseRecipes(),...smallApartmentRecipes(),...smallShopRecipes()].map(r=>[r.id,r])),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
+export const BUILDING_CATALOG=freeze({...Object.fromEntries([...smallHouseRecipes(),...mediumHouseRecipes(),...smallApartmentRecipes(),...MEDIUM_APARTMENTS,...smallShopRecipes()].map(r=>[r.id,r])),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
 export const transformPoint=(b,x,z)=>({x:b.origin.x+b.right.x*x+b.front.x*z,z:b.origin.z+b.right.z*x+b.front.z*z});
 function worldRect(b,p){return oriented(b.origin,b.right,b.front,p);}
 // Unit door coordinates reference the hall face of a wall. An inward
@@ -41,15 +42,16 @@ function unitDoor(b,{id,level,door}){
 // Authored placements are catalogue IDs on authored lots. Generated and
 // manually authored placements compile identically, no renderer dependency.
 export function compileBuildings(placements,lots,ids,seed=42){
-  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_MEDIUM_SHOPS+MAX_TEST_HOMES+MAX_TEST_SMALL_APARTMENTS)fail('placement count');
-  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,smallApartments=0,shops=0,mediumShops=0;
+  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_MEDIUM_SHOPS+MAX_TEST_HOMES+MAX_TEST_SMALL_APARTMENTS+MAX_TEST_MEDIUM_APARTMENTS)fail('placement count');
+  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,smallApartments=0,mediumApartments=0,shops=0,mediumShops=0;
   for(const p of placements){
     if(!p||(Object.keys(p).some(k=>!['id','lot','recipe','furniture','appearance'].includes(k))||!['id','lot','recipe'].every(k=>Object.hasOwn(p,k)))||typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||
        !Object.hasOwn(BUILDING_CATALOG,p.recipe)||!byLot.has(p.lot)||used.has(p.lot))fail('placement/lot/recipe '+p?.id);
     ids.add(p.id);used.add(p.lot);
     const lot=byLot.get(p.lot),recipe=BUILDING_CATALOG[p.recipe];
     const excess=recipe.kind==='home'?
-      (recipe.category==='small-apartment'?++smallApartments>MAX_TEST_SMALL_APARTMENTS:++homes>MAX_TEST_HOMES):
+      (recipe.category==='small-apartment'?++smallApartments>MAX_TEST_SMALL_APARTMENTS:
+       recipe.category==='medium-apartment'?++mediumApartments>MAX_TEST_MEDIUM_APARTMENTS:++homes>MAX_TEST_HOMES):
       (recipe.size==='medium'?++mediumShops>MAX_TEST_MEDIUM_SHOPS:++shops>MAX_TEST_SHOPS);
     if(excess)fail('placement count by type');
     const dx=lot.sidewalkPort.x-lot.entrance.x,dz=lot.sidewalkPort.z-lot.entrance.z;
@@ -69,6 +71,12 @@ export function compileBuildings(placements,lots,ids,seed=42){
       b.origin.x+=right.x*offset;b.origin.z+=right.z*offset;
     }
     if(recipe.storeys)b.storeys=recipe.storeys;
+    if(recipe.elevator){
+      const e=recipe.elevator;
+      if(e.width<1.5||e.carWidth<2.4||e.depth<2.4||e.normal[0]!==0||e.normal[1]!==1)
+        fail('invalid elevator '+p.id);
+      b.elevator={...e,center:transformPoint(b,e.x,e.z),front,right,building:b.id,storeys:b.storeys};
+    }
     if(recipe.stairs)b.stairs={...recipe.stairs,origin:b.origin,front,right};
     b.bounds=worldRect(b,{minX:-recipe.width/2,maxX:recipe.width/2,minZ:-recipe.depth,maxZ:0});
     // Fit each plan including roof overhangs, canopies and setbacks.

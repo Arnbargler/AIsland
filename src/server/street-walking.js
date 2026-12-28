@@ -15,8 +15,9 @@ export class StreetWalking {
     this.homes=homes.length;
     this.homeIds=new Set(homes.map(b=>b.id));
     this.bedSlots=homes.flatMap(b=>b.slots).filter(s=>s.role==='sleep').length;
-    const apartments=homes.filter(b=>b.category==='small-apartment');
-    this.smallApartments=apartments.length;
+    const apartments=homes.filter(b=>b.units);
+    this.smallApartments=apartments.filter(b=>b.category==='small-apartment').length;
+    this.mediumApartments=apartments.filter(b=>b.category==='medium-apartment').length;
     this.balconySeats=apartments.reduce((n,b)=>n+b.slots.filter(s=>s.balcony).length,0);
     this.apartmentUnits=apartments.reduce((n,b)=>n+b.units.length,0);
     this.hasBuildings=network.links.some(l=>l.kind==='doorway');this.parkingSpaces=kernel.world.streetGeometry.parking.length;this.furnitureCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.furniture.length,0);this.slotCount=kernel.world.streetGeometry.buildings.reduce((n,b)=>n+b.slots.length,0);
@@ -37,9 +38,12 @@ export class StreetWalking {
     // Keep idle strolls on the way to the street in homes with shared
     // stairs or two exits. Private rooms and gardens are for
     // deliberate visits. Cache the way out once for each indoor node.
+    const towers=new Set(apartments.filter(b=>b.elevator).map(b=>b.id));
+    this.elevatorExits=new Map();
     this.toStreet=new Map();
     if(kernel.config.life||apartments.length)for(const [i,l] of network.links.entries()){
       if(l.kind!=='doorway'||l.yard||!(l.stairHall||kernel.config.life&&this.yardReturns.has(l.building)))continue;
+      if(towers.has(l.building))this.elevatorExits.set(l.building,{link:i,point:network.points[l.a]});
       const queue=[l.b];this.toStreet.set(l.b,i);
       for(const at of queue)for(const j of network.adj[at]){
         const path=network.links[j],to=other(path,at);
@@ -105,7 +109,9 @@ export class StreetWalking {
     }
     return {shops:k.world.streetGeometry.buildings.length-this.homes,inside,
       ...(this.balconySeats?{balconySeats:this.balconySeats,balconyOccupied}:{}),
-      ...(this.smallApartments?{smallApartments:this.smallApartments,apartmentUnits:this.apartmentUnits}:{}),
+      ...(this.apartmentUnits?{apartmentUnits:this.apartmentUnits}:{}),
+      ...(this.smallApartments?{smallApartments:this.smallApartments}:{}),
+      ...(this.mediumApartments?{mediumApartments:this.mediumApartments}:{}),
       ...(this.gardens?{gardens:this.gardens}:{}),...(this.homes?{homes:this.homes,homeInside,homeEntries:this.homeEntries,homeExits:this.homeExits,initialHomeVisits:this.initialHomeVisits,bedSlots:this.bedSlots}:{}),entries:this.entries,exits:this.exits,initialVisits:this.initialVisits,parkingSpaces:this.parkingSpaces,furniture:this.furnitureCount,interactionSlots:this.slotCount};
   }
   remove(i,last){if(i!==last)this.routes[i]=this.routes[last];this.routes[last]=undefined;if(this.intents){this.intents[i]=this.intents[last];this.intents[last]=undefined;}}
@@ -147,6 +153,12 @@ export class StreetWalking {
   }
   chooseUntimed(i,strict){
     const src=this.net.links[this.k.walkLink[i]];
+    if(src?.level&&!src.flight&&this.elevatorExits.has(src.building)){
+      // An idle resident can choose the same stairs or lift on the way
+      // out as on a scheduled trip. Resume outdoor roaming at the door.
+      const {point,link}=this.elevatorExits.get(src.building);
+      if(this.plan(i,point.x,point.z,link))return true;
+    }
     if(src?.yard){
       const {point,link}=this.yardReturns.get(src.building);
       return this.plan(i,point.x,point.z,link);
@@ -190,7 +202,7 @@ export class StreetWalking {
       const exit=this.toStreet.get(at);
       const choices=n.adj[at].filter(j=>{
         const path=n.links[j];
-        if(j===link||path.yard||exit!==undefined&&exit!==j)return false;
+        if(j===link||path.yard||path.lift!==undefined||exit!==undefined&&exit!==j)return false;
         if(path.homeApproach&&l.kind!=='doorway'&&(path.stairHall||k.life&&this.yardReturns.has(path.homeApproach)))return false;
         return !avoid?.(j,b,n.points[other(path,at)]);
       });
@@ -227,10 +239,11 @@ export class StreetWalking {
     const fail=reason=>{if(diagnostic)diagnostic.reason=reason;return false;};
     const k=this.k,n=this.net,source=k.walkLink[i],src=n.links[source];
     if(!src)return fail('No source corridor');
+    if(k.elevators?.people.has(k.id[i]))return fail('Elevator journey in progress');
     const hint=n.links[targetHint];
     const target=(!hint||hint.level===src.level)&&walkPoint(src,x,z)?source:
       hint&&walkPoint(hint,x,z)?targetHint:n.links.findIndex(l=>walkPoint(l,x,z));
-    if(target<0)return fail('Goal outside walkable corridors');
+    if(target<0||n.links[target].lift!==undefined)return fail('Goal outside walkable corridors');
     if(source===target&&this.clear(i,k.x[i],k.z[i],x,z)&&!avoid?.(source,{x:k.x[i],z:k.z[i]},{x,z}))return [{link:source,x,z}];
     const dst=n.links[target],N=n.points.length,dist=new Float64Array(N).fill(Infinity),parent=new Int32Array(N).fill(-1),via=new Int32Array(N).fill(-1);
     const heap=[];
@@ -241,6 +254,16 @@ export class StreetWalking {
     while(heap.length){
       const {node,cost}=pop();if(cost!==dist[node])continue;if(cost>=bestCost)break;if(avoid&&++visited>MEMORY_POLICY.maxSearchNodes)return fail('Memory-aware search limit');
       if((node===dst.a||node===dst.b)&&!avoid?.(target,n.points[node],{x,z})){const full=cost+Math.hypot(n.points[node].x-x,n.points[node].z-z);if(full<bestCost){best=node;bestCost=full;}}
+      // A ride is an optional edge between two landing nodes, only in
+      // this search. There is never a normal walking edge up a shaft.
+      const stop=n.points[node].lift;
+      if(stop?.entry&&(stop.building===src.building||stop.building===dst.building)){
+        const ride=k.elevators.offer(i,stop,dst);
+        if(ride&&cost+ride.cost<dist[ride.node]){
+          dist[ride.node]=cost+ride.cost;parent[ride.node]=node;via[ride.node]=-2;
+          push(ride.node,dist[ride.node]);
+        }
+      }
       for(const edge of n.adj[node]){
         const l=n.links[edge];
         // A private garden cannot shorten a trip between other places.
@@ -254,6 +277,14 @@ export class StreetWalking {
     // target can use the actual outgoing corridor, including on replans.
     const reverse=[{link:target,x,z}];let node=best;
     for(;;){
+      if(via[node]===-2){
+        const to=n.points[node].lift;
+        node=parent[node];
+        const p=n.points[node];
+        reverse.push({link:p.lift.link,x:p.x,z:p.z,node,rideTo:to.level});
+        if(parent[node]<0)return reverse.reverse();
+        node=parent[node];continue;
+      }
       const first=parent[node]<0,step=this.endStep(first?source:via[node],node,reverse.at(-1).link);
       if(!step)return fail('Incompatible corridor transition');
       reverse.push(step);
@@ -270,7 +301,7 @@ export class StreetWalking {
     for(let r=z0;r<=z1;r++)for(let c=x0;c<=x1;c++)for(let j=g.head[r*g.width+c];j!==-1;j=g.next[j]){
       if(j===i||!k.active[j])continue;
       const l=this.net.links[k.walkLink[j]];
-      if(l.stairHall!==hall)continue;
+      if(l.stairHall!==hall||l.lift!==undefined)continue;
       const step=this.routes[j][k.walkCursor[j]];
       if(step.node!==undefined&&(step.node===l.b)!==inward)return true;
     }
@@ -284,6 +315,17 @@ export class StreetWalking {
     while(cursor+1<route.length){
       const current=route[cursor],next=route[cursor+1],p=this.net.points[current.node];
       const nextLink=this.net.links[next.link],currentLink=this.net.links[current.link];
+      if(current.rideTo!==undefined){
+        if(!k.elevators.join(i,current)){
+          // The final place in line went to someone else during the
+          // approach. Search from the actual position with the full
+          // landing excluded and the original destination intact.
+          const goal=route.at(-1);
+          const alternate=this.findPlan(i,goal.x,goal.z,goal.link);
+          if(alternate)this.assign(i,alternate,this.intents?.[i]);
+        }
+        return null;
+      }
       const flexible=k.free&&current.link!==next.link&&outdoorLink(currentLink)&&outdoorLink(nextLink)&&!k.recovery.states.get(k.id[i])?.retreat;
       // Step out of the path of a housemate arriving through the same
       // doorway. Stay on the existing route and walk back once clear.
@@ -313,12 +355,17 @@ export class StreetWalking {
   }
   verify(i){
     const k=this.k,route=this.routes[i],cursor=k.walkCursor[i];
-    if(!route||cursor>=route.length||route[cursor].link!==k.walkLink[i]||!this.clear(i,k.x[i],k.z[i],k.x[i],k.z[i]))return false;
+    const riding=k.elevators?.people.get(k.id[i])?.stage==='riding';
+    if(!route||cursor>=route.length||(!riding&&route[cursor].link!==k.walkLink[i])||!this.clear(i,k.x[i],k.z[i],k.x[i],k.z[i]))return false;
     for(let j=0;j<route.length;j++){
       const p=route[j],l=this.net.links[p.link];
       if(!l||!walkPoint(l,p.x,p.z))return false;
       if(j+1<route.length){
         const next=this.net.links[route[j+1].link];
+        if(p.rideTo!==undefined){
+          if(l.lift!==p.node||next?.lift===undefined||l.building!==next.building||(next.level??0)!==p.rideTo)return false;
+          continue;
+        }
         if(!next||!hasNode(l,p.node)||!hasNode(next,p.node)||!walkPoint(next,p.x,p.z))return false;
       }
     }

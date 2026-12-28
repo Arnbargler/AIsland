@@ -33,6 +33,9 @@ const staticFiles=new Map([
   ['/','src/client/index.html'],['/index.html','src/client/index.html'],['/app.js','src/client/app.js'],['/style.css','src/client/style.css'],
   ['/shared/planar.js','src/shared/planar.js'],['/shared/road-path.js','src/shared/road-path.js'],['/shared/junctions.js','src/shared/junctions.js'],['/shared/streets.js','src/shared/streets.js'],['/shared/drive-through.js','src/shared/drive-through.js'],['/shared/surface-relief.js','src/shared/surface-relief.js'],['/shared/windows.js','src/shared/windows.js'],['/shared/lighting.js','src/shared/lighting.js'],['/lighting-view.js','src/client/lighting-view.js'],['/local-lights.js','src/client/local-lights.js'],['/window-view.js','src/client/window-view.js'],['/curtains/manifest.json','assets/textures/curtains/manifest.json'],['/curtains/curtain-atlas.png','assets/textures/curtains/curtain-atlas.png'],['/shared/buildings.js','src/shared/buildings.js'],['/shared/houses.js','src/shared/houses.js'],['/shared/furniture.js','src/shared/furniture.js'],['/building-view.js','src/client/building-view.js'],['/shared/mobility.js','src/shared/mobility.js'],['/render-loop.js','src/client/render-loop.js'],['/vehicle-view.js','src/client/vehicle-view.js'],['/traffic-inspector.js','src/client/traffic-inspector.js'],['/resident-inspector.js','src/client/resident-inspector.js'],['/all-sims.js','src/client/all-sims.js'],['/sim-follow.js','src/client/sim-follow.js'],['/street-view.js','src/client/street-view.js'],
   ['/shared/home-finishes.js','src/shared/home-finishes.js'],['/home-appearance.js','src/client/home-appearance.js'],['/home-material.js','src/client/home-material.js'],['/homes/manifest.json','assets/textures/homes/manifest.json'],['/homes/home-atlas.png','assets/textures/homes/home-atlas.png'],['/homes/home-normal.png','assets/textures/homes/home-normal.png'],
+  ['/shared/medium-apartments.js','src/shared/medium-apartments.js'],['/shared/medium-apartments-shell.js','src/shared/medium-apartments-shell.js'],
+  ['/elevator-mesh.js','src/client/elevator-mesh.js'],
+  ['/elevator-view.js','src/client/elevator-view.js'],
   ['/door-mesh.js','src/client/door-mesh.js'],['/door-view.js','src/client/door-view.js'],['/shared/doors.js','src/shared/doors.js'],
   ['/building-controls.js','src/client/building-controls.js'],['/cutaway.js','src/client/cutaway.js'],
   ['/shared/yard-paths.js','src/shared/yard-paths.js'],
@@ -85,10 +88,17 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     if(ws.bufferedAmount>MAX_QUEUED_BYTES+transferring){if(critical)ws.close(1013,'Slow connection; reconnect');return;}
     ws.send(JSON.stringify(obj),err=>{if(err)ws.terminate();});
   }
+  function currentElevators(){
+    // A late observer joins a trip in progress. Age only the presentation
+    // timer against the latest owner tick. The next stop stays authoritative.
+    if(!last||!world?.elevators)return world?.elevators;
+    return world.elevators.map(e=>e.remaining&&last.tick>e.tick?
+      {...e,tick:last.tick,remaining:Math.max(0,e.remaining-(last.tick-e.tick)/world.config.hz)}:e);
+  }
   function sendWorld(ws,c){
     if(ws.readyState!==WebSocket.OPEN)return;
     if(c.worldBytes||ws.bufferedAmount>MAX_QUEUED_BYTES){ws.close(1013,'Slow connection; reconnect');return;}
-    const payload=JSON.stringify(world),bytes=Buffer.byteLength(payload);
+    const payload=JSON.stringify(world.elevators?{...world,elevators:currentElevators()}:world),bytes=Buffer.byteLength(payload);
     if(bytes>MAX_WORLD_BYTES){ws.close(1009,'World definition exceeds transfer limit');return;}
     c.worldBytes=bytes;
     ws.send(payload,err=>{c.worldBytes=0;if(err)ws.terminate();});
@@ -110,6 +120,11 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     }else if(msg.type==='clock-state'){
       if(msg.revision!==world?.definition.revision)return;
       world={...world,clock:msg.clock};
+      for(const [ws] of clients)json(ws,msg,true);
+    }else if(msg.type==='elevator-state'){
+      if(world?.definition.revision!==msg.revision||!world.elevators)return;
+      const changes=new Map(msg.changes.map(e=>[e.building,e]));
+      world={...world,elevators:world.elevators.map(e=>changes.get(e.building)??e)};
       for(const [ws] of clients)json(ws,msg,true);
     }else if(msg.type==='door-state'){
       if(world?.definition.revision!==msg.revision||!world.doors||msg.sequence<=world.doors.sequence)return;
@@ -201,7 +216,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     const path=(req.url||'').split('?')[0];
     if(path==='/health'){
       res.setHeader('Content-Type','application/json');res.writeHead(ownerError?503:200);
-      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,doors:world?.doors,lighting:world?.lighting,clock:world?.clock,meta,stats,error:ownerError}));return;
+      res.end(JSON.stringify({ok:!ownerError,world:world?.definition,config:world?.config,curtains:world?.curtains,doors:world?.doors,elevators:currentElevators(),lighting:world?.lighting,clock:world?.clock,meta,stats,error:ownerError}));return;
     }
     const rel=staticFiles.get(path);
     if(!rel){res.writeHead(404);res.end('Not found');return;}
@@ -222,7 +237,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
   });
   wss.on('connection',ws=>{
-    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,doorAt:-Infinity,doorPending:false,curtainAt:-Infinity,curtainPending:false,lightAt:-Infinity,lightPending:false};
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,doorAt:-Infinity,doorPending:false,elevatorAt:-Infinity,elevatorPending:false,curtainAt:-Infinity,curtainPending:false,lightAt:-Infinity,lightPending:false};
     clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
     ws.on('pong',()=>{c.alive=true;});
     json(ws,{type:'hello',meta},true);sendWorld(ws,c);
@@ -242,6 +257,16 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         if(Number.isFinite(m.ageMs)&&m.ageMs>=0&&m.ageMs<60000&&c.ackDelay.length<240)c.ackDelay.push(m.ageMs);
       }else if(m.type==='ping'&&Number.isFinite(m.clientTime)){
         json(ws,{type:'pong',clientTime:m.clientTime,serverTime:Date.now()});
+      }else if(m.type==='elevator'){
+        const reply=obj=>json(ws,{type:'elevator-result',revision:m.revision,building:m.building,...obj},true);
+        if(!Number.isInteger(m.revision)||typeof m.building!=='string'||m.building.length>80||
+          !Number.isInteger(m.level)||!['call','ride'].includes(m.action))return;
+        if(m.revision!==world.definition.revision){reply({ok:false,error:'World changed, select a floor again'});return;}
+        if(c.elevatorPending||now-c.elevatorAt<100){reply({ok:false,error:'Elevator control busy, click again'});return;}
+        c.elevatorAt=now;c.elevatorPending=true;
+        try{const result=await command('elevator',{revision:m.revision,building:m.building,level:m.level,action:m.action});
+          reply({ok:result.ok,error:result.error});}
+        catch(e){reply({ok:false,error:e.message});}finally{c.elevatorPending=false;}
       }else if(m.type==='set-door'){
         const reply=obj=>json(ws,{type:'door-result',revision:m.revision,doorId:m.doorId,held:m.held,...obj},true);
         if(!Number.isInteger(m.revision)||typeof m.doorId!=='string'||m.doorId.length>160||typeof m.held!=='boolean')return;
@@ -332,7 +357,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const args={};
   for(const a of argv){
     const m=/^--([a-z-]+)=(.+)$/.exec(a);
-    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','medium-shops','homes','medium-homes','small-apartments','activities','residents','life','clock-rate','daylight-hours','twilight-hours','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
+    if(!m||!['count','hz','publish-hz','seed','size','layout','cars','buses','shops','medium-shops','homes','medium-homes','small-apartments','medium-apartments','activities','residents','life','clock-rate','daylight-hours','twilight-hours','traffic-distribution','pedestrian-recovery','free-walking','curved-roads','irregular-roads','mode','host','port','profile'].includes(m[1]))throw new Error('Use --key=value; unknown option '+a);
     args[m[1]]=m[2];
   }
   const value=(key,fallback)=>args[key]??env[key.toUpperCase().replaceAll('-','_')]??fallback;
@@ -349,7 +374,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const customHomes=value('homes')!==undefined||value('medium-homes')!==undefined;
   const homes=Number(customHomes?value('homes',0):defaults.homes??0);
   const mediumHomes=Number(customHomes?value('medium-homes',0):defaults.mediumHomes??0);
-  const smallApartments=Number(value('small-apartments',0));
+  const smallApartments=Number(value('small-apartments',0)),mediumApartments=Number(value('medium-apartments',0));
   const activityOption=String(value('activities',defaults.activities&&(shops+mediumShops)>0?'1':'0'));if(!['0','1'].includes(activityOption))throw Error('Use --activities=0 or 1');
   const recoveryOption=String(value('pedestrian-recovery','0'));if(!['0','1'].includes(recoveryOption))throw Error('Use --pedestrian-recovery=0 or 1');
   const freeOption=String(value('free-walking',defaults.freeWalking?'1':'0'));if(!['0','1'].includes(freeOption))throw Error('Use --free-walking=0 or 1');
@@ -359,7 +384,7 @@ export function parseOptions(argv=process.argv.slice(2),env=process.env){
   const curveOption=String(value('curved-roads',defaults.curvedRoads?'1':'0'));if(!['0','1'].includes(curveOption))throw Error('Use --curved-roads=0 or 1');
   const config=validateConfig({life:lifeOption==='1',clockRate:Number(value('clock-rate',DEFAULT_CLOCK_RATE)),irregularRoads:irregularOption==='1',curvedRoads:curveOption==='1',freeWalking:freeOption==='1',residents:residentOption==='1',pedestrianRecovery:recoveryOption==='1',activities:activityOption==='1',count:Number(value('count',DEFAULT_CONFIG.count)),hz:Number(value('hz',DEFAULT_CONFIG.hz)),
     daylightHours:Number(value('daylight-hours',DEFAULT_DAYLIGHT_HOURS)),twilightHours:Number(value('twilight-hours',DEFAULT_TWILIGHT_HOURS)),
-    publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,mediumShops,homes,mediumHomes,smallApartments,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
+    publishHz:Number(value('publish-hz',DEFAULT_CONFIG.publishHz)),seed:Number(value('seed',DEFAULT_CONFIG.seed)),size:Number(value('size',DEFAULT_CONFIG.size)),layout,trafficDistribution:value('traffic-distribution',defaults.trafficDistribution??'centralized'),shops,mediumShops,homes,mediumHomes,smallApartments,mediumApartments,...(value('cars',defaults.cars)!==undefined?{cars:Number(value('cars',defaults.cars))}:{}),...(value('buses',defaults.buses)!==undefined?{buses:Number(value('buses',defaults.buses))}:{})});
   const port=Number(value('port',8091));
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('Invalid port');
   return {config,host:value('host',city?'0.0.0.0':hostDefault),port,mode:value('mode','worker'),profile:value('profile','0')==='1',...(env.AISLAND_HOST_TOKEN?{token:env.AISLAND_HOST_TOKEN}:{})};

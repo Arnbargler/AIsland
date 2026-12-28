@@ -17,7 +17,7 @@ function intersects(x,z,nx,nz,r){
 }
 // Index once per world or first entry; grid entries contain radius-expanded
 // conservative rectangles. Sweeps never pass through walls/furniture.
-export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,buildings=[]){
+export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,buildings=[],elevators=null){
   const b={minX:bounds.minX+radius,maxX:bounds.maxX-radius,minZ:bounds.minZ+radius,maxZ:bounds.maxZ-radius},cells=new Map();
   const within=(x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
   function visit(x,z,nx,nz,fn){
@@ -68,7 +68,7 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
     elevation=level*STOREY_HEIGHT;
   }
   function clear(x,z,nx=x,nz=z){
-    if(!within(x,z)||!within(nx,nz)||doors?.blocked(x,z,nx,nz,radius,level))return false;
+    if(!within(x,z)||!within(nx,nz)||doors?.blocked(x,z,nx,nz,radius,level)||elevators?.blocked(x,z,nx,nz,radius,level))return false;
     return !visit(x,z,nx,nz,(ix,iz)=>cells.get(key(ix,iz))?.some(r=>r.level===level&&intersects(x,z,nx,nz,r)));
   }
   function drop(x,z,inspectionLevel=0){
@@ -82,7 +82,8 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
     return result;
   }
   function nearest(x,z,footprint){
-    const available=(x,z)=>(!footprint||contains(footprint,x,z,-radius))&&clear(x,z);
+    const available=(x,z)=>(!footprint||contains(footprint,x,z,-radius))&&clear(x,z)&&
+      (elevators?.cabinLevel(x,z)??level)===level;
     x=clamp(x,b.minX,b.maxX);z=clamp(z,b.minZ,b.maxZ);
     if(available(x,z))return {x,z};
     // Preserve the camera's ground projection when clear; otherwise try
@@ -120,7 +121,15 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
     }
     return {x,z};
   }
-  return {clear,drop,step,get elevation(){return elevation;},get level(){return level;},approach:doors?.approach};
+  // The cabin has the same protected footprint on every storey. The
+  // virtual ride completes in one step only when the actual car arrives.
+  function ride(x,z){
+    const floor=elevators?.cabinLevel(x,z);
+    if(floor===undefined||floor===level)return false;
+    level=floor;elevation=level*STOREY_HEIGHT;
+    return true;
+  }
+  return {clear,drop,step,ride,get elevation(){return elevation;},get level(){return level;},approach:doors?.approach};
 }
 export function createWalkCamera(space,origin,direction,heightAt=()=>0,inspectionLevel=0){
   const p=space.drop(origin.x,origin.z,inspectionLevel);if(!p)return null;
@@ -130,6 +139,7 @@ export function createWalkCamera(space,origin,direction,heightAt=()=>0,inspectio
   // irrespective of pitch, with normalized diagonal speed.
   function move(keys,dt){
     const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a')),length=Math.hypot(forward,side);
+    if(space.ride?.(x,z))baseY=heightAt(x,z)+space.elevation;
     if(dt<=0)return;
     if(length){
       const speed=(keys.has('shift')?4.5:1.8)*Math.min(.1,dt)/length;
@@ -145,7 +155,7 @@ export function createWalkCamera(space,origin,direction,heightAt=()=>0,inspectio
     if(Math.abs(baseY-target)<.0001)baseY=target;
   }
   function pose(){return {x,y:baseY+WALK_EYE_HEIGHT,z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)};}
-  return {look,move,pose};
+  return {look,move,pose,get level(){return space.level;}};
 }
 
 // Browser-only input adapter, independently testable with a small document

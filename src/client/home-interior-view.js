@@ -63,7 +63,16 @@ export function emitHomeInteriorFaces(b,p,emit){
       else splitRoomFace(b,p,axis,sign,emit);
       continue;
     }
+    // Omit hidden undersides at flush storey joints. At oblique angles
+    // those coincident faces can otherwise bleed through as dark seams.
     const [wallAxis,out]=sideAxis[p.wallSide];
+    if(axis==='y'&&sign<0&&p.joinBelow)continue;
+    if(axis==='y'&&sign>0&&p.joinAbove){
+      // Retain the cap for cutaways, a little inside the finished face.
+      const edge=out>0?max(wallAxis):min(wallAxis);
+      face(emit,{...p,[edge]:p[edge]-out*.025},axis,sign);
+      continue;
+    }
     if(axis===wallAxis){
       if(sign===out)face(emit,p,axis,sign);else splitRoomFace(b,p,axis,sign,emit);
       continue;

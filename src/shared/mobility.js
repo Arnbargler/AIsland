@@ -199,6 +199,23 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
             }
             if(flight)Object.assign(links[k],{flight,stairs:building.stairs});
           }
+          if(building.elevator){
+            const e=building.elevator;
+            // Enter from the front hall and exit through the side aisle.
+            // These are independent dead ends. Only the elevator can
+            // carry a walker from one to the other with the doors shut.
+            const pocket=(minX,maxX,minZ,maxZ)=>oriented(e.center,e.right,e.front,{minX,maxX,minZ,maxZ});
+            for(let level=0;level<e.storeys;level++){
+              for(const entry of [true,false]){
+                const node=nodes.get((entry?'queue-':'lift-')+level);
+                if(node===undefined||adj[node].length!==1)throw Error('Invalid elevator landing '+building.id);
+                const index=adj[node][0],l=links[index];
+                points[node].lift={building:building.id,level,link:index,entry};
+                l.lift=node;
+                l.pockets=[pocket(-.86,entry ? .31 : 2.08,.49,2.35),pocket(-.31,.31,-.64,.65),pocket(-.81,.81,-1.87,-.53)];
+              }
+            }
+          }
           // A shared household can have one person arriving while another
           // leaves. Connect a waiting spot inside the unit to its own
           // aisles. These pockets get the same wall and furniture checks.

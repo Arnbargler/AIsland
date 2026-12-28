@@ -1,6 +1,16 @@
 # Handoff — 2026-12-28
 
-## Current milestone — [The Cove balconies](SMALL_APARTMENTS.md#the-cove)
+## Current milestone — [Medium apartments and elevators](MEDIUM_APARTMENTS.md)
+
+Pull and restart Colossus, then refresh Thinker for the new modules and v7 snapshots. In **G → Buildings on reset**, set **Medium apartments** to **2** and reset. Zero remains the default. Use **G → Home design** and **Inspect floor** to check all seven storeys of Solana and all eight of The Beacon. Each has five marked bays. Vehicle behaviour and the 16-slot lighting budget are unchanged.
+
+In first person, click the hall button, enter the shared four-person car and click the cabin panel or press the floor number. Floor 1 is the street. The doors close for one second of travel per storey. The closed car changes floors as a unit. The observer occupies no standing place. Passengers walk in and out by separate paths. Check **N** for trip stages and **B → Buildings** for counts, peak occupancy, trips, passenger completions and wait times.
+
+All 475 tests passed. The standard city plus both buildings assigned all 30 new beds and passed 4,500 ticks with 1,000 residents, 550 vehicles and 29,040-byte standing snapshots. This short city check covered generation, movement and transport. Elevator load was measured in the dedicated runs below.
+
+The two-tower test used 30 residents, 24× time and no vehicles. Each run covered two sim days. Seeds 42, 43, 44, 49, 50 and 51 at 30 Hz completed 3,571 passenger journeys. Seeds 42, 43, 44, 45, 47 and 50 at 60 Hz completed 3,688. The longest completed queue wait was 102.2 seconds. Every resident slept at least once in each run. Software WebGL checks covered walking out at the top of each tower and using the floor selector at two window sizes. A faint horizontal joint can still appear on the side wall at grazing angles. Thinker GPU performance remains unmeasured.
+
+## Earlier milestone — [The Cove balconies](SMALL_APARTMENTS.md#the-cove)
 
 Pull and restart Colossus, then reload Thinker to pick up the new door geometry and seated snapshots. Set **G → Buildings on reset → Small apartments** to 2 in the default city, reset and select **The Cove** under **Home design**. Walk up to 201, 301 or 401 and click the glass within 1.5 m. Each slider travels over the left fixed pane as seen from the street. If an indoor blind hides the open panel, open the blind first. Ground-floor glazing, parking, lot dimensions, traffic and the 16-light budget are unchanged.
 

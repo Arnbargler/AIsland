@@ -135,6 +135,40 @@ function addArc(batch,b,p){
   for(const i of [0,6])polygon(batch,b,[[x,y,z],edge(i,y),edge(i,top),[x,top,z]],
     i?[-1,0,0]:[0,0,-1],([a,h,c])=>[i?c:a,h]);
 }
+// Extrude the strip between two paths on a facade. The inner return
+// is visible both from the street and from a balcony or stair landing.
+function openingStrip(batch,b,p,outer,inner,side){
+  const {minZ:a,maxZ:d}=p,uv=([x,y])=>[x,y];
+  for(let i=1;i<inner.length;i++){
+    const [x,y]=inner[i-1],[u,v]=inner[i];
+    for(const z of [a,d])polygon(batch,b,
+      [[...outer[i-1],z],[...outer[i],z],[u,v,z],[x,y,z]],[0,0,z===a?-1:1],uv);
+    polygon(batch,b,[[x,y,a],[u,v,a],[u,v,d],[x,y,d]],
+      [side*(y-v),side*(u-x),0],([s,t,z])=>[Math.abs(v-y)>Math.abs(u-x)?t:s,z]);
+  }
+}
+function addArch(batch,b,p){
+  const {minX:a,maxX:d,minY:y,maxY:top,radius,rise}=p;
+  const curve=[];
+  for(let i=0;i<=6;i++){
+    const t=i*Math.PI/12;
+    curve.push([radius*(1-Math.cos(t)),y+rise*Math.sin(t)]);
+  }
+  const edge=[...curve.map(([x,y])=>[a+x,y]),...curve.reverse().map(([x,y])=>[d-x,y])];
+  openingStrip(batch,b,p,edge.map(([x])=>[x,top]),edge,-1);
+}
+// Four-lobed breeze blocks. Only the faces surrounding an opening are
+// emitted, so courses share edges and can cast a patterned shadow.
+function addScreen(batch,b,p){
+  const {minX:a,maxX:d,minY:y,maxY:top,columns,rows}=p;
+  const w=(d-a)/columns,h=(top-y)/rows;
+  for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
+    const x=a+(i+.5)*w,t=y+(j+.5)*h;
+    const ring=(r,s)=>[[-r,-r],[0,-s],[r,-r],[s,0],[r,r],[0,s],[-r,r],[-s,0],[-r,-r]]
+      .map(([u,v])=>[x+u*w,t+v*h]);
+    openingStrip(batch,b,p,ring(.5,.5),ring(.40,.185),1);
+  }
+}
 // Small planted pots share the neutral exterior surface batch and the
 // planter's visibility level. The template supplies outward winding.
 function addPlant(batch,b,p){
@@ -149,6 +183,8 @@ function addPlant(batch,b,p){
 function addPart(batch,b,p){
   if(p.kind==='loaf'){addLoaf(batch,b,p,polygon);return;}
   if(p.kind==='arc'){addArc(batch,b,p);return;}
+  if(p.kind==='arch'){addArch(batch,b,p);return;}
+  if(p.kind==='screen'){addScreen(batch,b,p);return;}
   if(p.kind==='hip'){addHip(batch,b,p);return;}
   if(p.kind==='beam'){addBeam(batch,b,p);return;}
   const {minX:a,minY:c,minZ:e,maxX:d,maxY:f,maxZ:g}=p;

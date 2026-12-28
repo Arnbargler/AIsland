@@ -1,5 +1,5 @@
 import {compileDriveThrough} from './drive-through.js';
-import {BUILDING_CATALOG,MEDIUM_SHOPS,compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
+import {BUILDING_CATALOG,MEDIUM_SHOPS,MEDIUM_APARTMENTS,MAX_TEST_MEDIUM_APARTMENTS,compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
 import {translated,hasMarkedCrossings} from './junctions.js';
 import {roadPath,roadPorts,junctionReach,laneSamples,arm,sampledRoad} from './road-path.js';
 import {rect,polygon,oriented,overlap,fits as inside,contains,unit,worldPoint,convex} from './planar.js';
@@ -108,7 +108,7 @@ function plotGeometry(raw,e){
   }
   return {id:raw.id,road:raw.road,bounds:box(),profile,side,frontageDistance:mid,footprint:box(2),entrance:at(0,-2),sidewalkPort:{x:port.x,z:port.z},frame:{origin,front,right,width:raw.width,depth:raw.depth},roadFront:{x:pose.x,z:pose.z}};
 }
-export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,irregularRoads=false,mediumHomes=0,shopRandom=random,mediumShops=0,smallApartments=0){
+export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,irregularRoads=false,mediumHomes=0,shopRandom=random,mediumShops=0,smallApartments=0,mediumApartments=0){
   if(size<120)error('street maps require at least 120 m');
   const margin=R+18+4,n=Math.max(2,Math.floor((size-2*margin)/115)+1);
   const axis=()=>Array.from({length:n},(_,i)=>Math.round((-size/2+margin+i*(size-2*margin)/(n-1)+(i>0&&i<n-1?(random()-.5)*12:0))*100)/100);
@@ -140,13 +140,27 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
   const driveSites=destinations.length?reserveDestinationLots(nodes,edges,lots,size,destinations,roadFrames):[];
   const result={profile:'main-street-v2',nodes,edges,lots};
   if(shops||mediumShops)result.buildings=selectShopPlacements(result,shops,P,roadFrames,shopRandom,mediumShops,extraWidth,driveSites);
+  if(!Number.isInteger(mediumApartments)||mediumApartments<0||mediumApartments>MAX_TEST_MEDIUM_APARTMENTS)error('medium apartment count');
+  if(mediumApartments){
+    // Standard plots are too shallow for some towers and their parking.
+    // Reserve the exact parcel after shop selection, before assigning homes.
+    const pool=[],requests=[];
+    for(let i=0;i<mediumApartments;i++){
+      if(!pool.length)pool.push(...MEDIUM_APARTMENTS);
+      requests.push(pool.splice(Math.floor(shopRandom()*pool.length),1)[0]);
+    }
+    const sites=reserveDestinationLots(nodes,edges,lots,size,requests,roadFrames,result.buildings??[],extraWidth);
+    for(const {lot,recipe} of sites)(result.buildings??=[]).push({id:'home-'+lot,lot,recipe,
+      furniture:BUILDING_CATALOG[recipe].furniture.map(p=>({...p}))});
+  }
   if(homes||mediumHomes||smallApartments)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random,mediumHomes,extraWidth,smallApartments)];
   return result;
 }
 
 // New wide/deep lots replace only unassigned overlapping parcels. Roads,
 // existing authored lot validation and reserved building sites stay unchanged.
-function reserveDestinationLots(nodes,edges,lots,size,requests,frames){
+function reserveDestinationLots(nodes,edges,lots,size,requests,frames,occupied=[],extraWidth){
+  const protectedLots=new Set(occupied.map(p=>p.lot));
   if(!frames){
     const byNode=new Map(nodes.map(n=>[n.id,{...n,arms:new Map()}]));prepareJunctions(byNode,edges);
     frames=new Map(edges.map(raw=>{const e=edgeFrame(raw,byNode);e.a.arms.set(e.ports[0],e);e.b.arms.set(e.ports[1],e);return [e.id,e];}));
@@ -155,28 +169,35 @@ function reserveDestinationLots(nodes,edges,lots,size,requests,frames){
   for(const e of frames.values())roadShapes.push(...e.strips(e.startReach,-R,e.length-e.endReach,R));
   const sites=[],siteShapes=[],candidates=[];
   for(const e of frames.values())if(!e.curved)for(const side of [-1,1]){
-    // Wide turning leads on both sides: no access near an intersection.
+    // Wide turning leads on both sides of drive-throughs. Reserve the same
+    // candidate centres for apartments to keep those leads unobstructed.
     const lo=e.startReach+22,hi=e.length-e.endReach-22;
     for(let mid=lo;mid<=hi+1e-6;mid+=44){
       const p=e.at(mid,R*side);candidates.push({e,side,mid,rank:Math.hypot(p.x,p.z)});
     }
   }
   candidates.sort((a,b)=>a.rank-b.rank||a.e.id.localeCompare(b.e.id)||a.side-b.side||a.mid-b.mid);
-  const shapes=new Map(lots.map(l=>[l.id,plotGeometry(l,frames.get(l.road)).bounds]));
+  const shapes=new Map(lots.map(l=>{
+    // Keep each unassigned neighbour's previously approved widening clear.
+    const width=protectedLots.has(l.id)?l.width:extraWidth?.get(l.id)??l.width;
+    const lot=width===l.width?l:{...l,width,start:l.start-(width-l.width)/2};
+    return [l.id,plotGeometry(lot,frames.get(l.road)).bounds];
+  }));
   for(const {e,side,mid} of candidates){
     if(sites.length===requests.length)break;
-    const recipe=requests[sites.length],fit=recipe.driveThrough,curbReach=fit.trackX+fit.mouthOuter;
+    const recipe=requests[sites.length],fit=recipe.driveThrough??recipe.fit,curbReach=recipe.driveThrough?fit.trackX+fit.mouthOuter:fit.width/2;
     const l={id:e.id+'-destination-'+side+'-'+Math.round(mid*100),road:e.id,side,start:mid-fit.width/2,width:fit.width,depth:fit.depth};
     const box=plotGeometry(l,e).bounds;
     if(!inside(box,bounds)||roadShapes.some(r=>overlap(r,box))||siteShapes.some(r=>overlap(r,box)))continue;
     // The flared mouth extends along the public curb beyond the private
     // parcel. Keep that small frontage buffer free of another driveway.
     const removed=lots.filter(p=>overlap(shapes.get(p.id),box)||(p.road===e.id&&p.side===side&&p.start<mid+curbReach&&p.start+p.width>mid-curbReach));
-    if(!removed.length||removed.some(p=>sites.some(s=>s.lot===p.id)))continue;
+    if(!removed.length||removed.some(p=>protectedLots.has(p.id)))continue;
     for(let i=lots.length-1;i>=0;i--)if(removed.includes(lots[i]))lots.splice(i,1);
-    lots.push(l);shapes.set(l.id,box);sites.push({lot:l.id,recipe:recipe.id});siteShapes.push(box);
+    protectedLots.add(l.id);lots.push(l);shapes.set(l.id,box);sites.push({lot:l.id,recipe:recipe.id});siteShapes.push(box);
   }
-  if(sites.length<requests.length)error('not enough compatible drive-through lots; reduce medium shops or enlarge map');
+  if(sites.length<requests.length)error(requests[0].driveThrough?'not enough compatible drive-through lots; reduce medium shops or enlarge map':
+    'not enough compatible lots for medium apartments; reduce the count or enlarge the map');
   return sites;
 }
 // A small, deterministic demonstration district. Only the generator decides
@@ -446,7 +467,7 @@ export function compileStreets(streets,bounds,seed=42){
       // A side bay continues behind the facade. Garage floors belong to
       // the building, so their exterior paving stops at the garage door.
       if(stall.local.minZ<0&&!stall.local.garage)surface('asphalt',oriented(b.origin,b.right,b.front,{...stall.local,maxZ:0}),'parking');
-      if(b.kind!=='home'){
+      if(b.kind!=='home'||b.parking.length>1){
         if(frame){
           const r=stall.local;
           for(const x of [r.minX+.06,r.maxX-.14])mark('parking',oriented(b.origin,b.right,b.front,{minX:x,maxX:x+.08,minZ:r.minZ+.06,maxZ:r.maxZ-.06}));

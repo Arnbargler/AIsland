@@ -2,6 +2,7 @@ import {linkElevation} from '../shared/storeys.js';
 import {createHash} from 'node:crypto';
 import {compileWorld,generateWorld,staticClear,RADIUS,MAX_POPULATION} from '../shared/world.js';
 import {SpatialGrid} from './grid.js';
+import {Elevators} from './elevators.js';
 import {Doors} from './doors.js';
 import {Curtains} from './curtains.js';
 import {Lighting} from './lighting.js';
@@ -10,7 +11,7 @@ import {PedestrianRecovery} from './pedestrian-recovery.js';
 import {StreetWalking} from './street-walking.js';
 import {Activities,personality} from './activities.js';
 import {residentPersonality} from './personality.js';
-import {MAX_TEST_SHOPS,MAX_TEST_MEDIUM_SHOPS,MAX_TEST_HOMES,MAX_TEST_SMALL_APARTMENTS} from '../shared/buildings.js';
+import {MAX_TEST_SHOPS,MAX_TEST_MEDIUM_SHOPS,MAX_TEST_HOMES,MAX_TEST_SMALL_APARTMENTS,MAX_TEST_MEDIUM_APARTMENTS} from '../shared/buildings.js';
 import {Traffic,MAX_VEHICLES_PER_TYPE,DEFAULT_CARS,DEFAULT_BUSES} from './traffic.js';
 import {WorldClock,DEFAULT_CLOCK_RATE,validateClockRate} from './world-clock.js';
 import {DEFAULT_DAYLIGHT_HOURS,DEFAULT_TWILIGHT_HOURS,validateDaylight} from '../shared/daylight.js';
@@ -36,6 +37,9 @@ export function validateConfig(c) {
   const smallApartments=c.smallApartments??0;
   if(!num(smallApartments,0,MAX_TEST_SMALL_APARTMENTS)||(!streets&&smallApartments))
     throw Error('Invalid small apartment count (0–'+MAX_TEST_SMALL_APARTMENTS+' buildings, streets only)');
+  const mediumApartments=c.mediumApartments??0;
+  if(!num(mediumApartments,0,MAX_TEST_MEDIUM_APARTMENTS)||(!streets&&mediumApartments))
+    throw Error('Invalid medium apartment count (0–'+MAX_TEST_MEDIUM_APARTMENTS+' buildings, streets only)');
   const irregularRoads=c.irregularRoads??false;if(typeof irregularRoads!=='boolean'||(irregularRoads&&!streets))throw Error('Irregular roads require streets (boolean option)');
   const curvedRoads=c.curvedRoads??false;if(typeof curvedRoads!=='boolean'||(curvedRoads&&!streets))throw Error('Curved roads require streets (boolean option)');
   const freeWalking=c.freeWalking??false;
@@ -54,7 +58,7 @@ export function validateConfig(c) {
   // Omit default/disabled settings to preserve canonical test configs.
   return {count:c.count,hz:c.hz,publishHz:c.publishHz,seed:c.seed,size:c.size,...(clockRate!==DEFAULT_CLOCK_RATE?{clockRate}:{}),
     ...(daylightHours!==DEFAULT_DAYLIGHT_HOURS?{daylightHours}:{}),...(twilightHours!==DEFAULT_TWILIGHT_HOURS?{twilightHours}:{}),
-    ...(streets?{layout:c.layout,cars,buses,...(curvedRoads?{curvedRoads:true}:{}),...(irregularRoads?{irregularRoads:true}:{}),...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(mediumShops?{mediumShops}:{}),...(homes?{homes}:{}),...(mediumHomes?{mediumHomes}:{}),...(smallApartments?{smallApartments}:{}),...(pedestrianRecovery||freeWalking?{pedestrianRecovery:true}:{}),...(freeWalking?{freeWalking:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{}),...(life?{life:true}:{})}:{})};
+    ...(streets?{layout:c.layout,cars,buses,...(curvedRoads?{curvedRoads:true}:{}),...(irregularRoads?{irregularRoads:true}:{}),...(trafficDistribution==='distributed'?{trafficDistribution}:{}),...(shops?{shops}:{}),...(mediumShops?{mediumShops}:{}),...(homes?{homes}:{}),...(mediumHomes?{mediumHomes}:{}),...(smallApartments?{smallApartments}:{}),...(mediumApartments?{mediumApartments}:{}),...(pedestrianRecovery||freeWalking?{pedestrianRecovery:true}:{}),...(freeWalking?{freeWalking:true}:{}),...(activities?{activities:true}:{}),...(residents?{residents:true}:{}),...(life?{life:true}:{})}:{})};
 }
 export const DEFAULT_CONFIG=Object.freeze({count:1000,hz:60,publishHz:30,seed:42,size:1000});
 export class Kernel {
@@ -77,6 +81,7 @@ export class Kernel {
       // candidates only after a projected overlap. No resident height cache.
       this.grid.elevation=i=>linkElevation(this.street.net.links[this.walkLink[i]],this.x[i],this.z[i]);
     }
+    this.elevators=this.world.streetGeometry?.buildings.some(b=>b.elevator)?new Elevators(this):null;
     this.free=this.config.freeWalking?new FreeWalking(this):null;
     this.recovery=this.config.pedestrianRecovery?new PedestrianRecovery(this):null;
     this.curtains=this.world.streetGeometry?.buildings.length?new Curtains(this):null;
@@ -137,7 +142,7 @@ export class Kernel {
   }
   remove(id){
     const i=this.slots.get(id);if(i===undefined)return false;
-    this.lighting?.remove(id);this.free?.remove(id);this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);this.residents?.remove(id);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
+    this.elevators?.remove(id);this.lighting?.remove(id);this.free?.remove(id);this.recovery?.clear(id);this.recovery?.memory.clear(id);this.activities?.cancel(id,true);this.residents?.remove(id);const last=this.count-1;this.grid.remove(i);this.slots.delete(id);
     if(i!==last){
       this.grid.remove(last);
       for(const a of Object.values(this.fields))a[i]=a[last];
@@ -188,7 +193,7 @@ export class Kernel {
   }
   setTarget(id,x,z){
     const i=this.slots.get(id);
-    if(i===undefined||!Number.isFinite(x)||!Number.isFinite(z)||!this.plan(i,x,z))return false;
+    if(i===undefined||this.elevators?.people.has(id)||!Number.isFinite(x)||!Number.isFinite(z)||!this.plan(i,x,z))return false;
     this.activities?.cancel(id);this.life?.explicitTarget(id);return true;
   }
   tryMove(i,angle,step,guided=false){
@@ -210,7 +215,7 @@ export class Kernel {
     timing?.beginStep(this.tick+1,this.count);
     this.tick++;this.clock.step(this.config.hz);this.traffic?.beginTick();this.blockedNow=0;this.stalledTransfers=0;this.moved=0;this.grid.candidates=0;this.recovery?.beginTick();
     timing?.phase('setup');
-    this.activities?.advance();this.life?.advance();
+    this.elevators?.advance();this.activities?.advance();this.life?.advance();
     timing?.phase('activities');
     const dt=1/this.config.hz,n=this.count, start=n?this.tick%n:0;
     // Rotating deterministic serial arbitration: every accepted swept move sees all other current poses.
@@ -219,6 +224,8 @@ export class Kernel {
       if(timing)timing.actor(i);
       this.prevX[i]=this.x[i];this.prevZ[i]=this.z[i];
       if(!this.active[i]){this.recovery?.cancelDecision(this.id[i]);continue;}
+      const passenger=this.elevators?.people.get(this.id[i]);
+      if(passenger){this.elevators.step(i,passenger);continue;}
       let dx,dz,distance,waypoint;
       if(this.street){
         waypoint=this.street.waypoint(i);
@@ -285,6 +292,7 @@ export class Kernel {
       ...(this.residents?{residents:this.residents.stats()}:{}),
       ...(this.recovery?{pedestrianRecovery:this.recovery.stats()}:{}),
       ...(this.free?{freeWalking:this.free.stats()}:{}),
+      ...(this.elevators?{elevators:this.elevators.stats()}:{}),
       ...(this.doors?{doors:this.doors.stats()}:{}),
       ...(this.curtains?{curtains:this.curtains.stats()}:{}),
       ...(this.lighting?{lighting:this.lighting.stats()}:{}),
@@ -294,6 +302,8 @@ export class Kernel {
   }
   residentActivity(i){
     const id=this.id[i],r=this.residents?.people.get(id),action=this.activities?.people.get(id);
+    const trip=this.elevators?.people.get(id);
+    if(trip)return {activity:'elevator',phase:trip.stage};
     if(action&&action.kind!=='outdoor'&&this.activities.active.has(id))return {activity:action.kind,phase:action.phase};
     if(!this.active[i])return {activity:'idle',phase:'idle'};
     if(r?.home){
@@ -368,7 +378,7 @@ export class Kernel {
         (this.street&&!this.street.verify(i))||(this.free&&!this.free.verify(i))||
         !this.grid.clear(i,this.x[i],this.z[i],this.x[i],this.z[i],this.x,this.z,DIAMETER))return false;
     }
-    return (!this.life||this.life.verify())&&(!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.doors||this.doors.verify())&&(!this.lighting||this.lighting.verify())&&(!this.residents||this.residents.verify())&&(!this.free||this.free.advanced.verify());
+    return (!this.elevators||this.elevators.verify())&&(!this.life||this.life.verify())&&(!this.traffic||this.traffic.verify())&&(!this.activities||this.activities.verify())&&(!this.recovery||this.recovery.verify())&&(!this.curtains||this.curtains.verify())&&(!this.doors||this.doors.verify())&&(!this.lighting||this.lighting.verify())&&(!this.residents||this.residents.verify())&&(!this.free||this.free.advanced.verify());
   }
   digest(){
     const hash=createHash('sha256');
@@ -379,6 +389,7 @@ export class Kernel {
     if(this.activities)hash.update(JSON.stringify(this.activities.digest()));
     if(this.recovery)hash.update(JSON.stringify(this.recovery.digest()));
     if(this.free)hash.update(JSON.stringify(this.free.digest()));
+    if(this.elevators)hash.update(JSON.stringify(this.elevators.digest()));
     if(this.doors)hash.update(JSON.stringify(this.doors.digest()));
     if(this.curtains)hash.update(JSON.stringify(this.curtains.digest()));
     if(this.lighting)hash.update(JSON.stringify(this.lighting.digest()));

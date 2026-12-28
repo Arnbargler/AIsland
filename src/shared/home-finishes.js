@@ -10,6 +10,9 @@ const contemporary={
   'eucalyptus':{surface:'home-siding-photo',color:0x829779},
   'barn-red':{surface:'home-siding-photo',color:0xb8553d},
   'vanilla':{surface:'home-siding-photo',color:0xfae7c0},
+  'porcelain-blue':{surface:'home-stone',color:0x254460},
+  'clay-screen':{surface:'home-stone',color:0xe1845f},
+  'polished-copper':{surface:'home-stone',color:0xbc7343},
   'ivory-render':{surface:'home-stone',color:0xffefd4},
   'terracotta':{surface:'home-stone',color:0xcd7855},
   'bronze-seam':{surface:'home-siding-photo',color:0x5c463a},
@@ -110,6 +113,8 @@ const coastalTrim=[
   ['slate-blue','pale-ash','ink-blue']
 ];
 const fixedExteriors=freeze({
+  'arched-stucco':{...trim('ivory-render','clay-screen','walnut-golden','honey-oak','smoked-bronze'),canopy:'terracotta'},
+  'maritime-tile':{...trim('ivory-render','porcelain-blue','walnut-natural','honey-oak','blackened-bronze'),canopy:'polished-copper',inset:'marine-teal',grout:'slate-blue'},
   'coastal-stucco':trim('ivory-render','sea-glass','honey-oak','honey-oak','blackened-bronze'),
   'limestone-walnut':{
     ...trim('limestone-ashlar','walnut-natural','walnut-natural','honey-oak','blackened-bronze'),

@@ -9,6 +9,7 @@ import {makeSunShadow} from '/sun-shadow.js';
 import {makeActorShadows,trackShadowPasses} from '/shadow-passes.js';
 import {makeShadowGeometry} from '/shadow-geometry.js';
 import {makeStreetView} from '/street-view.js';
+import {makeElevatorView} from '/elevator-view.js';
 import {makeBuildingView} from '/building-view.js';
 import {SEAT_HEIGHT} from '/shared/furniture.js';
 import {STOREY_HEIGHT} from '/shared/storeys.js';
@@ -38,7 +39,7 @@ let count=0,haveFrame=false,dirty=true,markerScale=3,interpolation=true,drawAt=0
 const current=new Float32Array(10000*3),previous=new Float32Array(10000*3),ids=new Uint32Array(10000);
 const sitting=new Uint8Array(10000),seatBlend=new Float32Array(10000),seatCompression=.46;
 const surfaceBase=new Float32Array(10000),currentHeight=new Float32Array(10000),previousHeight=new Float32Array(10000);
-let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
+let elevators=null,streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
 const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
 const buildingControls=makeBuildingControls($,()=>fleetSettings());
 let homeDesignCounts=[],shopDesignCounts=[],homeView='front',shopView='front';
@@ -175,7 +176,7 @@ function toggleWalk(){
   if(!walkSpace){
     const c=streetView?.compiled,rectangles=[...world.obstacles,...(c?.buildings??[]).flatMap(b=>b.walls)];
     for(const p of c?.lamps??[])rectangles.push({minX:p.x-LAMP_BASE_RADIUS,maxX:p.x+LAMP_BASE_RADIUS,minZ:p.z-LAMP_BASE_RADIUS,maxZ:p.z+LAMP_BASE_RADIUS});
-    walkSpace=createWalkSpace(world.bounds,rectangles,undefined,buildingView?.doors,c?.buildings);
+    walkSpace=createWalkSpace(world.bounds,rectangles,undefined,buildingView?.doors,c?.buildings,elevators);
   }
   const inspectionLevel=buildingView?.visibleLevel;
   if($('hideRoofs').checked)setRoofVisibility(false);
@@ -243,20 +244,31 @@ function updateHomeViews(){
   $('nextHome').hidden=count<2;
   if(finish){
     const trim=b.appearance.roles;
-    const label=b.exterior==='coastal-stucco'?'Ivory stucco · '+[trim.accent,trim.entry].map(id=>id.replaceAll('-',' ')).join(' / '):
+    const label=b.exterior==='arched-stucco'?'Ivory stucco · Terracotta':
+      b.exterior==='maritime-tile'?'Ivory · Porcelain blue & copper':
+      b.exterior==='coastal-stucco'?'Ivory stucco · '+[trim.accent,trim.entry].map(id=>id.replaceAll('-',' ')).join(' / '):
       finish.surface==='home-siding-photo'?(finish.horizontal?'Horizontal siding':'Vertical siding'):
       finish.surface==='home-ashlar'?'Limestone & walnut':finish.surface==='home-brick'?'Brick':finish.surface==='home-wood'?'Wood':'Render';
     $('homeFinish').textContent=(index+1)+' / '+count+' · '+label;
   }
-  $('homeUpper').hidden=floors<2;
+  // Retain the familiar single-click cutaways on small homes. Taller
+  // buildings get a bounded selector, including every intermediate level.
+  $('homeFloorRow').hidden=floors<=4;
+  if(floors>4){
+    const select=$('homeFloor');
+    select.replaceChildren(new Option('Front view',''));
+    for(let i=0;i<floors;i++)select.add(new Option(i?'Floor '+(i+1):'Ground floor',String(i)));
+  }
+  $('homeUpper').hidden=floors<2||floors>4;
   $('homeUpper').textContent=floors>3?'Second floor':floors===3?'Middle floor':'Upper floor';
-  $('homeThird').hidden=floors<4;
+  $('homeThird').hidden=floors!==4;
   $('homeTop').hidden=floors<3;
   $('homeBackyard').hidden=!b?.yard;
   $('homeInterior').textContent=floors>1?'Ground floor':'Home interior';
 }
 function setRoofVisibility(hidden,level=0){
   $('hideRoofs').checked=hidden;
+  $('homeFloor').value='';
   buildingView?.hideRoofs(hidden);
   buildingView?.showStoreysThrough(hidden?level:Infinity);dirty=true;
   shadowDirty=true;localLights.invalidate();
@@ -264,12 +276,14 @@ function setRoofVisibility(hidden,level=0){
 function buildingClose(kind,view='front'){
   const b=selectedBuilding(kind);if(!b||(view==='yard'&&!b.yard))return;
   leaveWalk();follower.stop();
-  const level=view==='top'?b.storeys-1:view==='third'?2:view==='upper'?1:0,interior=level>0||view==='interior';
+  const level=Number.isInteger(view)?view:view==='top'?b.storeys-1:view==='third'?2:view==='upper'?1:0;
+  const interior=level>0||view==='interior'||view===0;
   if(kind==='home')homeView=view;
   else shopView=view;
-  const {width,depth,height:roofHeight}=BUILDING_CATALOG[b.recipe];
+  const {width,depth,height:roofHeight,fit}=BUILDING_CATALOG[b.recipe];
   const {x,z}=b.origin, f=b.front, r=b.right;
   setRoofVisibility(interior,level);
+  if(kind==='home'&&b.storeys>4&&interior)$('homeFloor').value=String(level);
   if(view==='yard'){
     // Look over the rear fence, with the house beyond the lawn.
     const {center:c,width:w,depth:d}=b.yard;
@@ -279,10 +293,21 @@ function buildingClose(kind,view='front'){
   }else if(interior){
     // Keep the street at the bottom of the roof-free plan, with a
     // little extra space above the rear wall for the status bar.
-    const height=Math.max(depth,width/camera.aspect)*1.38+1.9;
+    const balcony=b.balconyDoors?.length?(fit?.projection??0):0;
+    const height=Math.max(depth+balcony,width/camera.aspect)*1.38+1.9;
     const base=level*STOREY_HEIGHT;
-    controls.target.set(x-f.x*depth*.56,base+.5,z-f.z*depth*.56);
-    camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
+    const centre=depth*.56-balcony/2;
+    controls.target.set(x-f.x*centre,base+.5,z-f.z*centre);
+    // First person starts under the camera. Keep it over the inspected
+    // slab even when a narrow viewport raises the orbit camera.
+    const tilt=Math.min(height*.17,centre-1.5);
+    camera.position.set(controls.target.x+f.x*tilt,base+height,controls.target.z+f.z*tilt);
+  }else if(b.storeys>4){
+    // Back away along the street. Moving straight back puts the camera
+    // behind a balcony on the opposite side.
+    const distance=24.5,offset=roofHeight*1.08;
+    controls.target.set(x-f.x*depth*.24,roofHeight*.55,z-f.z*depth*.24);
+    camera.position.set(x+distance*f.x+offset*r.x,roofHeight*.71,z+distance*f.z+offset*r.z);
   }else if(b.driveThrough){
     // Show the building and both private driveways together.
     const fuel=b.driveThrough.service==='fuel',offset=fuel?-(b.offsetX??0):0,along=fuel?5:-6;
@@ -375,6 +400,7 @@ function setWorld(m){
   shadowPasses.bind(null,null);actorShadows?.dispose();staticShadows?.dispose();
   headlights.reset();
   actorShadows=staticShadows=null;
+  elevators?.dispose();elevators=null;
   if(buildingView){buildingView.dispose();buildingView=null;}if(vehicleView){vehicleView.dispose();vehicleView=null;}if(streetView){streetView.dispose();streetView=null;}if(ground){clearObject(ground);ground=null;}if(grid)clearObject(grid);clearObject(obstacles);obstacles=new THREE.Group();scene.add(obstacles);
   const b=world.bounds,w=b.maxX-b.minX,h=b.maxZ-b.minZ,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
   if(world.schemaVersion===2){
@@ -387,6 +413,13 @@ function setWorld(m){
       headlights.install(scene,streetView.compiled.buildings,config.cars,config.buses);
     }
     if(buildingView){
+      if(m.elevators){
+        elevators=makeElevatorView(streetView.compiled.buildings,command=>{
+          if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'elevator',revision:world.revision,...command}));
+          else curtainMessage('Not connected');
+        },curtainMessage);
+        elevators.snapshot(m.elevators);scene.add(elevators.group);
+      }
       if(m.doors)buildingView.doors.snapshot(m.doors);
       staticShadows=makeShadowGeometry(buildingView);
     }
@@ -420,7 +453,7 @@ function setWorld(m){
   $('activities').checked=!!config.activities;$('residents').checked=!!config.residents;$('life').checked=!!config.life;$('pedestrianRecovery').checked=!!config.pedestrianRecovery;$('freeWalking').checked=!!config.freeWalking;$('curvedRoads').checked=!!config.curvedRoads;$('irregularRoads').checked=!!config.irregularRoads;$('cars').value=config.cars??0;$('buses').value=config.buses??0;$('trafficDistribution').value=config.trafficDistribution??'centralized';fleetSettings();$('fleetSummary').hidden=!vehicleView;$('vehicleCount').textContent='—';
   $('count').value=config.count;$('hz').value=config.hz;$('pub').value=config.publishHz;$('seed').value=config.seed;$('size').value=config.size;
   const total=(n,label)=>n+' '+label+(n===1?'':'s');
-  const apartments=homes.filter(b=>b.category==='small-apartment');
+  const apartments=homes.filter(b=>b.units);
   const housing=apartments.length?
     [total(homes.length-apartments.length,'house'),total(apartments.reduce((n,b)=>n+b.units.length,0),'apartment')]:
     [total(homes.length,'home')];
@@ -465,9 +498,12 @@ function handleSnapshot(buffer){
     // Upper slabs are level even where they project over grass or a path.
     const y=f.elevations?.[i]?SURFACE_HEIGHT.floor+f.elevations[i]/f.elevationUnits:surfaceBase[i];
     sitting[i]=f.seated?.[i]??0;
-    if(!match||!smooth)seatBlend[i]=sitting[i];
-    previousHeight[i]=smooth&&match?currentHeight[i]:y;currentHeight[i]=y;
-    previous[j]=smooth&&match?current[j]:x;previous[j+1]=smooth&&match?current[j+1]:z;previous[j+2]=smooth&&match?current[j+2]:angle;
+    // A closed-car transfer is a discontinuity for both the marker and
+    // its follow camera. Ordinary stair movement stays interpolated.
+    const blend=smooth&&match&&Math.abs(currentHeight[i]-y)<STOREY_HEIGHT/2;
+    if(!blend)seatBlend[i]=sitting[i];
+    previousHeight[i]=blend?currentHeight[i]:y;currentHeight[i]=y;
+    previous[j]=blend?current[j]:x;previous[j+1]=blend?current[j+1]:z;previous[j+2]=blend?current[j+2]:angle;
     current[j]=x;current[j+1]=z;current[j+2]=angle;
     if(!match){ids[i]=id;color.setHSL(((id*.61803398875)%1),.78,.58);mesh.setColorAt(i,color);}
   }
@@ -500,6 +536,12 @@ function connect(){
             updateClock(m.clock,true);
             $('clockStatus').textContent='Applied to the running world.';
           }
+          break;
+        case 'elevator-state':
+          if(m.revision===world?.revision)elevators?.apply(m.changes);
+          break;
+        case 'elevator-result':
+          if(m.revision===world?.revision&&!m.ok)curtainMessage(m.error||'Elevator unavailable');
           break;
         case 'door-state':
           if(m.revision===world?.revision)buildingView?.doors.apply(m);
@@ -567,7 +609,7 @@ function fleetSettings(defaults=false){
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
 $('layout').onchange=()=>fleetSettings(true);$('residents').onchange=()=>fleetSettings();$('freeWalking').onchange=()=>fleetSettings();
-function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),mediumShops:Number($('mediumShops').value),homes:Number($('homes').value),mediumHomes:Number($('mediumHomes').value),smallApartments:Number($('smallApartments').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
+function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),mediumShops:Number($('mediumShops').value),homes:Number($('homes').value),mediumHomes:Number($('mediumHomes').value),smallApartments:Number($('smallApartments').value),mediumApartments:Number($('mediumApartments').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -604,6 +646,7 @@ $('homeInterior').onclick=()=>buildingClose('home','interior');
 $('homeUpper').onclick=()=>buildingClose('home','upper');
 $('homeThird').onclick=()=>buildingClose('home','third');
 $('homeTop').onclick=()=>buildingClose('home','top');
+$('homeFloor').onchange=()=>buildingClose('home',$('homeFloor').value===''?'front':Number($('homeFloor').value));
 $('homeBackyard').onclick=()=>buildingClose('home','yard');
 $('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('bendClose').onclick=bendClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('hideRoofs').onchange=()=>setRoofVisibility($('hideRoofs').checked);$('homeShadows').onchange=()=>{shadowDirty=true;};$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
 const keys=new Set();
@@ -702,6 +745,7 @@ $('viewport').addEventListener('pointerup',e=>{
   const rect=renderer.domElement.getBoundingClientRect();
   if(start.locked)cursor.set(0,0);else cursor.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
   camera.updateMatrixWorld();picker.setFromCamera(cursor,camera);
+  if(elevators?.click(picker.ray,walk,walkSpace?.level))return;
   const switchHit=buildingView?.pickSwitch(picker.ray);
   if(switchHit){
     if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'set-light',revision:world.revision,switchId:switchHit.id,on:!switchHit.on}));
@@ -727,6 +771,7 @@ $('viewport').addEventListener('pointerup',e=>{
 });
 function render(now){
   const dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000));if(frames)cap(frameTimes,now-lastFrame);lastFrame=now;frames++;
+  elevators?.update(dt,walk,camera.position,buildingView?.visibleLevel);
   if(walk){walk.move(keys,dt);applyWalkPose();}
   else if(keys.size){
     camera.getWorldDirection(forward);forward.y=0;forward.normalize();right.crossVectors(forward,camera.up).normalize();
@@ -839,7 +884,14 @@ function updateUI(){
         ['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim blind / curtain changes',l.curtainOperations]]);
     }
     $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / residential buildings',b.shops+' / '+(b.homes??0)],...(b.shops?shopDesignCounts:[]),['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,
-      ...(b.smallApartments?[['Apartment buildings / units',b.smallApartments+' / '+b.apartmentUnits]]:[]),['Home bed positions',b.bedSlots],
+      ...(b.apartmentUnits?[['Small / medium apartment buildings',(b.smallApartments??0)+' / '+(b.mediumApartments??0)],['Apartment units',b.apartmentUnits]]:[]),['Home bed positions',b.bedSlots],
+      ...(s.elevators?[
+        ['Elevators / moving',s.elevators.cars+' / '+s.elevators.moving],
+        ['Waiting / riding',s.elevators.waiting+' / '+s.elevators.riding],
+        ['Peak elevator load',s.elevators.peakLoad],
+        ['Elevator trips / passengers',s.elevators.trips+' / '+s.elevators.passengers],
+        ['Average / longest wait',fmt(s.elevators.averageWaitSeconds,1)+' / '+fmt(s.elevators.longestWaitSeconds,1)+' s'],
+        ['Oldest current wait',fmt(s.elevators.oldestWaitSeconds,1)+' s']]:[]),
       ...(b.balconySeats?[['Balcony seats occupied / total',b.balconyOccupied+' / '+b.balconySeats]]:[]),
       ...(b.gardens?[['Backyards / unfenced',b.gardens.yards+' / '+b.gardens.open],['Outdoor seats / garden plants',b.gardens.seats+' / '+b.gardens.plants]]:[]),
       ['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],...(s.doors?[['Doors open / held / total',[s.doors.open,s.doors.held,s.doors.total].join(' / ')],['Home doors left open / closed by others',s.doors.leftOpen+' / '+s.doors.closedByOthers]]:[]),['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / coverings closed',s.curtains.windows+' / '+s.curtains.closed],['Covering changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}

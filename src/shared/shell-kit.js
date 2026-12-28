@@ -1,5 +1,6 @@
 // Shared exterior wall strips. Coordinates are measured on the drawing
 // from the left rear corner, with the street along the bottom edge.
+import {SEAT_HEIGHT} from './furniture.js';
 import {FLOOR_THICKNESS} from './surface-relief.js';
 import {STOREY_HEIGHT as H} from './storeys.js';
 export const WALL_THICKNESS=.16;
@@ -21,6 +22,70 @@ export function addUnitDoorFrames({units,parts}){
     trim('right',half,outer,0,height);
     trim('head',-outer,outer,height,height+.12);
   }
+}
+
+// Fixed outdoor furniture follows the shell finish and storey cutaway.
+// Each chair is open on the approach side, with a solid slatted back.
+export function addBalconyChair(box,{id,x},z){
+  const part=(name,role,a,y,b,u,h,v,props)=>box('chair-'+id+'-'+name,role,
+    x+a,FLOOR_THICKNESS+y,z+b,x+u,FLOOR_THICKNESS+h,z+v,props);
+  for(const side of [-1,1]){
+    const a=side*.354;
+    part('back-'+side,'fascia',a-.022,0,-.445,a+.022,1.02,-.399);
+    part('leg-'+side,'fascia',a-.022,0,.214,a+.022,SEAT_HEIGHT-.06,.26);
+    part('runner-'+side,'fascia',a-.022,.34,-.40,a+.022,.401,.26);
+  }
+  part('seat','entry',-.38,SEAT_HEIGHT-.06,-.40,.38,SEAT_HEIGHT,.29,{cameraSolid:true});
+  for(let i=0;i<4;i++){
+    const y=.49+i*.145;
+    part('slat-'+i,'entry',-.38,y,-.49,.38,y+.117,-.445,{solid:i===0});
+  }
+}
+
+// Each balcony slab is two rectangles and one six-facet quadrant. The
+// rails follow that same chord sequence and never span the arc in midair.
+export function addRoundBalcony(box,level,{start,width,radius,projection,planters},seating,roof){
+  const cx=width-radius,cz=projection-radius;
+  const top=roof ? .19 : FLOOR_THICKNESS,bottom=roof ? -.13 : -.18;
+  function slab(id,role,y,h){
+    box(id,role,start,y,0,cx,h,projection,{roof});
+    box(id+'-return',role,cx,y,0,width,h,cz,{roof});
+    box(id+'-corner',role,cx,y,cz,width,h,projection,{roof,kind:'arc'});
+  }
+  slab('balcony','cladding',bottom,top);
+  slab('soffit','entry',bottom-.034,bottom);
+  if(roof)return;
+  // Keep all of the guard components on the balcony's own cutaway layer.
+  const rail=radius-.105,points=[[start+.22,cz+rail]];
+  for(let i=0;i<=6;i++){
+    const t=i*Math.PI/12;
+    points.push([cx+rail*Math.sin(t),cz+rail*Math.cos(t)]);
+  }
+  points.push([cx+rail,0]);
+  let post=0;
+  for(let i=1;i<points.length;i++){
+    const [x,z]=points[i-1],[u,v]=points[i],run=Math.hypot(u-x,v-z);
+    const n=Math.ceil(run/.165);
+    for(let j=0;j<n;j++){
+      const a=x+(u-x)*j/n,b=z+(v-z)*j/n,r=j ? .013 : .021;
+      box('picket-'+post++,'fascia',a-r,top,b-r,a+r,top+.99,b+r);
+    }
+    for(const y of [.09,.99]){
+      const h=top+y,half=y>.5 ? .029 : .015;
+      box('rail-'+i+'-'+y,'fascia',Math.min(x,u)-half,h-half,Math.min(z,v)-half,
+        Math.max(x,u)+half,h+half,Math.max(z,v)+half,{kind:'beam',solid:y>.5,width:2*half,depth:2*half,
+          from:[x-width/2,level*H+h,z],to:[u-width/2,level*H+h,v]});
+    }
+  }
+  // The slabs are outside the glazing. Small planters use the garden's
+  // existing foliage templates and follow their own floor when hidden.
+  for(const [i,x] of planters.entries()){
+    const z=i ? .74 : .85;
+    box('planter-'+i,'entry',x-.31,top,z-.27,x+.31,top+.46,z+.27,{solid:true});
+    box('planter-'+i+'-rim','fascia',x-.33,top+.46,z-.29,x+.33,top+.51,z+.29,
+      {plant:{kind:'shrub',variant:(level+i)%4,width:.77,height:i ? .96 : .8}});
+  }
+  for(const seat of seating.seats)addBalconyChair(box,seat,seating.z);
 }
 
 export function shellLevel(d,parts,level=0){

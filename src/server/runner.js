@@ -19,7 +19,7 @@ export class Runner {
     this.kernel?.timing?.close();
     this.kernel=next;this.sequence=0;this.busy=null;this.phase=0;
     this.next=performance.now()+1000/c.hz;this.resetWindow();
-    this.emit({type:'world',definition:next.world.definition,config:c,clock:next.clock.snapshot(),...(next.doors?{doors:next.doors.snapshot()}:{}),...(next.curtains?{curtains:next.curtains.snapshot()}:{}),...(next.lighting?{lighting:next.lighting.snapshot()}:{})});
+    this.emit({type:'world',definition:next.world.definition,config:c,clock:next.clock.snapshot(),...(next.elevators?{elevators:next.elevators.snapshot()}:{}),...(next.doors?{doors:next.doors.snapshot()}:{}),...(next.curtains?{curtains:next.curtains.snapshot()}:{}),...(next.lighting?{lighting:next.lighting.snapshot()}:{})});
   }
   resetWindow(){
     this.windowStart=performance.now();this.windowTick=this.kernel.tick;
@@ -44,10 +44,11 @@ export class Runner {
       this.phase+=k.config.publishHz;
       if(this.phase>=k.config.hz){this.phase-=k.config.hz;this.publish();}
     }
-    this.flushDoors();this.flushCurtains();this.flushLighting();
+    this.flushElevators();this.flushDoors();this.flushCurtains();this.flushLighting();
     if(performance.now()-this.windowStart>=1000)this.report();
     this.schedule();
   }
+  flushElevators(){const update=this.kernel.elevators?.drain();if(update)this.emit(update);}
   flushDoors(){const update=this.kernel.doors?.drain();if(update)this.emit(update);}
   flushCurtains(){const update=this.kernel.curtains?.drain();if(update)this.emit(update);}
   flushLighting(){const update=this.kernel.lighting?.drain();if(update)this.emit(update);}
@@ -57,7 +58,7 @@ export class Runner {
     const t=performance.now(), seq=++this.sequence, revision=this.kernel.world.definition.revision;
     const buffer=encodeSnapshot(this.kernel,seq);this.encode.push(performance.now()-t);
     this.busy={seq,revision,at:performance.now()};this.pubCount++;
-    this.emit({type:'snapshot',sequence:seq,revision,buffer});
+    this.emit({type:'snapshot',sequence:seq,revision,tick:this.kernel.tick,buffer});
   }
   acknowledge({sequence,revision}){
     if(this.busy?.seq===sequence&&this.busy.revision===revision){
@@ -99,6 +100,14 @@ export class Runner {
         const clock=this.kernel.clock.snapshot();
         this.emit({type:'clock-state',revision:msg.revision,clock});
         this.emit({type:'result',requestId:msg.requestId,ok:true,message:'Clock '+clock.rate+'× · '+clock.daylightHours+' h daylight · '+clock.twilightHours+' h each sunrise and sunset'});
+      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
+    }else if(msg.type==='elevator'){
+      try{
+        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed, select a floor again');
+        if(!this.kernel.elevators)throw Error('No elevator in current world');
+        this.kernel.elevators.request(msg.building,msg.level,msg.action);
+        this.flushElevators();
+        this.emit({type:'result',requestId:msg.requestId,ok:true});
       }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='set-door'){
       try{

@@ -184,6 +184,7 @@ export class Life{
   decide(r){
     const k=this.k,i=k.slots.get(r.id),p=k.residents.people.get(r.id),a=this.action(r.id);
     if(i===undefined||!p)return;
+    if(k.elevators?.people.has(r.id)){this.schedule(r,30);return;}
     this.counters.decisions++;const need=this.settle(r);
     // Finish the current optional shop action/chat before re-evaluating.
     // Domestic travel is arrival-driven, not repeatedly re-planned.

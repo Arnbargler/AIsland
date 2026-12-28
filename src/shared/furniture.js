@@ -391,7 +391,7 @@ export const rectanglesOverlap=overlap;
 export const rectangleFits=fits;
 const vector=(pose,x,z)=>({x:pose.right.x*x+pose.front.x*z,z:pose.right.z*x+pose.front.z*z});
 export function compileFurniture(placements,building,seed=42){
-  if(!Array.isArray(placements)||placements.length>64)fail('placement count');
+  if(!Array.isArray(placements)||placements.length>Math.max(64,16*(building.units?.length??0)))fail('placement count');
   const ids=new Set(),out=[];
   for(const p of placements){
     const model=Object.hasOwn(FURNITURE_CATALOG,p?.model)?FURNITURE_CATALOG[p.model]:null;
