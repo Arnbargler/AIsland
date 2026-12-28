@@ -26,6 +26,7 @@ test('roster sorts names, searches all rows, describes actual actions and bounds
   assert.deepEqual(filterRoster(rows,'Smith').map(r=>r.id),[9,8]);assert.deepEqual(filterRoster(rows,'#8').map(r=>r.id),[8]);
   assert.deepEqual(filterRoster(rows,'working').map(r=>r.id),[3]);assert.equal(activityText('work','travel'),'Travelling to work');
   assert.equal(activityText('home','travel'),'Travelling home');
+  assert.equal(activityText('sit','travel'),'Walking to cafe seat');assert.equal(activityText('sit','using'),'Relaxing at cafe');
   const mid=visibleRosterRange(10000,5000*ROSTER_ROW_HEIGHT,20*ROSTER_ROW_HEIGHT);
   assert.ok(mid.start<=5000&&mid.end>5000&&mid.end-mid.start<=30);
   const end=visibleRosterRange(10000,9990*ROSTER_ROW_HEIGHT,440);assert.equal(end.end,10000);

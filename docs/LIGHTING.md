@@ -30,7 +30,7 @@ position and porch fixture positions independently of roof or door shape.
 Small houses use the plain `writing-desk-v1`. The reading desks retain
 the green banker's lamp for other designs and existing authored placements.
 Older bungalow and cottage plans retain their table globe and single porch
-light. The bakery has two ceiling fixtures and Willow Foods has three.
+light. The bakery has two ceiling fixtures; Willow Foods and Roast King each have three.
 Each shop has a single indoor switch, initially on, and a separate switch
 for its two exterior sconces, initially off. The plates flank the shop door
 on the inside. The shop plan supplies the spot positions in `ceilings`.

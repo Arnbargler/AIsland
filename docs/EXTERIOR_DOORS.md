@@ -1,11 +1,11 @@
 # Exterior doors
 
-Cedar, Sage, Twin Gables, Juniper, Canyon, Driftwood and Tern have a 1.10 m single front door, hinged on the left as seen from the street. Clay has a 1.42 m pair. Every medium house also has its own 1.10 m back door, hinged on the left when viewed from the yard. All residential doors swing inward. The bakery has a single mustard-framed glass door with a 1.70 m opening. Willow Foods has a pair of teal-framed glass doors with a combined 1.80 m opening. Both shops swing outward automatically. Include a working exterior door in every new design. Interior passages remain open.
+Cedar, Sage, Twin Gables, Juniper, Canyon, Driftwood and Tern have a 1.10 m single front door, hinged on the left as seen from the street. Clay has a 1.42 m pair. Every medium house also has its own 1.10 m back door, hinged on the left when viewed from the yard. All residential doors swing inward. The bakery has a single mustard-framed glass door with a 1.70 m opening. Willow Foods has a pair of teal-framed glass doors with a combined 1.80 m opening. Roast King has a pair of dark green glazed doors with a combined 1.80 m opening. All shops swing outward automatically. Include a working exterior door in every new design. Interior passages remain open.
 
 ## Using a door
 
 - In first person (**F**), aim at any visible part of a house door and left-click within **1.5 m** to open or close it. Reach is measured horizontally to the actual panel. From the inside, leave room for it to swing toward you. If prompted, step back and the motion will resume.
-- Both shops open on approach. Click the door frame, pull or glass to hold the entrance open. Click again to release it. The display windows beside the door retain their own curtain controls.
+- All shops open on approach. Click the door frame, pull or glass to hold the entrance open. Click again to release it. The display windows beside the door retain their own curtain controls.
 - Orbit view keeps the same click controls at inspection distance. Explicit changes are shared across browsers. A home door you open can be shut by a Sim. Closing waits for the entrance to clear. Front and back doors operate independently. Try **G → Home design → Backyard** to see the rear entrance of a medium house.
 - **B → Buildings** shows server totals for open doors, shop holds and entrances. The cumulative home counts show decisions to leave a door open and completed closes by a Sim other than the opener, including doors opened by the player. A close follower can take over regardless of who opened the door.
 

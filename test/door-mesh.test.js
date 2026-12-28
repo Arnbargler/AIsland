@@ -9,7 +9,7 @@ import {WALK_RADIUS} from '../src/shared/mobility.js';
 import {FLOOR_THICKNESS} from '../src/shared/surface-relief.js';
 
 const {buildings}=compileWorld(generateWorld({
-  layout:'streets',size:500,irregularRoads:true,curvedRoads:true,homes:4,shops:2
+  layout:'streets',size:500,irregularRoads:true,curvedRoads:true,homes:4,shops:3
 })).streetGeometry;
 
 test('instanced doors, glazing and both frame faces clickable, central seam sealed even on angled lots',()=>{
@@ -18,8 +18,8 @@ test('instanced doors, glazing and both frame faces clickable, central seam seal
     assert.equal(view.meshes.length,3);
     const [wood,frame,glass]=view.meshes;
     assert.equal(wood.count,5);
-    assert.equal(frame.count,3);
-    assert.equal(glass.count,3);
+    assert.equal(frame.count,5);
+    assert.equal(glass.count,5);
     assert.equal(frame.instanceMatrix,glass.instanceMatrix);
     assert.ok(glass.material.transparent&&!glass.material.depthWrite);
     assert.ok(buildings.some(b=>Math.abs(b.front.x*b.front.z)>.01));
@@ -28,11 +28,11 @@ test('instanced doors, glazing and both frame faces clickable, central seam seal
     for(const [i,b] of buildings.entries()){
       const {center,width,leaves}=b.door,shop=b.kind==='shop';
       const mesh=shop?frame:wood,zone=mesh.geometry.getAttribute('lightZone'),first=offsets[b.kind];
-      assert.equal(leaves,b.recipe==='willow-foods-v1'||b.style==='clay'?2:1,b.recipe);
+      assert.equal(leaves,(shop&&b.recipe!=='bakery-v1')||b.style==='clay'?2:1,b.recipe);
       if(shop){
         const c=new THREE.Color();
         mesh.getColorAt(first,c);
-        assert.equal(c.getHex(),leaves===1?0xeda828:0x174e48);
+        assert.equal(c.getHex(),b.door.frameColor);
       }
       assert.ok(zone.getX(first)<0);
       if(leaves===2)assert.equal(zone.getX(first+1),-zone.getX(first));

@@ -10,7 +10,7 @@ import {exteriorDoorFrames,DOOR_REACH,DOOR_SWING_SECONDS,crossesDoor,doorPivotZ}
 import {compileWorld,generateWorld} from '../src/shared/world.js';
 import {BUILDING_CATALOG} from '../src/shared/buildings.js';
 
-const world=compileWorld(generateWorld({seed:42,layout:'streets',size:500,irregularRoads:true,curvedRoads:true,shops:2,homes:4}));
+const world=compileWorld(generateWorld({seed:42,layout:'streets',size:500,irregularRoads:true,curvedRoads:true,shops:3,homes:4}));
 const buildings=world.streetGeometry.buildings;
 function at(b,x,z){
   return {x:b.door.center.x+b.front.x*z+b.right.x*x,z:b.door.center.z+b.front.z*z+b.right.z*x};
@@ -32,7 +32,7 @@ test('each catalogue entrance has real leaves and a clear route when open',()=>{
       assert.equal(crossesDoor(b,0,a.x,a.z,p.x,p.z,WALK_RADIUS),true);
       assert.equal(crossesDoor(b,1,a.x,a.z,p.x,p.z,WALK_RADIUS),false);
       assert.equal(doors.blocked(a.x,a.z,p.x,p.z,WALK_RADIUS),true);
-      const pair=b.recipe==='willow-foods-v1'||b.style==='clay';
+      const pair=(b.kind==='shop'&&b.recipe!=='bakery-v1')||b.style==='clay';
       assert.equal(b.door.leaves,pair?2:1);
       const sign=b.kind==='shop'?1:-1,depth=doorPivotZ(b)+sign*.47;
       const left=at(b,-b.door.width/2+.02,depth),right=at(b,b.door.width/2-.02,depth);
@@ -126,7 +126,7 @@ test('a swing pauses before reaching the observer and allows a clear retreat',()
     }
   }finally{doors.dispose();}
 });
-test('walkers and sprinters need a click for houses and can walk straight through both shops in either direction',()=>{
+test('walkers and sprinters need a click for houses and can walk straight through all shops in either direction',()=>{
   const doors=makeDoorView(buildings);
   const space=createWalkSpace(world.bounds,buildings.flatMap(b=>b.walls),WALK_RADIUS,doors);
   try{

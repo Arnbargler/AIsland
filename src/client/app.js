@@ -795,7 +795,7 @@ function updateUI(){
       ['Participants / traveling',v.participants+' / '+v.traveling],['Idle controllers / clerks',v.stationary+' / '+v.working],
       ['Browsing / chatting Sims',v.browsing+' / '+v.chatting],['Claims / timers',v.claims+' / '+v.timers],
       ['Decisions / completed',v.decisions+' / '+v.completed],['Visits / departures',v.visits+' / '+v.departures],
-      ['Browse starts / wanders',v.browses+' / '+v.wanders],['Clerk chats / shopper chats',v.clerkChats+' / '+v.shopperChats],
+      ['Browse starts / wanders',v.browses+' / '+v.wanders],['Cafe seat uses',v.sits??0],['Clerk chats / shopper chats',v.clerkChats+' / '+v.shopperChats],
       ['Activity plan failures',v.planFailures]]);}
     $('freeWalkPanel').hidden=!s.freeWalking;
     if(s.freeWalking){const f=s.freeWalking,c=f.surfaces;rows('freeWalkStats',[

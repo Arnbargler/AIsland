@@ -17,12 +17,15 @@ const glyph={
  D:[[0,0],[.46,0],[.76,.07],[.96,.28],[1,.5],[.96,.72],[.76,.93],[.46,1],[0,1],[0,0]],
  E:[[.95,0],[0,0],[0,1],[.95,1],null,[0,.5],[.8,.5]],
  F:[[.95,0],[0,0],[0,1],null,[0,.5],[.8,.5]],
+ G:[[.95,.17],[.75,0],[.25,0],[0,.23],[0,.77],[.25,1],[.75,1],[1,.8],[1,.53],[.56,.53]],
  I:[[0,0],[0,1]],
  K:[[0,0],[0,1],null,[1,0],[0,.57],null,[.44,.36],[1,1]],
  L:[[0,0],[0,1],[.92,1]],
+ N:[[0,1],[0,0],[1,1],[1,0]],
  O:Array.from({length:25},(_,i)=>[.5+.5*Math.cos(i*Math.PI/12),.5+.5*Math.sin(i*Math.PI/12)]),
  R:[[0,1],[0,0],[.65,0],[.91,.11],[.96,.27],[.91,.43],[.65,.54],[0,.54],null,[.53,.54],[1,1]],
  S:[[.94,.11],[.72,0],[.26,0],[.05,.14],[.05,.32],[.25,.43],[.75,.55],[.95,.68],[.95,.86],[.74,1],[.26,1],[.02,.88]],
+ T:[[0,0],[1,0],null,[.5,0],[.5,1]],
  W:[[0,0],[.23,1],[.5,.24],[.77,1],[1,0]],
  Y:[[0,0],[.5,.52],[1,0],null,[.5,.52],[.5,1]]
 };
@@ -30,7 +33,22 @@ const glyph={
 // shader leaves the actual wall visible between letters and in counters.
 export function shopSignTile(size=256){
   const data=Buffer.alloc(size*size*3),rows=size/SIGN_ROWS;
-  for(const {row,text,aspect} of Object.values(SHOP_SIGNS)){
+  for(const {row,text,aspect,emblem} of Object.values(SHOP_SIGNS)){
+    if(emblem){
+      // Original coffee-and-donut pictogram in the same cutout tile.
+      for(let y=0;y<rows;y++)for(let x=0;x<size;x++){
+        const u=(x+.5)/size,v=(y+.5)/rows;
+        const ring=Math.abs(Math.hypot(u-.5,v-.73)-.215)-.082;
+        let steam=1;
+        for(const c of [.34,.50,.66]){
+          if(v>=.08&&v<=.40)steam=Math.min(steam,Math.abs(u-c-.035*Math.sin(v*19))-.025);
+        }
+        const d=Math.min(ring,steam),alpha=Math.max(0,Math.min(1,.5-d*rows));
+        const j=((row*rows+y)*size+x)*3;
+        data[j]=data[j+1]=Math.round(alpha*255);
+      }
+      continue;
+    }
     const widths=[...text].map(c=>({I:0,' ':.28,W:1.22,L:.7,E:.75,F:.75}[c]??.9));
     const gap=.39,advance=widths.reduce((a,w)=>a+w+gap,0)-gap;
     const h=Math.min(.74,aspect/(advance+.55)),r=.105*h;

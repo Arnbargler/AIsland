@@ -13,7 +13,7 @@ export class Activities {
   constructor(k){
     this.k=k;this.street=k.street;this.net=k.street.net;
     this.people=new Map();this.active=new Set();this.claims=new Map();this.events=new Map();this.venues=new Map();this.near=new Map();
-    this.counters={decisions:0,visits:0,departures:0,browses:0,wanders:0,chats:0,clerkChats:0,shopperChats:0,completed:0,planFailures:0};
+    this.counters={decisions:0,visits:0,departures:0,browses:0,wanders:0,sits:0,chats:0,clerkChats:0,shopperChats:0,completed:0,planFailures:0};
     this.interiorLinks=new Map();
     for(const [i,l] of this.net.links.entries())if(l.kind==='interior'&&l.building){
       if(!this.interiorLinks.has(l.building))this.interiorLinks.set(l.building,[]);
@@ -124,7 +124,7 @@ export class Activities {
     for(const s of v.slots){
       if(s.role==='work'||!this.available(i,s))continue;
       if(memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z)){memory.counters.rememberedGoalSkips++;continue;}
-      let weight=s.role==='browse'?1+t.curiosity/35:s.role==='wander'?(.35+t.restlessness/65):s.role==='checkout'&&this.clerkFor(s,v)?(.45+t.sociability/30):0;
+      let weight=s.role==='browse'?1+t.curiosity/35:s.role==='wander'?(.35+t.restlessness/65):s.role==='sit'?(.55+(100-t.restlessness)/45):s.role==='checkout'&&this.clerkFor(s,v)?(.45+t.sociability/30):0;
       if(r.recent.includes(s.id))weight*=.14;
       if(weight>0)options.push({s,weight});
     }
@@ -155,7 +155,7 @@ export class Activities {
     if(this.k.life?.canReconsider(i))return true;
     const id=this.k.id[i],r=this.people.get(id),v=this.inside(i);
     if(!v)return false;
-    if(r?.phase==='travel')return r.venue===v.id&&['browse','wander','clerk-chat'].includes(r.kind);
+    if(r?.phase==='travel')return r.venue===v.id&&['browse','wander','clerk-chat','sit'].includes(r.kind);
     return this.street.intents?.[i]==='roam'&&(!r||r.phase==='moving');
   }
   reconsider(i,reason){
@@ -259,6 +259,11 @@ export class Activities {
         const clerk=this.clerkFor(r.slot,v);
         if(clerk&&this.beginChat(i,r,clerk,true))return false;
         this.note(r,'clerk unavailable');return this.decide(i,r,v);
+      }
+      if(r.kind==='sit'){
+        r.phase='using';this.stop(i,r);this.counters.sits++;this.note(r,'sit',r.slot.furniture);
+        this.schedule(r,12+(100-r.traits.restlessness)/8+this.random(r)*12);
+        return false;
       }
       if(r.kind==='browse'){
         r.phase='using';this.stop(i,r);this.counters.browses++;this.note(r,'browse',r.slot.furniture);

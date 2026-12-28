@@ -7,7 +7,12 @@ export const SHOP_MATERIALS=Object.freeze({
   'shop-signs':0x855434,'spandrel-glass':0x466164
 });
 
+const roastGreen=0x354c3e,roastRed=0xcf632e,roastCedar=0xc18c55;
 const designs={
+  roast:{width:11,depth:9,height:4.8,ceilingHeight:3.07,
+    door:{x:-3.4,clearWidth:1.80,clearHeight:2.36,leaves:2,frameColor:roastGreen},
+    display:[-1.28,.80,2.90,5.12],trim:0x3b372e,corner:0,porchLights:[[-4.81,.17],[-1.94,.17]],
+    ceilings:[[-3.4,-4],[3.40,-3.1],[0,-6.45]]},
   bakery:{width:7.2,depth:9,height:5.14,ceilingHeight:2.85,
     door:{x:1.95,clearWidth:1.70,clearHeight:2.36,leaves:1,frameColor:honey},
     display:[-2.82,-1.40,.77],trim:cream,corner:0,porchLights:[[-3.21,.17],[3.18,.17]],
@@ -79,6 +84,7 @@ export function shopShell(style){
   // proud of the wall on the same line as the centre of the lettering.
   function sign(x,y,z,w,h){
     part('sign-face','shop-signs',x-w/2,y,z,x+w/2,y+h,z,{kind:'sign',sign:style,lightingRoom:'shop',roof:true});
+    if(style==='roast')return;
     const low=y+h+.07;
     wood('stalk',cream,x-.018,low,z-.012,x+.018,low+.64,z+.045,true);
     wood('grain',cream,x-.043,low+.60,z-.009,x+.043,low+.80,z+.063,true);
@@ -104,6 +110,33 @@ export function shopShell(style){
     wood('flashing',bronze,-half-.07,2.875,-.15,half+.07,2.956,.50,true);
     wood('awning-lining',0xd58c46,-half,2.555,-.01,half,2.60,.435,true);
     sign(0,3.06,.032,3.5,.60);
+  }else if(style==='roast'){
+    const join=-1.42,woodTone=roastCedar,clad=(id,x,y,u,v,tint,roof=false)=>part(id,'home-siding-photo',x,y,-.023,u,v,.065,{tint,roof,verticalBoards:tint===roastGreen});
+    // The raised dark-green front tower and cedar wall bands are thin
+    // rainscreen panels over a conventional solid shop envelope.
+    clad('entry-left-clad',-half,0,left,head,roastGreen);
+    clad('entry-right-clad',right,0,join,head,roastGreen);
+    clad('entry-head-clad',left,door.clearHeight,right,head,roastGreen);
+    clad('left-cedar',join,0,a,head,woodTone);
+    clad('display-base-clad',a,.36,b,.57,woodTone);
+    clad('display-head-clad',a,2.57,b,head,woodTone);
+    clad('right-cedar',b,0,half,head,woodTone);
+    // Taller entrance tower, flat main parapet and broad orange fascia.
+    part('entry-tower','home-siding-photo',-half,head,-depth,join,height-.10,.06,{roof:true,verticalBoards:true,tint:roastGreen});
+    wood('tower-coping',0x26382f,-half-.07,height-.10,-depth-.07,join+.07,height,.14,true);
+    part('main-parapet','home-siding-photo',join,head,-depth,half,3.96,.04,{roof:true,tint:woodTone});
+    wood('main-coping',0x403a31,join,3.96,-depth-.06,half+.06,4.04,.11,true);
+    wood('orange-fascia',roastRed,join,3.19,0,half+.02,3.89,.17,true);
+    wood('orange-trim',0xc14f24,join,3.14,.02,half+.055,3.19,.20,true);
+    wood('entry-canopy',roastGreen,-half-.045,2.78,-.10,join+.09,3.04,.71,true);
+    wood('entry-soffit',0xd7a76a,-half,2.73,-.1,join+.04,2.78,.66,true);
+    wood('display-canopy',roastGreen,join,2.85,-.06,half+.04,3.04,.42,true);
+    wood('door-transom',0x3b5550,left,2.46,-.04,right,2.73,.06);
+    part('stone-skirt-left','cream-stone',-half,0,-.05,left-.105,.36,.10);
+    part('stone-skirt-right','cream-stone',right+.105,0,-.05,a,.36,.10);
+    part('stone-skirt-display','cream-stone',a,0,-.05,half,.36,.10);
+    sign(2.02,3.22,.175,6.25,.64);
+    part('coffee-emblem','shop-signs',door.x-.66,3.22,.071,door.x+.66,4.55,.071,{kind:'sign',sign:'roastEmblem',lightingRoom:'shop',roof:true});
   }else{
     // The raised entrance volume and the flat shop roof share one
     // cutaway. The stepped parapet continues along the left elevation.

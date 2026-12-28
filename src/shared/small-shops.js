@@ -4,7 +4,8 @@ import {shopShell} from './shop-shells.js';
 import {shopInterior} from './shop-interiors.js';
 export const SMALL_SHOPS=Object.freeze([
   Object.freeze({id:'bakery-v1',name:'Bakery',style:'bakery',job:'bakery-clerk',frontSetback:2.4}),
-  Object.freeze({id:'willow-foods-v1',name:'Willow Foods',style:'willow',job:'grocery-clerk',frontSetback:6.5})
+  Object.freeze({id:'willow-foods-v1',name:'Willow Foods',style:'willow',job:'grocery-clerk',frontSetback:6.5}),
+  Object.freeze({id:'roast-king-v1',name:'Roast King',style:'roast',job:'barista',frontSetback:2.4})
 ]);
 export function smallShopRecipes(){
   return SMALL_SHOPS.map(({id,name,style,job,frontSetback})=>{

@@ -222,8 +222,45 @@ function stockRack(pantry){
   }
   return display(pantry?'pantry-rack-v1':'bread-rack-v1',1.6,.72,1.25,parts);
 }
+// A compact service counter with register, espresso machine and stock.
+function coffeeCounter(){
+  const parts=[
+    box('cabinet','furniture-wood',-1.85,.02,-.4,1.85,.91,.4),
+    box('counter','counter-cream',-1.86,.91,-.41,1.86,1,.41),
+    box('machine','register-metal',.57,1,-.33,1.62,1.48,.28),
+    box('face','cooler-metal',.59,1.12,.28,1.60,1.43,.30),
+    box('drip','register-metal',.60,1,.28,1.60,1.05,.38),
+    box('register','register-metal',-.28,1,-.22,.24,1.23,.22),
+    box('screen','register-display',-.24,1.23,-.05,.2,1.27,.18),
+    box('pastry-base','furniture-wood',-1.76,1,-.36,-.50,1.10,.33),
+    box('pastry-shelf','counter-cream',-1.76,1.28,-.36,-.50,1.31,.30),
+    ...[-1.63,-1.42,-1.21,-1,-.79,-.58].flatMap((x,i)=>[
+      loaf('pastry-'+i,'bread-crust',x,1.10,.12,.19,.11,.19),
+      loaf('icing-'+i,'bakery-cream',x,1.21,.12,.15,.025,.15),
+      loaf('roll-'+i,'bread-rye',x,1.31,.08,.19,.12,.20)
+    ]),
+    ...[-.27,-.12,.03,.18].map((z,i)=>box('cup-'+i,'porcelain',.65+i*.18,1.48,z,.76+i*.18,1.58,z+.11))
+  ];
+  return {id:'coffee-counter-v1',movable:true,width:3.72,depth:.82,parts,slots:[
+    slot('customer','checkout',0,1.55,0,-1),slot('worker','work',0,-1.65,0,1)]};
+}
+// A paired cafe table. Like the home furniture, use positions are
+// beside the physical chairs and maintain ordinary walker body clearance.
+function cafeTable(){
+  const parts=[box('tabletop','counter-cream',-.36,.72,-.36,.36,.79,.36),
+    box('pedestal','register-metal',-.06,.08,-.06,.06,.72,.06),
+    box('foot','register-metal',-.24,.02,-.24,.24,.08,.24)];
+  for(const side of [-1,1]){
+    const x=side*.72;
+    parts.push(box('seat'+side,'upholstery',x-.24,.43,-.25,x+.24,.49,.25),
+      box('back'+side,'furniture-wood',x+side*.22-.035,.49,-.25,x+side*.22+.035,.92,.25),
+      ...[-.17,.17].flatMap(dx=>[-.17,.17].map(z=>box('leg'+side+dx+z,'register-metal',x+dx-.025,.02,z-.025,x+dx+.025,.43,z+.025))));
+  }
+  return {id:'cafe-table-v1',movable:true,width:2,depth:.72,parts,slots:[
+    slot('seat-left','sit',-.72,1.25,0,-1),slot('seat-right','sit',.72,1.25,0,-1)]};
+}
 const additions=[
-  windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
+  coffeeCounter(),cafeTable(),windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
   {...double,id:'double-bed-v2',slots:[slot('sleep-left','sleep',-1.31,.31,1,0),slot('sleep-right','sleep',1.31,.31,-1,0)]},
   ...[-1,1].map(d=>({...single,id:'single-'+(d<0?'left':'right')+'-v1',width:1.04,
     parts:single.parts.map(p=>({...p,minX:p.minX*1.04/1.35,maxX:p.maxX*1.04/1.35})),

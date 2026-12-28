@@ -6,7 +6,7 @@ import {makeBuildingView} from '../src/client/building-view.js';
 import {makeLocalLights,chooseSources,LIGHT_QUALITY,LIGHT_HANDOVER_MS,supportsLightQuality,supportedLightQuality} from '../src/client/local-lights.js';
 import {FIXTURES_PER_ROOM,lightTransmission} from '../src/shared/lighting.js';
 import {legacyWorld} from './legacy-homes.js';
-const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:2,count:1,cars:0,buses:0};
+const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:3,count:1,cars:0,buses:0};
 const buildings=new Kernel(config).world.streetGeometry.buildings;
 const prototypes=new Kernel(config,legacyWorld(config)).world.streetGeometry.buildings;
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -105,7 +105,7 @@ for(const b of buildings.filter(b=>b.kind==='shop'))test(b.recipe+' separates in
     assert.ok(signOn());
     for(const sw of b.lighting.switches){
       const f=b.lighting.fixtures.filter(s=>s.circuit===sw.circuit);
-      assert.equal(f.length,sw.role==='inside'&&b.recipe==='willow-foods-v1'?3:2);
+      assert.equal(f.length,sw.role==='inside'&&b.recipe!=='bakery-v1'?3:2);
       const on=sw.role==='inside';
       const eye=v(sw.approach.x,1.65,sw.approach.z),target=v(sw.position.x,sw.local.y,sw.position.z);
       assert.ok(eye.distanceTo(target)<1.65);

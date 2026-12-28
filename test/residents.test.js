@@ -20,10 +20,11 @@ test('resident generator adopts original names, stable traits, actual capacity, 
   assert.equal(s.occupiedUnits,12);assert.equal(s.employed,6);assert.equal(s.vacantJobs,0);
   assert.ok(s.male>0&&s.female>0);
   const jobs=[...r.jobs.values()];
-  assert.equal(jobs.filter(j=>j.role==='bakery-clerk').length,3);
-  assert.equal(jobs.filter(j=>j.role==='grocery-clerk').length,3);
+  assert.equal(jobs.filter(j=>j.role==='bakery-clerk').length,2);
+  assert.equal(jobs.filter(j=>j.role==='grocery-clerk').length,2);
+  assert.equal(jobs.filter(j=>j.role==='barista').length,2);
   for(const b of a.world.streetGeometry.buildings.filter(b=>b.kind==='shop')){
-    assert.equal(jobs.find(j=>j.building===b.id).role,b.recipe==='bakery-v1'?'bakery-clerk':'grocery-clerk');
+    assert.equal(jobs.find(j=>j.building===b.id).role,({'bakery-v1':'bakery-clerk','willow-foods-v1':'grocery-clerk','roast-king-v1':'barista'})[b.recipe]);
   }
   assert.equal(r.bedOwners.size,24);
   assert.ok([...r.members.values()].some(m=>new Set([...m].map(id=>r.people.get(id).sex)).size===1&&m.size===2),'same-sex roommates allowed');

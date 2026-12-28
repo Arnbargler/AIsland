@@ -103,7 +103,7 @@ test('dense bidirectional sidewalk procession preserves clearance, uses bounded 
 for(const [recipe,perSide,firstExit] of [['bakery-v1',3,1.2],['willow-foods-v1',6,1.6]])
 test(`${2*perSide} opposing shoppers pass through ${recipe} and reach separate destinations`,()=>{
   for(const enabled of [false,true]){
-    const count=2*perSide,k=new Kernel({...config,count,shops:2,pedestrianRecovery:enabled}),n=k.street.net;
+    const count=2*perSide,k=new Kernel({...config,count,shops:3,pedestrianRecovery:enabled}),n=k.street.net;
     const b=k.world.streetGeometry.buildings.find(b=>b.recipe===recipe),x=b.navigation.doorX;
     const goals=[],crossed=new Set(),arrived=new Set();
     for(let i=0;i<count;i++){

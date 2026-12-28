@@ -24,8 +24,8 @@ const stepSafe=k=>{
   for(let i=0;i<k.count;i++)assert.ok(Math.hypot(k.x[i]-k.prevX[i],k.z[i]-k.prevZ[i])<=k.speed[i]/k.config.hz+1e-8);
 };
 test('modular shop placements round trip, face all four directions, preserve street geometry and reject invalid authored placements',()=>{
-  const w=generateWorld(config),c=compileWorld(w).streetGeometry;
-  assert.equal(c.buildings.length,6);
+  const w=generateWorld({...config,shops:9}),c=compileWorld(w).streetGeometry;
+  assert.equal(c.buildings.length,9);
   assert.equal(new Set(c.buildings.map(b=>JSON.stringify(b.front))).size,4);
   assert.ok(isDeepStrictEqual(compileWorld(JSON.parse(JSON.stringify(w))).streetGeometry,c),'JSON round-trip geometry mismatch');
   const reversed=structuredClone(w);reversed.streets.buildings.reverse();assert.ok(isDeepStrictEqual(compileWorld(reversed).streetGeometry,c),'placement ordering geometry mismatch');
@@ -38,7 +38,7 @@ test('modular shop placements round trip, face all four directions, preserve str
     assert.ok(Math.abs(l.start+l.width/2-base[i].start-base[i].width/2)<1e-6);
     assert.ok(l.width<=base[i].width&&l.depth<=base[i].depth);
   }
-  for(let i=0;i<6;i+=2)assert.deepEqual(new Set(w.streets.buildings.slice(i,i+2).map(b=>b.recipe)),new Set(SMALL_SHOPS.map(s=>s.id)));
+  for(let i=0;i<9;i+=3)assert.deepEqual(new Set(w.streets.buildings.slice(i,i+3).map(b=>b.recipe)),new Set(SMALL_SHOPS.map(s=>s.id)));
   for(const b of c.buildings){
     const lot=c.lots.find(l=>l.id===b.lot);
     assert.deepEqual(b.door.center,lot.entrance);assert.ok(Object.isFrozen(b.parts)&&Object.isFrozen(b.walls));
@@ -65,7 +65,7 @@ test('shop plans size their own lots, reserving broad frontage for Willow when p
   assert.deepEqual(picks.map(p=>p.recipe),['bakery-v1','willow-foods-v1','bakery-v1']);
   assert.equal(picks[1].lot,candidates[0].id);
   assert.deepEqual(candidates.map(l=>[l.width,l.depth]),[[14,17],[9,13],[9,13]]);
-  for(const [id,width,depth] of [['bakery-v1',7.2,9],['willow-foods-v1',12,9.5]]){
+  for(const [id,width,depth] of [['bakery-v1',7.2,9],['willow-foods-v1',12,9.5],['roast-king-v1',11,9]]){
     const plan=BUILDING_CATALOG[id];
     assert.deepEqual([plan.width,plan.depth],[width,depth]);
   }
@@ -124,11 +124,11 @@ test(name+' occupied threshold prevents entry until the blocking pedestrian walk
 test('1k walkers, 20 vehicles and six shops retain mixed traffic and genuine visits',()=>{
   const k=new Kernel({...config,count:1000,cars:16,buses:4});
   assert.equal(k.stats().buildings.initialVisits,18);
-  for(let t=0;t<7200;t++){
+  for(let t=0;t<10800;t++){
     k.step();
     if(t%120===0)assert.ok(k.verify());
   }
-  const s=k.stats();assert.ok(k.verify());assert.ok(s.arrivals>4500);assert.equal(s.failedPlans,0);
+  const s=k.stats();assert.ok(k.verify());assert.ok(s.arrivals>6750);assert.equal(s.failedPlans,0);
   assert.ok(s.buildings.entries>=18&&s.buildings.exits>0);assert.equal(s.buildings.entries-s.buildings.exits,s.buildings.inside);
 });
 test('photoreal grocery sources retain interior pixels and prepare exact wrap edges at the original material budget',()=>{
@@ -208,7 +208,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
     }
     assert.equal((shader.fragmentShader.match(/textureGrad\(map,/g)||[]).length,1);
   }
-  assert.equal(view.furnitureInstances.size,48);assert.ok(meshes.some(m=>m.isInstancedMesh));
+  assert.equal(view.furnitureInstances.size,40);assert.ok(meshes.some(m=>m.isInstancedMesh));
   const matrix=new THREE.Matrix4();
   for(const b of buildings)for(const f of b.furniture)for(const {mesh,index} of view.furnitureInstances.get(f.id)){
     mesh.getMatrixAt(index,matrix);
@@ -219,7 +219,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
   const triangles=meshes.reduce((sum,m)=>sum+m.geometry.index.count/3*(m.isInstancedMesh?m.count:1),0);
   const faces={sign:2,top:2,loaf:30,arc:28,'gable-end':1,gable:16};
   const countParts=parts=>parts.reduce((sum,p)=>sum+(p.material==='glass'?2:p.soffit?4:faces[p.kind]??12),0);
-  assert.equal(triangles,buildings.reduce((sum,b)=>sum+countParts(b.parts)+(b.recipe==='bakery-v1'?16:14)+b.furniture.reduce((n,f)=>n+countParts(f.parts),0),0));
+  assert.equal(triangles,buildings.reduce((sum,b)=>sum+countParts(b.parts)+(b.recipe==='willow-foods-v1'?14:16)+b.furniture.reduce((n,f)=>n+countParts(f.parts),0),0));
   assert.ok(meshes.every(m=>m.geometry.attributes.position.array.every(Number.isFinite)));
   const glass=view.windows.material;assert.ok(glass.transparent);assert.equal(glass.depthWrite,false);
   view.night(true);assert.equal(glass.emissiveIntensity,0);view.night(false);assert.equal(glass.emissiveIntensity,0);
@@ -246,11 +246,11 @@ test('worker serves shop catalogue and atlas; failed reset preserves revision an
 
 test('parking bays and flush driveways fit the compact car on all orientations without blocking lots, street crossings or entrances',()=>{
   const c=compileWorld(generateWorld({...config,shops:32})).streetGeometry;
-  assert.equal(c.parking.length,32);assert.equal(c.driveways.length,32);
+  assert.equal(c.parking.length,22);assert.equal(c.driveways.length,22);
   assert.equal(new Set(c.buildings.filter(b=>b.parking.length).map(b=>JSON.stringify(b.front))).size,4);
   for(const b of c.buildings){
     const lot=c.lots.find(l=>l.id===b.lot);
-    if(b.recipe==='bakery-v1'){
+    if(b.recipe!=='willow-foods-v1'){
       assert.equal(b.parking.length,0);
       assert.ok(!c.parking.some(p=>p.building===b.id));
       assert.ok(Math.abs(Math.hypot(lot.entrance.x-lot.sidewalkPort.x,lot.entrance.z-lot.sidewalkPort.z)-3.5)<1e-6);
@@ -278,8 +278,8 @@ test('parking bays and flush driveways fit the compact car on all orientations w
 });
 test('furniture placements are independent stable instances; valid authored pose edits round trip and invalid moves cannot block the aisle',()=>{
   const w=generateWorld(config),c=compileWorld(w).streetGeometry;
-  assert.equal(c.buildings.reduce((n,b)=>n+b.furniture.length,0),48);
-  assert.equal(c.buildings.reduce((n,b)=>n+b.slots.length,0),54);
+  assert.equal(c.buildings.reduce((n,b)=>n+b.furniture.length,0),40);
+  assert.equal(c.buildings.reduce((n,b)=>n+b.slots.length,0),50);
   const i=w.streets.buildings.findIndex(b=>b.recipe==='willow-foods-v1');
   const p=w.streets.buildings[i],change=fn=>{const x=structuredClone(w);fn(x.streets.buildings[i]);return x;};
   const old=c.buildings.find(b=>b.id===p.id),moved=change(x=>x.furniture.find(f=>f.id==='apples').x+=.10);
@@ -298,7 +298,7 @@ test('furniture placements are independent stable instances; valid authored pose
     assert.throws(()=>validateWorld(change(x=>x.recipe=old)),/placement/);
   }
 });
-test('every browse, customer and worker position is physically reachable from the sidewalk and can return',()=>{
+test('every browse, seat, customer and worker position is physically reachable from the sidewalk and can return',()=>{
   const k=new Kernel({...config,count:1}),c=k.world.streetGeometry;
   for(const b of c.buildings){
     const lot=c.lots.find(l=>l.id===b.lot);
@@ -312,5 +312,27 @@ test('every browse, customer and worker position is physically reachable from th
       }
     }
   }
-  assert.equal(k.stats().buildings.entries,54);assert.equal(k.stats().buildings.exits,54);
+  assert.equal(k.stats().buildings.entries,50);assert.equal(k.stats().buildings.exits,50);
+});
+test('Willow front aisle stays walkable in either direction even with a customer browsing',()=>{
+  const k=new Kernel({...config,count:2,pedestrianRecovery:true}),b=k.world.streetGeometry.buildings.find(b=>b.recipe==='willow-foods-v1');
+  const bins=b.furniture.filter(f=>['apples','oranges','greens'].includes(f.placement));
+  assert.equal(bins.length,3);
+  for(const f of bins){
+    const localZ=(f.origin.x-b.origin.x)*b.front.x+(f.origin.z-b.origin.z)*b.front.z;
+    assert.ok(Math.abs(localZ+3.35)<1e-6);
+    assert.equal(f.model,'produce-bin-v1');
+  }
+  const browse=bins[1].slots[0].position;
+  fixture(k,1,interiorLink(k,b,browse),browse);assert.ok(k.setTarget(k.id[1],browse.x,browse.z));k.active[1]=0;
+  const ends=[transformPoint(b,-3.7,-1.10),transformPoint(b,3.84,-1.10)];
+  fixture(k,0,interiorLink(k,b,ends[0]),ends[0]);
+  for(const target of [ends[1],ends[0]]){
+    const before=k.arrivals;assert.ok(k.setTarget(k.id[0],target.x,target.z));
+    for(let t=0;t<1800&&k.arrivals===before;t++){
+      stepSafe(k);assert.ok(distance(k,0,browse)>=2*WALK_RADIUS-1e-7);
+    }
+    assert.equal(k.arrivals,before+1);assert.ok(distance(k,0,target)<.15);
+    assert.ok(k.verify());
+  }
 });

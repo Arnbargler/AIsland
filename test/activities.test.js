@@ -93,3 +93,21 @@ test('a live use position cannot be claimed by two Sims; release does not bypass
   const exit=v.exits[0];assert.ok(k.setTarget(r.id,exit.x,exit.z));
   assert.equal(a.claims.has(s.id),false);assert.equal(k.active[idx],1);assert.ok(k.verify());
 });
+test('Roast King cafe seats are exclusive timed shop activities with real walking arrivals',()=>{
+  const k=new Kernel({...config,count:12,shops:3,cars:0,buses:0}),a=k.activities;
+  const b=k.world.streetGeometry.buildings.find(b=>b.recipe==='roast-king-v1'),v=a.venues.get(b.id);
+  const seats=v.slots.filter(s=>s.role==='sit');
+  assert.equal(seats.length,4);
+  const i=0,id=k.id[i],r=a.record(id);
+  for(let j=0;j<k.count;j++){a.cancel(k.id[j]);k.active[j]=0;}
+  const s=seats[0],l=k.street.net.links[s.link],p=k.street.net.points[l.a];
+  k.x[i]=k.prevX[i]=p.x;k.z[i]=k.prevZ[i]=p.z;k.walkLink[i]=s.link;k.grid.move(i,p.x,p.z);
+  a.join(r,v);assert.ok(a.travel(i,r,s,'sit'));assert.equal(a.travel(1,a.record(k.id[1]),s,'sit'),false);
+  for(let t=0;t<1800&&r.phase==='travel';t++)k.step();
+  assert.equal(r.phase,'using');assert.equal(r.kind,'sit');assert.equal(k.active[i],0);
+  assert.equal(a.stats().sits,1);assert.equal(a.claims.get(s.id),id);assert.ok(k.verify());
+  const due=r.due;assert.ok(due-k.tick>=12*k.config.hz);
+  while(k.tick<due)k.step();
+  assert.ok(r.history.some(h=>h.action==='finished sit'));
+  assert.ok(k.verify());
+});

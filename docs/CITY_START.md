@@ -14,7 +14,7 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 | Layout / map | Streets, 1,000 x 1,000 m, seed 42; irregular streets and curved-road district on |
 | Residents | 1,000; names, personalities, home and job assignments enabled |
 | Homes | 350 [small](PHASE3_HOMES.md) + 150 [medium](MEDIUM_HOUSES.md), 1,801 bed spaces on seed 42 |
-| [Small shops](SMALL_SHOPS.md) | 50 bakeries and 50 Willow Foods on seed 42 |
+| [Small shops](SMALL_SHOPS.md) | 33 bakeries, 33 Willow Foods and 34 Roast King on seed 42 |
 | Test cars / buses | 500 / 50 |
 | Traffic distribution | Distributed |
 | Live shop activities | On |
