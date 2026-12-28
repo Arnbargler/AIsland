@@ -149,7 +149,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     m.onBeforeCompile=shader=>{
       base.call(m,shader);Object.assign(shader.uniforms,uniforms);
       shader.vertexShader='attribute float lightZone; varying float vLightZone;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLightZone=lightZone;');
-      if(m.name==='shop-signs'||m.name==='burger-menu'){
+      if(m.name==='shop-signs'||m.name==='burger-menu'||m.name==='fuel-logo'){
         // Read the ceiling circuit's existing power mask. Lettering glows
         // with the shop open for display and casts no additional light.
         shader.fragmentShader='uniform sampler2D lightingData; uniform vec2 lightingSize; varying float vLightZone;\n'+
@@ -257,7 +257,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   const fixtures=[...byBuilding.values()].flatMap(b=>b.lighting.fixtures.map(f=>({...f,building:b.id})));
   const ceiling=instanceMesh(fixtures.filter(f=>f.model==='ceiling'),new THREE.CylinderGeometry(.5,.5,1,8), 'ceiling-lights',()=>[.34,.13,.34],true);
   if(ceiling)ceilingMeshes.push(ceiling);
-  instanceMesh(fixtures.filter(f=>f.model==='porch'),new THREE.BoxGeometry(1,1,1),'porch-lights',f=>f.sconce?[.16,.32,.14]:[.24,.26,.20],true);
+  instanceMesh(fixtures.filter(f=>f.model==='porch'),new THREE.BoxGeometry(1,1,1),'porch-lights',f=>f.canopy?[.54,.12,.54]:f.sconce?[.16,.32,.14]:[.24,.26,.20],true);
   const lampControls=new Map(),plates=[];
   for(const b of byBuilding.values())for(const sw of b.lighting.switches){
     switches.set(sw.id,sw);
@@ -286,7 +286,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
   const sources=[];
   for(const b of byBuilding.values()){
     for(const f of b.lighting.fixtures)if(f.model==='porch'){
-      sources.push({id:f.id,x:f.position.x+b.front.x*2.65,z:f.position.z+b.front.z*2.65,nx:b.front.x,nz:b.front.z,width:4.8,depth:5.3});
+      sources.push({id:f.id,x:f.position.x+(f.canopy?0:b.front.x*2.65),z:f.position.z+(f.canopy?0:b.front.z*2.65),nx:b.front.x,nz:b.front.z,width:f.canopy?6:4.8,depth:f.canopy?6:5.3});
     }
     for(const w of b.windows){
       const s=windowState.get(w.id);
@@ -377,8 +377,9 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
         }
         const value=warm(power*.22/(b.kind==='shop'?roomCounts.get(f.room):1));fixtureValue.set(f.room,add(fixtureValue.get(f.room)??[0,0,0],value));
       }else{
-        position.add(vec(b.front.x*.12,0,b.front.z*.12));
-        setSource(changes,f.id,'porch',position,vec(b.front.x*.60,-1,b.front.z*.60),on?34:0,7,f.color,1.17,.6);
+        if(!f.canopy)position.add(vec(b.front.x*.12,0,b.front.z*.12));
+        else position.y-=.08;
+        setSource(changes,f.id,'porch',position,f.canopy?vec(0,-1,0):vec(b.front.x*.60,-1,b.front.z*.60),on?(f.canopy?48:34):0,f.canopy?9:7,f.color,1.17,.6);
         pool(f.id,warm(power*1.25));
       }
     }

@@ -13,10 +13,30 @@ const slot=(id,role,x,z,dx,dz)=>({id,role,x,z,dx,dz});
 export const STOCK_MATERIALS=freeze(['produce-apples','produce-oranges','produce-greens','produce-carrots']);
 export const FURNITURE_MATERIALS=freeze({
   'bread-crust':0xd78b3b,'bread-rye':0xa55b23,'bakery-cream':0xffdb98,'fruit-glaze':0xb63728,
-  'furniture-wood':0x82502e,'counter-cream':0xb9a78a,'register-metal':0x454b48,'register-display':0xb7c49c,
+  'furniture-wood':0x82502e,'counter-cream':0xb9a78a,'register-metal':0x454b48,'register-display':0xb7c49c,'pos-screen':0xffffff,'pos-keypad':0xffffff,
   'cooler-metal':0xe0d9be,'cooler-interior':0x657372,'produce-apples':0xb3322d,'produce-oranges':0xd58a26,
   'produce-greens':0x548543,'produce-carrots':0xd17930,'cold-stock':0xc9ceb4,'bed-linen':0xb8c6c2,'bed-pillow':0xe3dfcf,'upholstery':0x63734f,'porcelain':0xe4e3d9,'appliance':0xdcd8c3
 });
+// One full-scale POS model in every business, independent of the
+// counter width. The two faces and keypad use original printed atlas tiles.
+export function cashRegister(x=0,y=0,z=0){
+  const parts=[
+    box('pos-drawer','register-metal',-.235,.008,-.205,.235,.092,.205),
+    box('pos-drawer-front','cooler-metal',-.224,.025,-.211,.224,.075,-.204),
+    box('pos-drawer-slot','register-metal',-.09,.047,-.217,.09,.058,-.212),
+    box('pos-drawer-lock','register-metal',.174,.043,-.218,.194,.063,-.211),
+    box('pos-key-base','register-metal',-.219,.092,-.196,.219,.151,.036),
+    box('pos-bezel','register-metal',-.19,.145,.026,.19,.392,.116),
+    box('pos-panel-back','cooler-metal',-.183,.153,.117,.183,.383,.137),
+    {...box('pos-screen','pos-screen',-.165,.172,.024,.165,.365,.024),kind:'decal',face:'back'},
+    {...box('pos-keypad','pos-keypad',-.195,.153,-.174,.195,.153,.012),kind:'decal',face:'top'},
+    box('pos-receipt','cooler-metal',-.115,.40,.025,.115,.447,.128),
+    box('pos-paper','porcelain',-.078,.447,.045,.078,.451,.095),
+    box('pos-customer','register-metal',-.124,.291,.138,.124,.362,.182),
+    {...box('pos-customer-screen','pos-screen',-.111,.301,.184,.111,.350,.184),kind:'decal',face:'front'}
+  ];
+  return parts.map(p=>({...p,minX:p.minX+x,maxX:p.maxX+x,minY:p.minY+y,maxY:p.maxY+y,minZ:p.minZ+z,maxZ:p.maxZ+z}));
+}
 const base={
   'bed-v1':{id:'bed-v1',movable:true,width:1.35,depth:1.9,sleepCapacity:1,
     parts:[box('base','furniture-wood',-.675,.02,-.95,.675,.34,.95),
@@ -95,10 +115,7 @@ const base={
     parts:[
       box('cabinet','furniture-wood',-.98,.02,-.33,.98,.91,.33),
       box('counter','counter-cream',-1,.91,-.35,1,1.02,.35),
-      box('drawer','register-metal',.30,1.02,-.24,.85,1.12,.24),
-      box('register','register-metal',.37,1.12,-.19,.79,1.40,.19),
-      box('display','register-display',.43,1.28,-.191,.73,1.37,-.18),
-      box('keypad','register-display',.40,1.40,-.10,.77,1.42,.15)
+      ...cashRegister(.53,1.02,0)
     ],slots:[slot('customer','checkout',0,.95,0,-1),slot('worker','work',0,-1.25,0,1)]},
   'cold-case-v1':{id:'cold-case-v1',movable:true,width:2.6,depth:.85,
     parts:[
@@ -230,8 +247,7 @@ function coffeeCounter(){
     box('machine','register-metal',.57,1,-.33,1.62,1.48,.28),
     box('face','cooler-metal',.59,1.12,.28,1.60,1.43,.30),
     box('drip','register-metal',.60,1,.28,1.60,1.05,.38),
-    box('register','register-metal',-.28,1,-.22,.24,1.23,.22),
-    box('screen','register-display',-.24,1.23,-.05,.2,1.27,.18),
+    ...cashRegister(0,1,0),
     box('pastry-base','furniture-wood',-1.76,1,-.36,-.50,1.10,.33),
     box('pastry-shelf','counter-cream',-1.76,1.28,-.36,-.50,1.31,.30),
     ...[-1.63,-1.42,-1.21,-1,-.79,-.58].flatMap((x,i)=>[
@@ -283,7 +299,7 @@ function restaurantTable(){
   return {id:'restaurant-table-v1',movable:true,width:1.54,depth:1.54,parts,slots};
 }
 function hostCounter(){
-  const parts=base['checkout-v1'].parts.map(p=>({...p,minX:p.minX*.72,maxX:p.maxX*.72,minZ:p.minZ*.78,maxZ:p.maxZ*.78}));
+  const parts=[...base['checkout-v1'].parts.filter(p=>!p.id.startsWith('pos-')).map(p=>({...p,minX:p.minX*.72,maxX:p.maxX*.72,minZ:p.minZ*.78,maxZ:p.maxZ*.78})),...cashRegister(.32,1.02,0)];
   return {id:'host-counter-v1',movable:true,width:1.44,depth:.55,parts,slots:[
     slot('guest','checkout',0,.90,0,-1),{...slot('server','work',0,-.85,0,1),job:'server'}]};
 }
@@ -309,9 +325,9 @@ function serviceShelf(){
 // Modular fast-food counter: join adjacent tops; reuse the checkout
 // register, but keep the deeper staff and customer positions clear.
 function orderCounter(register){
-  const src=base['checkout-v1'],parts=src.parts.filter(p=>register||['cabinet','counter'].includes(p.id)).map(p=>['cabinet','counter'].includes(p.id)?
-    {...p,minX:p.minX*1.4,maxX:p.maxX*1.4}:p);
-  return {id:register?'order-counter-v1':'order-landing-v1',movable:true,width:2.8,depth:.7,parts,slots:register?[
+  const src=base['checkout-v1'],parts=src.parts.filter(p=>['cabinet','counter'].includes(p.id)).map(p=>({...p,minX:p.minX*1.2,maxX:p.maxX*1.2}));
+  if(register)parts.push(...cashRegister(.53,1.02,0));
+  return {id:register?'order-counter-v1':'order-landing-v1',movable:true,width:2.4,depth:.7,parts,slots:register?[
     slot('guest','checkout',0,.95,0,-1),{...slot('server','work',0,-1.0,0,1),job:'server'}]:[]};
 }
 function pickupLanding(){
@@ -353,7 +369,7 @@ const additions=[
   {...base['toilet-v1'],id:'toilet-v2',slots:[slot('use','toilet',0,.87,0,-1)]}
 ];
 export const FURNITURE_CATALOG=freeze({...base,...Object.fromEntries(additions.map(m=>[m.id,m]))});
-export const FURNITURE_TEXTURES=freeze([...STOCK_MATERIALS,'cold-stock']);
+export const FURNITURE_TEXTURES=freeze([...STOCK_MATERIALS,'cold-stock','pos-screen','pos-keypad']);
 export const transform=(pose,x,z)=>({x:pose.origin.x+pose.right.x*x+pose.front.x*z,z:pose.origin.z+pose.right.z*x+pose.front.z*z});
 export function rectFor(pose,r){return oriented(pose.origin,pose.right,pose.front,r);}
 export const rectanglesOverlap=overlap;

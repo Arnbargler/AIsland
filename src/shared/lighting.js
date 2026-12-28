@@ -50,7 +50,7 @@ export function compileLighting(b,recipe){
         position:localPoint(b,x,z),direction:{x:0,y:-1,z:0},...LIGHT_MODELS.ceiling});
     }
   }
-  const exterior=control('outside','porch','Porch',null,false,plate(recipe.porchControl??{x:1.01,z:-.245,approach:[0,-1.15]}));
+  const exterior=control('outside','porch',recipe.canopyLights?'Forecourt':'Porch',null,!!recipe.canopyLights,plate(recipe.porchControl??{x:1.01,z:-.245,approach:[0,-1.15]}));
   const porch=recipe.porchLights??[[0,.12]];
   for(const [i,[x,z]] of porch.entries()){
     fixtures.push({id:unit+':porch'+(porch.length===1?'':':'+i),circuit:exterior,unit,room:null,model:'porch',
@@ -58,6 +58,10 @@ export function compileLighting(b,recipe){
       position:localPoint(b,x,z),direction:{x:b.front.x,y:0,z:b.front.z},...LIGHT_MODELS.porch});
   }
 
+  for(const [i,[x,z]] of (recipe.canopyLights??[]).entries()){
+    fixtures.push({id:unit+':canopy:'+i,circuit:exterior,unit,room:null,model:'porch',canopy:true,
+      local:{x,y:3.52,z},position:localPoint(b,x,z),direction:{x:0,y:-1,z:0},color:0xffedcb,brightness:.72,range:7});
+  }
   // Furniture identity follows an authored placement even after a move.
   // A pair of nightstands needs two independently addressable sources.
   const furnished=new Map();

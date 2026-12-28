@@ -136,8 +136,8 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
   if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads,extraWidth);
   else if(curvedRoads&&n>=4)roadFrames=generateCurvedBlocks(nodes,edges,lots,n,size);
   // Reserve full-size destination parcels before allocating any buildings.
-  const destination=MEDIUM_SHOPS.map(d=>BUILDING_CATALOG[d.id]).find(r=>r.driveThrough),destinationCount=Math.floor(mediumShops/MEDIUM_SHOPS.length);
-  const driveSites=destinationCount?reserveDestinationLots(nodes,edges,lots,size,destinationCount,roadFrames,destination.driveThrough):[];
+  const destinations=MEDIUM_SHOPS.flatMap((d,i)=>BUILDING_CATALOG[d.id].driveThrough?Array.from({length:Math.floor((mediumShops+MEDIUM_SHOPS.length-1-i)/MEDIUM_SHOPS.length)},()=>BUILDING_CATALOG[d.id]):[]);
+  const driveSites=destinations.length?reserveDestinationLots(nodes,edges,lots,size,destinations,roadFrames):[];
   const result={profile:'main-street-v2',nodes,edges,lots};
   if(shops||mediumShops)result.buildings=selectShopPlacements(result,shops,P,roadFrames,shopRandom,mediumShops,extraWidth,driveSites);
   if(homes||mediumHomes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random,mediumHomes,extraWidth)];
@@ -146,8 +146,7 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
 
 // New wide/deep lots replace only unassigned overlapping parcels. Roads,
 // existing authored lot validation and reserved building sites stay unchanged.
-function reserveDestinationLots(nodes,edges,lots,size,count,frames,fit){
-  const curbReach=fit.trackX+fit.mouthOuter;
+function reserveDestinationLots(nodes,edges,lots,size,requests,frames){
   if(!frames){
     const byNode=new Map(nodes.map(n=>[n.id,{...n,arms:new Map()}]));prepareJunctions(byNode,edges);
     frames=new Map(edges.map(raw=>{const e=edgeFrame(raw,byNode);e.a.arms.set(e.ports[0],e);e.b.arms.set(e.ports[1],e);return [e.id,e];}));
@@ -165,18 +164,19 @@ function reserveDestinationLots(nodes,edges,lots,size,count,frames,fit){
   candidates.sort((a,b)=>a.rank-b.rank||a.e.id.localeCompare(b.e.id)||a.side-b.side||a.mid-b.mid);
   const shapes=new Map(lots.map(l=>[l.id,plotGeometry(l,frames.get(l.road)).bounds]));
   for(const {e,side,mid} of candidates){
-    if(sites.length===count)break;
+    if(sites.length===requests.length)break;
+    const recipe=requests[sites.length],fit=recipe.driveThrough,curbReach=fit.trackX+fit.mouthOuter;
     const l={id:e.id+'-destination-'+side+'-'+Math.round(mid*100),road:e.id,side,start:mid-fit.width/2,width:fit.width,depth:fit.depth};
     const box=plotGeometry(l,e).bounds;
     if(!inside(box,bounds)||roadShapes.some(r=>overlap(r,box))||siteShapes.some(r=>overlap(r,box)))continue;
     // The flared mouth extends along the public curb beyond the private
     // parcel. Keep that small frontage buffer free of another driveway.
     const removed=lots.filter(p=>overlap(shapes.get(p.id),box)||(p.road===e.id&&p.side===side&&p.start<mid+curbReach&&p.start+p.width>mid-curbReach));
-    if(!removed.length||removed.some(p=>sites.includes(p.id)))continue;
+    if(!removed.length||removed.some(p=>sites.some(s=>s.lot===p.id)))continue;
     for(let i=lots.length-1;i>=0;i--)if(removed.includes(lots[i]))lots.splice(i,1);
-    lots.push(l);shapes.set(l.id,box);sites.push(l.id);siteShapes.push(box);
+    lots.push(l);shapes.set(l.id,box);sites.push({lot:l.id,recipe:recipe.id});siteShapes.push(box);
   }
-  if(sites.length<count)error('not enough compatible drive-through lots; reduce medium shops or enlarge map');
+  if(sites.length<requests.length)error('not enough compatible drive-through lots; reduce medium shops or enlarge map');
   return sites;
 }
 // A small, deterministic demonstration district. Only the generator decides

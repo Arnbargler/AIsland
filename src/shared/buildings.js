@@ -71,7 +71,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
     b.walls=[];
     for(const part of recipe.parts){
       if(!fits(worldRect(b,part),lot.footprint))fail('part outside lot '+part.id);
-      if(part.solid)b.walls.push({...worldRect(b,part),...(part.level?{level:part.level}:{}),id:b.id+':'+part.id});
+      if(part.solid)b.walls.push({...worldRect(b,part),...(part.level?{level:part.level}:{}),...(part.outdoorSolid?{outdoorSolid:true}:{}),id:b.id+':'+part.id});
     }
     b.furniture=compileFurniture(Object.hasOwn(p,'furniture')?p.furniture:recipe.furniture,b,seed);
     b.slots=b.furniture.flatMap(f=>f.slots);
@@ -134,10 +134,10 @@ export function selectShopPlacements(streets,count,profile,roadFrames,random,med
     placements.push({id:'shop-'+l.id,lot:l.id,recipe:r.id,furniture:r.furniture.map(p=>({...p}))});
   }
   }
-  for(const id of driveSites){
+  for(const {lot:id,recipe} of driveSites){
     const i=candidates.findIndex(({l})=>l.id===id);
     if(i<0)fail('missing destination parcel '+id);
-    const [{l}]=candidates.splice(i,1),r=MEDIUM_SHOPS.map(d=>BUILDING_CATALOG[d.id]).find(r=>r.driveThrough);
+    const [{l}]=candidates.splice(i,1),r=BUILDING_CATALOG[recipe];
     if(l.width<r.fit.width||l.depth<r.fit.depth)fail('destination lot too small '+id);
     placements.push({id:'shop-'+l.id,lot:l.id,recipe:r.id,furniture:r.furniture.map(p=>({...p}))});
   }

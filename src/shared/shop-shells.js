@@ -4,16 +4,20 @@ import {FLOOR_THICKNESS} from './surface-relief.js';
 
 const honey=0xeda828,teal=0x174e48,cream=0xffebc6,bronze=0x45352b;
 export const SHOP_MATERIALS=Object.freeze({
-  'shop-signs':0x855434,'spandrel-glass':0x466164,'burger-terracotta':0xad6448,'burger-concrete':0xe4d5bc,'burger-metal':0x4c5155,'burger-menu':0xffffff
+  'shop-signs':0x855434,'spandrel-glass':0x466164,'burger-terracotta':0xad6448,'burger-concrete':0xe4d5bc,'burger-metal':0x4c5155,'burger-menu':0xffffff,'fuel-ribbed-orange':0xd16a31,'fuel-ribbed-white':0xe2e1d6,'fuel-pump-face':0xffffff,'fuel-logo':0xffffff
 });
 
 const roastGreen=0x354c3e,roastRed=0xcf632e,roastCedar=0xc18c55;
 const quickBlue=0x29435e,mapleRed=0x863b2f;
 const designs={
-  burger:{width:12,depth:11,height:5.85,ceilingHeight:3.07,
-    door:{x:1.5,clearWidth:1.8,clearHeight:2.36,leaves:2,frameColor:0x393635},
-    display:[-5.1,-3.6,-1.9,-.45],secondDisplay:[2.77,4.22,5.54],trim:0x393635,corner:0,
-    porchLights:[[-.75,.17],[2.65,.17]],ceilings:[[-3.4,-2.8],[3.4,-2.8],[0,-5.7]]},
+  fuel:{width:8,depth:4.5,height:4.75,ceilingHeight:3.07,
+    door:{x:-2.65,clearWidth:1.8,clearHeight:2.36,leaves:2,frameColor:0x303436},
+    display:[-1.4,-.1,1.25,2.5,3.6],trim:0x343636,corner:0,
+    porchLights:[[-3.74,.17],[-1.58,.17]],ceilings:[[-2.4,-2],[2.3,-2]]},
+  burger:{width:10,depth:11,height:5.85,ceilingHeight:3.07,
+    door:{x:0,clearWidth:1.8,clearHeight:2.36,leaves:2,frameColor:0x393635},
+    display:[-4.55,-3.4,-2.25,-1.2],secondDisplay:[1.2,2.4,3.6,4.65],trim:0x393635,corner:0,
+    porchLights:[[-1.12,.17],[1.12,.17]],ceilings:[[-3.4,-2.8],[3.4,-2.8],[0,-5.7]]},
   quick:{width:9,depth:8.5,height:3.85,ceilingHeight:3.07,
     door:{x:0,clearWidth:1.8,clearHeight:2.36,leaves:2,frameColor:quickBlue},
     display:[-3.82,-2.55,-1.38],secondDisplay:[1.38,2.55,3.82],trim:0x38352e,corner:0,
@@ -47,11 +51,11 @@ export function shopShell(style){
     part(id,'home-wood',x,y,z,u,v,w,{tint,roof});
   }
   function pier(id,a,b,y=0,h=head){
-    part(id,style==='burger'?'burger-terracotta':'wall-brick',a,y,-.4,b,h,-.02,{solid:y<1.75});
+    part(id,style==='burger'?'burger-terracotta':style==='fuel'?'fuel-ribbed-orange':'wall-brick',a,y,-.4,b,h,-.02,{solid:y<1.75});
   }
   part('floor','shop-floor',-half,0,-depth,half,FLOOR_THICKNESS,corner?-.4:0);
   if(corner)part('threshold','shop-floor',left,0,-.4,right,FLOOR_THICKNESS,0);
-  const facade=style==='burger'?'burger-concrete':'wall-brick';
+  const facade=style==='burger'?'burger-concrete':style==='fuel'?'fuel-ribbed-orange':'wall-brick';
   if(style==='burger'){
     // Side pickup opening remains a solid pedestrian barrier; counter and
     // glazed service window are built from the same wall aperture.
@@ -60,10 +64,10 @@ export function shopShell(style){
     part('pickup-sill',facade,-half,0,-8.4,-half+.22,1.02,-6.8,{solid:true});
     part('pickup-header',facade,-half,2.28,-8.4,-half+.22,head,-6.8);
     part('pickup-pane','glass',-half+.11,1.02,-8.4,-half+.17,2.28,-6.8,{solid:true});
-  }else part('left-wall','wall-brick',-half,0,-depth,-half+.22,head,-.4,{solid:true});
+  }else part('left-wall',facade,-half,0,-depth,-half+.22,head,-.4,{solid:true});
   part('right-wall',facade,half-.22,0,-depth,half,head,-.4,{solid:true});
   part('back-wall',facade,-half+.22,0,-depth,half-.22,head,-depth+.22,{solid:true});
-  part('roof-slab',style==='burger'?'burger-metal':'roof',-half,head,-depth,half,head+.1,0,{roof:true});
+  part('roof-slab',style==='burger'||style==='fuel'?'burger-metal':'roof',-half,head,-depth,half,head+.1,0,{roof:true});
 
   const a=display[0],b=display.at(-1);
   if(secondDisplay){
@@ -212,19 +216,19 @@ export function shopShell(style){
     part('tower-roof',metal,-1.65,4.44,-1.85,half+.43,5.80,.45,pitch);
     // Actual down-facing underside; keep the roof material front-sided.
     part('tower-soffit',metal,-1.65,4.44,-1.85,half+.43,5.80,.45,{...pitch,soffit:true});
-    part('sign-panel',metal,-.90,3.17,.13,5.76,4.36,.18,{roof:true});
-    sign(2.43,3.28,.19,6.32,.92);
+    part('sign-panel',metal,-.90,3.17,.13,4.76,4.36,.18,{roof:true});
+    sign(1.93,3.28,.19,5.32,.92);
     // Original three-dimensional burger badge above the fascia.
     for(const [i,y,w,tint] of [[0,4.39,.94,0xe6a94a],[1,4.48,1.00,0x744433],[2,4.56,1.08,0x75943d],[3,4.64,1.00,0xe5a543],[4,4.72,.76,0xeab65a],[5,4.80,.48,0xeab65a]])
-      wood('burger-icon-'+i,tint,4.55-w/2,y,.125,4.55+w/2,y+.085,.20,true);
+      wood('burger-icon-'+i,tint,3.75-w/2,y,.125,3.75+w/2,y+.085,.20,true);
     wood('gold-belt',0xe7ad32,-half,2.72,.05,half,2.86,.115);
-    part('stone-plinth',stone,-half,0,-.035,-.32,.55,.09);
-    part('stone-plinth-right',stone,2.53,0,-.035,half,.55,.09);
+    part('stone-plinth',stone,-half,0,-.035,-1.05,.55,.09);
+    part('stone-plinth-right',stone,1.05,0,-.035,half,.55,.09);
     // Actual side service window frame and high projecting pickup canopy.
-    for(const z of [-8.4,-6.8])wood('pickup-jamb-'+z,0x403b35,-6.12,1.01,z-.045,-5.76,2.32,z+.045);
-    wood('pickup-counter',0x888b83,-6.36,.96,-8.52,-5.8,1.04,-6.68);
-    part('pickup-canopy',metal,-7.22,2.50,-8.78,-5.95,2.71,-6.42,{roof:true});
-    wood('pickup-gold-edge',0xe7ad32,-7.25,2.50,-8.82,-7.15,2.73,-6.38,{roof:true});
+    for(const z of [-8.4,-6.8])wood('pickup-jamb-'+z,0x403b35,-5.12,1.01,z-.045,-4.76,2.32,z+.045);
+    wood('pickup-counter',0x888b83,-5.36,.96,-8.52,-4.8,1.04,-6.68);
+    part('pickup-canopy',metal,-6.22,2.50,-8.78,-4.95,2.71,-6.42,{roof:true});
+    wood('pickup-gold-edge',0xe7ad32,-6.25,2.50,-8.82,-6.15,2.73,-6.38,{roof:true});
     for(const [i,x] of [-3.6,2.5].entries()){
       const base=x< -1.15?3.85:3.17;
       part('roof-vent-'+i,stone,x-.53,base,-8.4,x+.53,base+.54,-7.36,{roof:true});
@@ -233,10 +237,35 @@ export function shopShell(style){
     }
     // Menu cabinet fronts the incoming driver; square artwork is deliberately
     // printed once rather than repeated like wall texture.
-    part('menu-post',metal,6.93,0,-4.88,7.15,1.24,-4.66,{solid:true});
-    part('menu-case',metal,6.58,1.05,-5.16,7.19,2.37,-4.37,{solid:true});
-    part('menu-art','burger-menu',6.66,1.14,-5.17,7.21,2.28,-4.36,{kind:'side-sign',side:1,lightingRoom:'shop'});
-    part('speaker',metal,6.97,0,-3.60,7.24,1.27,-3.34,{solid:true});
+    part('menu-post',metal,5.93,0,-4.88,6.15,1.24,-4.66,{solid:true,outdoorSolid:true});
+    part('menu-case',metal,5.58,1.05,-5.16,6.19,2.37,-4.37,{solid:true,outdoorSolid:true});
+    part('menu-art','burger-menu',5.66,1.14,-5.17,6.21,2.28,-4.36,{kind:'side-sign',side:1,lightingRoom:'shop'});
+    part('speaker',metal,5.97,0,-3.60,6.24,1.27,-3.34,{solid:true,outdoorSolid:true});
+  }else if(style==='fuel'){
+    const orange='fuel-ribbed-orange',white='fuel-ribbed-white',metal='burger-metal';
+    part('container-fascia',orange,-half,head,-depth,half,3.60,.08,{roof:true});
+    part('container-cap',metal,-half-.05,3.60,-depth-.05,half+.05,3.68,.13,{roof:true});
+    part('store-sign-background',metal,-1.37,2.73,.055,3.68,3.55,.115,{roof:true});
+    part('store-sign','fuel-logo',-1.30,2.77,.14,3.61,3.51,.14,{kind:'decal',face:'front',lightingRoom:'shop',roof:true});
+    // Shipping-container inspired canopy on a narrow island. Its four
+    // vertical sides and underside are closed, not a one-sided roof plane.
+    part('canopy-container',white,-.15,3.65,1.95,9.2,4.67,6.75,{roof:true});
+    part('canopy-cap',metal,-.20,4.67,1.90,9.25,4.75,6.80,{roof:true});
+    part('canopy-soffit','cream-stone',-.15,3.58,1.95,9.2,3.65,6.75,{roof:true});
+    part('canopy-sign','fuel-logo',2.45,3.79,6.778,7.2,4.55,6.778,{kind:'decal',face:'front',lightingRoom:'shop',roof:true});
+    part('pump-island','cream-stone',.65,0,4.53,7.86,.14,5.43,{solid:true,outdoorSolid:true});
+    for(const x of [.86,4.6,7.65])part('canopy-pillar-'+x,metal,x-.17,.14,4.90,x+.17,3.58,5.24,{solid:true,outdoorSolid:true});
+    for(const [i,x] of [1.65,7.0].entries()){
+      const pre='pump-'+i+'-';
+      part(pre+'base',metal,x-.36,.14,4.64,x+.36,.25,5.22,{solid:true,outdoorSolid:true});
+      part(pre+'case',orange,x-.31,.25,4.68,x+.31,1.66,5.18,{solid:true,outdoorSolid:true});
+      part(pre+'face','fuel-pump-face',x-.267,.69,4.66,x+.267,1.56,4.66,{kind:'decal',face:'back'});
+      part(pre+'street-face','fuel-pump-face',x-.267,.69,5.20,x+.267,1.56,5.20,{kind:'decal',face:'front'});
+      part(pre+'hose-top',metal,x+.30,1.26,4.78,x+.43,1.33,4.92);
+      part(pre+'hose-drop',metal,x+.39,.38,4.78,x+.45,1.30,4.86);
+      part(pre+'hose-return',metal,x+.32,.36,4.78,x+.45,.43,4.86);
+      part(pre+'nozzle',metal,x+.29,.50,4.75,x+.40,.80,4.93);
+    }
   }else{
     // The raised entrance volume and the flat shop roof share one
     // cutaway. The stepped parapet continues along the left elevation.
@@ -279,6 +308,6 @@ export function shopShell(style){
   const rooms=style==='maple'||style==='burger'?[{id:'shop',minX:-half,maxX:half,minZ:-7.34,maxZ:0},{id:'kitchen',minX:-half,maxX:half,minZ:-depth,maxZ:-7.34}]:undefined;
   return {width,depth,height,ceilingHeight,door,parts,porchLights,...(rooms?{rooms}:{}),
     lightControls:[{room:'shop',label:rooms?'Dining':'Shop',...plate(left-.16),ceilings},
-      ...(rooms?[{room:'kitchen',label:'Kitchen',...(style==='burger'?{x:half-.225,z:-8.65,normal:[-1,0],approach:[4.8,-8.65]}:{x:3.20,z:-7.455,normal:[0,-1],approach:[3.20,-8.28]}),ceilings:[[-3.25,-8.65],[2.85,-8.65]]}]:[])],
-    porchControl:plate(right+.16)};
+      ...(rooms?[{room:'kitchen',label:'Kitchen',...(style==='burger'?{x:half-.225,z:-8.65,normal:[-1,0],approach:[3.8,-8.65]}:{x:3.20,z:-7.455,normal:[0,-1],approach:[3.20,-8.28]}),ceilings:[[-3.25,-8.65],[2.85,-8.65]]}]:[])],
+    porchControl:plate(right+.16),...(style==='fuel'?{canopyLights:[[2.0,3.8],[6.8,3.8]]}:{})};
 }

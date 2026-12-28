@@ -6,7 +6,7 @@
   "atlas": {
     "file": "building-atlas.png",
     "width": 864,
-    "height": 1440,
+    "height": 2016,
     "paddingPixels": 16,
     "origin": "top-left"
   },
@@ -192,6 +192,90 @@
         "height": 256
       },
       "rgbSha256": "ac84f885fa67bee36e09be4775acd43f1613c3369d005c6fb274c349efb4ad34"
+    },
+    {
+      "id": "fuel-ribbed-orange",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 1168,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "8c2a744c38afdb4632c3d98f966c300bf091af6ae1bc7064b187149c4c94a4e8"
+    },
+    {
+      "id": "fuel-ribbed-white",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "atlasRegionPx": {
+        "x": 592,
+        "y": 1168,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "6495ff154f24c18fa03477235c0ed7a8e149cb604ee706322f0d3b190648f21b"
+    },
+    {
+      "id": "fuel-logo",
+      "tileMeters": [
+        1,
+        1
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 1456,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "0c07624de6c004ce1a79d95729e09aef5243a4c843d3af14a6be14cb97fe210a"
+    },
+    {
+      "id": "fuel-pump-face",
+      "tileMeters": [
+        1,
+        1
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 1456,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "0e3db6cbf96e3df2a7b3369a60e15b78fe3d301e3bfd164cbcef80196f6cef13"
+    },
+    {
+      "id": "pos-screen",
+      "tileMeters": [
+        1,
+        1
+      ],
+      "atlasRegionPx": {
+        "x": 592,
+        "y": 1456,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "36754603830ee4f3f064cdcd844c463f9ba36600da097faf368d165151d5cc7f"
+    },
+    {
+      "id": "pos-keypad",
+      "tileMeters": [
+        1,
+        1
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 1744,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "5df87a39bf07534f21b92f83e5b0a1cac127a65e1bcf88c553a94badf567ee0f"
     }
   ]
 }

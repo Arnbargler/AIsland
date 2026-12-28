@@ -159,6 +159,40 @@ function burgerMenu(size){
   }
   return image;
 }
+// Original printed signs and equipment fronts, packed in the shared atlas.
+// A single texture per face replaces individual geometry for dozens of keys.
+function equipmentTile(id,size){
+  const data=Buffer.alloc(size*size*3),image={width:size,height:size,data};
+  const rect=(x,y,w,h,c)=>{for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)data.set(c,(j*size+i)*3);};
+  const ink=[230,238,213],black=[31,38,39],orange=[205,102,47];
+  if(id==='fuel-logo'){
+    rect(0,0,size,size,[242,235,213]);rect(0,0,size,26,orange);rect(0,230,size,26,orange);
+    // The sign is physically about 6.5:1, so pre-distort the glyphs in
+    // the square atlas tile to render them at their intended proportions.
+    rect(10,56,18,144,black);rect(13,69,12,60,ink);rect(28,95,4,88,black);
+    const word={width:48,height:7,data:Buffer.alloc(48*7*3,255)};
+    label(word,0,0,'FUEL BOX',1,[0,0,0]);
+    for(let y=0;y<7;y++)for(let x=0;x<48;x++)if(word.data[(y*48+x)*3]===0)
+      rect(39+x*4,58+y*20,4,20,x<30?black:orange);
+  }else if(id==='pos-screen'){
+    rect(0,0,size,size,[38,57,53]);rect(8,8,240,240,[28,52,48]);rect(14,14,228,25,[69,103,88]);
+    label(image,22,19,'POINT OF SALE',2,ink);label(image,22,58,'SALE',4,ink);
+    label(image,22,123,'TOTAL',3,ink);label(image,114,165,'12.50',5,ink);rect(18,226,220,3,[88,130,105]);
+  }else if(id==='pos-keypad'){
+    rect(0,0,size,size,[62,69,67]);
+    for(let row=0;row<4;row++)for(let col=0;col<5;col++){
+      const x=8+col*49,y=9+row*61;rect(x,y,43,51,[30,35,35]);rect(x+2,y+2,39,44,col===4?(row===3?[55,116,75]:[157,88,64]):[194,199,185]);
+      label(image,x+11,y+13,['789AB','456CD','123EF','0XGOK'][row][col],3,col===4?ink:black);
+    }
+  }else{
+    rect(0,0,size,size,[227,224,207]);rect(0,0,size,40,black);label(image,14,11,'FUEL BOX',3,ink);
+    rect(18,47,220,66,black);label(image,30,52,'LITRES',2,ink);label(image,32,77,'0.00',4,ink);
+    rect(18,121,220,53,black);label(image,26,129,'TOTAL',2,ink);label(image,108,136,'0.00',3,ink);
+    for(let i=0;i<3;i++){rect(19+i*77,186,64,36,[202,114,51]);label(image,25+i*77,193,['87','89','91'][i],3,black);}
+    label(image,16,236,'SELECT GRADE',2,black);
+  }
+  return image;
+}
 export function buildBuildingTextures(){
   const size=256,padding=16,seed=42,tiles=BUILDING_TEXTURE_RECIPES.map(r=>({id:r.id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)}));
   tiles.push({id:'shop-signs',tileMeters:[1,1],image:shopSignTile(size)});
@@ -172,6 +206,11 @@ export function buildBuildingTextures(){
   ];
   for(const r of burger)tiles.push({id:r.id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)});
   tiles.push({id:'burger-menu',tileMeters:[1,1],image:burgerMenu(size)});
+  for(const [id,base,mortar] of [['fuel-ribbed-orange',[202,100,47],[135,65,36]],['fuel-ribbed-white',[224,223,212],[155,154,144]]]){
+    const r={id,kind:'panel',tileMeters:[1.2,1.2],base,mortar,brickMeters:[.15,1.2],mortarMeters:.016,brickVariation:3,layers:[{cells:32,strength:3},{cells:128,strength:2}]};
+    tiles.push({id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)});
+  }
+  for(const id of ['fuel-logo','fuel-pump-face','pos-screen','pos-keypad'])tiles.push({id,tileMeters:[1,1],image:equipmentTile(id,size)});
   const atlas=packAtlas(tiles,padding,3);
   const manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original AIsland procedural masonry, floor and geometric lettering; original AI-generated produce and period-inspired refrigerated stock images with locally prepared seamless tiles. No external artwork.',
     atlas:{file:'building-atlas.png',width:atlas.image.width,height:atlas.image.height,paddingPixels:padding,origin:'top-left'},

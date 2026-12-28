@@ -18,7 +18,7 @@ test('Burger World defines original modular fixtures and a validated private lan
   assert.deepEqual(w,generateWorld(config));assert.deepEqual(w.streets.nodes,original.streets.nodes);assert.deepEqual(w.streets.edges,original.streets.edges);
   const g=compileWorld(w).streetGeometry,b=g.buildings.find(b=>b.recipe==='burger-world-v1'),site=g.driveThroughs[0],lot=g.lots.find(l=>l.id===b.lot);
   assert.equal(g.driveThroughs.length,1);
-  assert.equal(b.navigation.setback,2);assert.deepEqual([lot.frame.width,lot.frame.depth],[22,19]);
+  assert.equal(b.navigation.setback,2);assert.deepEqual([lot.frame.width,lot.frame.depth],[20,19]);
   assert.equal(b.driveThrough.laneWidth,3.2);assert.ok(site.drives.every(d=>d.width<9));assert.equal(b.door.leaves,2);assert.equal(b.parking.length,0);
   assert.equal(b.slots.filter(s=>s.role==='dine').length,12);assert.deepEqual(b.slots.filter(s=>s.role==='work').map(s=>s.job).sort(),['cook','server','server']);
   assert.equal(b.lighting.circuits.length,3);
@@ -42,8 +42,8 @@ test('Burger World has textured roof undersides and a closed triangular front, v
     const under=new THREE.Raycaster(at(2.4,1.5,.34),new THREE.Vector3(0,1,0)).intersectObjects(view.roofs,false)[0];
     assert.ok(under,'the overhang must show a down-facing roof polygon');
     assert.equal(under.object.material.name,'burger-metal');assert.ok(under.face.normal.y<-.8);assert.ok(under.point.y>4.5&&under.point.y<5.8);
-    const front=new THREE.Vector3(-b.front.x,0,-b.front.z),gable=new THREE.Raycaster(at(5.25,5.23,3),front).intersectObjects(view.roofs,false)[0];
-    assert.ok(gable);assert.equal(gable.object.material.name,'burger-terracotta');assert.ok(gable.point.distanceTo(at(5.25,5.23,.12))<.01);
+    const front=new THREE.Vector3(-b.front.x,0,-b.front.z),gable=new THREE.Raycaster(at(4.25,5.23,3),front).intersectObjects(view.roofs,false)[0];
+    assert.ok(gable);assert.equal(gable.object.material.name,'burger-terracotta');assert.ok(gable.point.distanceTo(at(4.25,5.23,.12))<.01);
   }finally{view.dispose();}
 });
 test('two cash registers, dining, cook and the relocated kitchen switch are physically reachable',()=>{
@@ -87,11 +87,45 @@ test('pedestrian occupancy and unsafe merge space deny actual entry/exit; full q
 });
 test('mixed free walking and ordinary sidewalk traffic repeatedly completes drive-through trips without collision',()=>{
   for(const freeWalking of [false,true]){
-    const k=new Kernel({...config,count:100,cars:80,buses:5,freeWalking}),d=k.traffic.driveThroughs;
+    const k=new Kernel({...config,mediumShops:3,count:100,cars:80,buses:5,freeWalking}),d=k.traffic.driveThroughs;
     d.visitChance=1;
     for(let i=0;i<12000;i++){k.step();if(i%300===0)assert.ok(k.verify(),'clearance at '+i);}
     assert.ok(k.verify());assert.ok(d.counters.entered>=2,JSON.stringify(d.stats()));assert.ok(d.counters.completed>=1,JSON.stringify(d.stats()));
     assert.equal(d.counters.entered-d.counters.completed,d.sites.reduce((n,s)=>n+s.lane.occupants.size,0));
+    assert.ok(d.counters.fuelEntered>0,JSON.stringify(d.stats()));assert.ok(d.counters.fuelCompleted>0,JSON.stringify(d.stats()));
     assert.equal(k.traffic.vehicles.length,85);
   }
+});
+
+test('Fuel Box is a compact mixed destination with a pedestrian entrance, two fuel stops and canopy lights',()=>{
+  const k=new Kernel({...config,mediumShops:3,cars:0,buses:0}),g=k.world.streetGeometry,b=g.buildings.find(b=>b.recipe==='fuel-box-v1');
+  const site=g.driveThroughs.find(s=>s.service==='fuel'),lot=g.lots.find(l=>l.id===b.lot);
+  assert.equal(g.driveThroughs.length,2);assert.deepEqual([lot.frame.width,lot.frame.depth],[22,16]);
+  assert.equal(site.capacity,2);assert.ok(site.entryClear<site.order&&site.order<site.pickup&&site.pickup<site.exitHold);
+  assert.equal(b.lighting.fixtures.filter(f=>f.canopy).length,2);assert.ok(b.lighting.circuits.find(c=>c.label==='Forecourt').initial);assert.equal(b.furniture.filter(f=>f.model==='checkout-v1').length,1);
+  assert.ok(b.parts.some(p=>p.id==='canopy-soffit'));assert.equal(b.parts.filter(p=>p.id.endsWith('-face')&&p.material==='fuel-pump-face').length,4);
+  const link=k.street.net.links.findIndex(l=>l.id===lot.id+':approach'),p=lot.sidewalkPort;
+  k.x[0]=k.prevX[0]=p.x;k.z[0]=k.prevZ[0]=p.z;k.walkLink[0]=link;k.grid.move(0,p.x,p.z);
+  for(const [id,position] of [...b.slots.map(s=>[s.id,s.position]),...b.lighting.switches.map(s=>[s.id,s.approach])])for(const target of [position,p]){
+    const before=k.arrivals;assert.ok(k.setTarget(k.id[0],target.x,target.z),id);
+    for(let i=0;i<3600&&k.arrivals===before;i++)k.step();
+    assert.equal(k.arrivals,before+1,id);assert.ok(k.verify(),id);
+  }
+});
+test('Fuel Box fills the far pump first, lets another car refuel upstream, then safely merges both',()=>{
+  const k=new Kernel({...config,mediumShops:3,cars:2}),t=k.traffic,d=t.driveThroughs,s=d.sites.find(s=>s.service==='fuel'),[v,w]=t.vehicles;
+  k.active[0]=0;d.visitChance=0;assert.ok(!inRect(s.walkBounds,k.x[0],k.z[0]));
+  setCar(t,v,s.road,s.entry);v.drivePlan=s;assert.ok(d.enter(v));assert.equal(v.fuelStation,s.pickup);
+  // Keep second car well clear of site until the first reaches its pump.
+  const remote=t.lanes.find(l=>l!==s.road&&!l.site&&!l.destinations);setCar(t,w,remote,remote.length/2);
+  for(let i=0;i<3600&&v.driveStage!=='fueling';i++)k.step();
+  assert.equal(v.driveStage,'fueling');assert.ok(d.room(s));assert.ok(k.verify());
+  for(let i=0;i<600&&w.grant;i++)k.step();assert.equal(w.grant,null);
+  setCar(t,w,s.road,s.entry);w.drivePlan=s;assert.ok(d.enter(w));assert.equal(w.fuelStation,s.order);
+  assert.ok(!d.room(s));let second=false;
+  for(let i=0;i<9000&&d.counters.fuelCompleted<2;i++){
+    k.step();if(w.driveStage==='fueling'){second=true;assert.ok(Math.abs(w.s-s.order)<1e-5);}
+    if(i%120===0)assert.ok(k.verify(),i);
+  }
+  assert.ok(second);assert.equal(d.counters.fuelCompleted,2);assert.equal(d.counters.fueled,2);assert.equal(d.counters.ordered,0);assert.ok(k.verify());
 });

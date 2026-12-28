@@ -11,7 +11,7 @@ function hash(n){n=Math.imul(n^(n>>>16),0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9
 export class DriveThroughs{
   constructor(t,geometry){
     this.t=t;this.k=t.k;this.sites=[];this.visitChance=.10;
-    this.counters={entered:0,ordered:0,collected:0,completed:0,fullBypass:0,pedestrianBypass:0,mergeWaitSteps:0};
+    this.counters={entered:0,ordered:0,collected:0,completed:0,fuelEntered:0,fueled:0,fuelCompleted:0,fullBypass:0,pedestrianBypass:0,mergeWaitSteps:0};
     const laneById=new Map(geometry.lanes.map(l=>[l.id,l]));
     for(const d of geometry.driveThroughs){
       const road=t.lanesBySegment.get(d.roadLane),raw=laneById.get(d.roadLane),segment=road.segments.find(s=>s.id===d.roadLane);
@@ -31,7 +31,7 @@ export class DriveThroughs{
   }
   occupancy(rect){let id=0;anyNearby(this.k.grid,rect,i=>{if(!inRect(rect,this.k.x[i],this.k.z[i]))return false;id=this.k.id[i];return true;});return id;}
   room(site){
-    if(site.entryOwner!==null||site.lane.occupants.size>=MAX_VISITORS)return false;
+    if(site.entryOwner!==null||site.lane.occupants.size>=(site.capacity??MAX_VISITORS))return false;
     for(const i of site.lane.occupants){const o=this.t.vehicles[i];if(o.s-o.profile.rear<site.entryClear+3.35+GAP)return false;}
     return true;
   }
@@ -63,6 +63,13 @@ export class DriveThroughs{
     // pose, no respawn, duplicated vehicle, or discontinuous position.
     v.returnNext=v.next;v.next=null;v.lane.occupants.delete(v.slot);
     v.lane=s.lane;v.s=0;v.lane.occupants.add(v.slot);v.driveStage='order';v.driveDue=0;
+    if(s.service==='fuel'){
+      v.driveStage='fuel';
+      // The downstream pump is filled first. Cars never need to pass a
+      // parked customer; the upstream customer waits for a clear exit.
+      v.fuelStation=[...s.lane.occupants].some(i=>i!==v.slot&&this.t.vehicles[i].fuelStation===s.pickup)?s.order:s.pickup;
+      this.counters.fuelEntered++;
+    }
     v.driveVisits=(v.driveVisits??0)+1;s.entryOwner=v.slot;this.counters.entered++;return true;
   }
   dwell(v,min,max){return this.k.tick+Math.round((min+(max-min)*(hash(v.id^v.driveVisits^this.k.tick)/4294967296))*this.k.config.hz);}
@@ -97,6 +104,12 @@ export class DriveThroughs{
     const s=v.lane.site;
     if(s.entryOwner===v.slot&&v.s>=s.entryClear-EPS)s.entryOwner=null;
     switch(v.driveStage){
+      case 'fuel':
+        if(v.s<v.fuelStation-EPS)return v.fuelStation-v.s;
+        v.driveStage='fueling';v.driveDue=this.dwell(v,10,18);return 0;
+      case 'fueling':
+        if(this.k.tick<v.driveDue)return 0;
+        this.counters.fueled++;v.driveStage='exit';v.driveDue=0;return s.exitHold-v.s;
       case 'order':
         if(v.s<s.order-EPS)return s.order-v.s;
         v.driveStage='ordering';v.driveDue=this.dwell(v,4,8);return 0;
@@ -125,7 +138,7 @@ export class DriveThroughs{
     if(s.exitOwner!==v.slot||v.driveStage!=='merging')throw Error('Unreserved drive-through merge');
     v.lane.occupants.delete(v.slot);v.lane=s.road;v.lane.occupants.add(v.slot);v.s=s.exit;
     v.next=v.returnNext;v.returnNext=null;v.driveStage=null;v.driveDue=0;s.exitOwner=null;
-    this.counters.completed++;
+    this.counters.completed++;if(s.service==='fuel')this.counters.fuelCompleted++;v.fuelStation=null;
   }
   near(x,z,nx,nz){return this.sites.some(({walkBounds:r})=>Math.max(x,nx)>=r.minX&&Math.min(x,nx)<=r.maxX&&Math.max(z,nz)>=r.minZ&&Math.min(z,nz)<=r.maxZ);}
   walkClear(x,z,nx,nz){
@@ -136,11 +149,11 @@ export class DriveThroughs{
     }
     return true;
   }
-  stats(){return {sites:this.sites.length,visiting:this.sites.reduce((n,s)=>n+s.lane.occupants.size,0),...this.counters};}
-  digest(){return [this.sites.map(s=>[s.id,s.entryOwner,s.exitOwner]),this.t.vehicles.filter(v=>v.driveVisits||v.drivePlan||v.driveSeen).map(v=>[v.id,v.driveStage,v.driveDue,v.driveVisits,v.driveSeen,v.drivePlan?.id,v.returnNext?.id])];}
+  stats(){return {sites:this.sites.length,fuelSites:this.sites.filter(s=>s.service==='fuel').length,fuelVisiting:this.sites.filter(s=>s.service==='fuel').reduce((n,s)=>n+s.lane.occupants.size,0),visiting:this.sites.reduce((n,s)=>n+s.lane.occupants.size,0),...this.counters};}
+  digest(){return [this.sites.map(s=>[s.id,s.entryOwner,s.exitOwner]),this.t.vehicles.filter(v=>v.driveVisits||v.drivePlan||v.driveSeen).map(v=>[v.id,v.driveStage,v.driveDue,v.driveVisits,v.driveSeen,v.drivePlan?.id,v.returnNext?.id,v.fuelStation])];}
   verify(){
     for(const s of this.sites){
-      if(s.lane.occupants.size>MAX_VISITORS||s.entryOwner!==null&&!s.lane.occupants.has(s.entryOwner)||s.exitOwner!==null&&!s.lane.occupants.has(s.exitOwner))return false;
+      if(s.lane.occupants.size>(s.capacity??MAX_VISITORS)||s.entryOwner!==null&&!s.lane.occupants.has(s.entryOwner)||s.exitOwner!==null&&!s.lane.occupants.has(s.exitOwner))return false;
       for(const i of s.lane.occupants){const v=this.t.vehicles[i];if(v.lane!==s.lane||v.name!=='car'||!v.driveStage||!v.returnNext&& !s.road.loop)return false;}
       if(s.entryOwner!==null&&this.occupancy(s.entryRect)||s.exitOwner!==null&&this.occupancy(s.exitRect))return false;
     }

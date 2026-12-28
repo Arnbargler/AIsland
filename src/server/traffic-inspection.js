@@ -71,7 +71,7 @@ export function inspectTraffic(traffic,id,reasons){
     const peak=v.longest?{seconds:seconds(v.longest.ticks),endTick:v.longest.endTick,junction:v.longest.location,
       reasons:counts(v.longest.counts),blockerChanges:v.longest.blockerChanges,pedestrianRequestSeconds:seconds(v.longest.pedRequests)}:null;
     selected={...summary(v),position:{x:v.pose.x,z:v.pose.z},phase:v.phase==='turn'?'turn':v.grant?.exiting?'rear-clearance':v.grant?'committed-approach':'lane',
-      ...(v.lane.site?{driveThrough:{building:v.lane.site.building,stage:v.driveStage,secondsRemaining:Math.max(0,(v.driveDue-tick)/hz)}}:{}),
+      ...(v.lane.site?{driveThrough:{building:v.lane.site.building,name:v.lane.site.name,stage:v.driveStage,secondsRemaining:Math.max(0,(v.driveDue-tick)/hz)}}:{}),
       lane:v.lane.id,segment:segment?.id??null,segmentKind:segment?.kind??null,laneLength:v.lane.length,laneStation:v.s,loop:v.lane.loop,
       junction:t?.junction.id??null,turn:t?.id??null,exitLane:t?.to.id??null,
       remainingToStop:v.phase==='lane'&&!v.grant&&!v.lane.loop&&!v.lane.site?Math.max(0,v.lane.stops[v.name]-v.s):null,

@@ -16,11 +16,11 @@ import {isInteriorMaterial,emitHomeInteriorFaces,emitHomeCeiling} from './home-i
 import {loadInteriorAtlas,interiorAtlasMaterial} from './interior-material.js';
 import {loadHomeAtlas,homeAtlasMaterial} from './home-material.js';
 const loadAtlas=makeAtlasLoader('/buildings/manifest.json','/buildings/building-atlas.png');
-const textured=new Set(['wall-brick','cream-stone','shop-floor','shop-signs','burger-terracotta','burger-concrete','burger-metal','burger-menu',...FURNITURE_TEXTURES]);
+const textured=new Set(['wall-brick','cream-stone','shop-floor','shop-signs','burger-terracotta','burger-concrete','burger-metal','burger-menu','fuel-ribbed-orange','fuel-ribbed-white','fuel-pump-face','fuel-logo',...FURNITURE_TEXTURES]);
 const REGION=256;
 // Preserve small labels and fruit at pavement distance. Only the shop
 // lettering needs to remain legible for a full block.
-const readableMaterials=new Map([['shop-signs',[130,170]],['burger-menu',[22,32]],...FURNITURE_TEXTURES.map(id=>[id,[18,26]])]);
+const readableMaterials=new Map([['shop-signs',[130,170]],['burger-menu',[22,32]],['fuel-logo',[100,140]],['fuel-pump-face',[18,26]],...FURNITURE_TEXTURES.map(id=>[id,[18,26]])]);
 function buildingMaterial(m,atlas,id){
   // Both wordmarks share one draw per region and one texture fetch.
   // Cut through the unused area of the quad to reveal the actual facade.
@@ -177,6 +177,13 @@ function addPart(batch,b,p){
     return;
   }
   const front=[[a,c,g],[d,c,g],[d,f,g],[a,f,g]];
+  if(p.kind==='decal'){
+    const u=([x,y,z])=>[(x-a)/(d-a),p.face==='top'?(z-e)/(g-e):(y-c)/(f-c)];
+    if(p.face==='top')quad(batch,b,[[a,f,g],[d,f,g],[d,f,e],[a,f,e]],[0,1,0],u);
+    else if(p.face==='back')quad(batch,b,[[d,c,e],[a,c,e],[a,f,e],[d,f,e]],[0,0,-1],pt=>[1-u(pt)[0],u(pt)[1]]);
+    else quad(batch,b,front,[0,0,1],u);
+    return;
+  }
   if(p.kind==='side-sign'){quad(batch,b,[[d,c,g],[d,c,e],[d,f,e],[d,f,g]],[1,0,0],([,y,z])=>[(g-z)/(g-e),(y-c)/(f-c)]);return;}
   if(p.sign){
     const row=SHOP_SIGNS[p.sign].row;

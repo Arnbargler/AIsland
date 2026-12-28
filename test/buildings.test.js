@@ -134,8 +134,8 @@ test('1k walkers, 20 vehicles and six shops retain mixed traffic and genuine vis
 test('photoreal grocery sources retain interior pixels and prepare exact wrap edges at the original material budget',()=>{
   const sheet=loadProduceSheet(),atlas=buildBuildingTextures();
   assert.equal(sheet.width,512);assert.equal(sheet.height,512);
-  assert.equal(atlas.manifest.atlas.width,864);assert.equal(atlas.manifest.atlas.height,1440);
-  assert.equal(atlas.manifest.atlas.paddingPixels,16);assert.equal(atlas.manifest.materials.length,13);
+  assert.equal(atlas.manifest.atlas.width,864);assert.equal(atlas.manifest.atlas.height,2016);
+  assert.equal(atlas.manifest.atlas.paddingPixels,16);assert.equal(atlas.manifest.materials.length,19);
   const hashes=new Set();
   for(const [i,id] of PRODUCE_MATERIALS.entries()){
     const tile=produceTile(id,256,sheet),m=atlas.manifest.materials.find(m=>m.id===id),r=m.atlasRegionPx;
@@ -180,7 +180,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
   let status;const view=makeBuildingView(buildings,s=>status=s,async()=>({texture,tiles,padding:16}));
   await new Promise(r=>setImmediate(r));assert.equal(status,'loaded');
   const meshes=view.group.children.filter(m=>m.isMesh),materials=new Set(meshes.map(m=>m.material));
-  assert.equal([...materials].filter(m=>m.map===texture).length,9);
+  assert.equal([...materials].filter(m=>m.map===texture).length,11);
   // The shared sign cutouts and small stock labels fade at different
   // distances. Ordinary masonry and flooring retain footprint-based LOD.
   const atlasMaterials=[...materials].filter(m=>m.map===texture);
@@ -196,7 +196,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
       assert.match(shader.fragmentShader,/totalEmissiveRadiance \+= diffuseColor/);
       assert.equal(shader.uniforms.lightingData.value,view.lighting.texture);
     }
-    if(isSign||m.name.startsWith('produce-')||m.name==='cold-stock'){
+    if(isSign||m.name.startsWith('produce-')||m.name==='cold-stock'||m.name.startsWith('pos-')){
       if(!isSign)assert.equal(m.customProgramCacheKey(),'street-atlas-readable-v1|room-light-v4');
       assert.deepEqual(shader.uniforms.tileDetailRange.value.toArray(),isSign?[130,170]:[18,26]);
       assert.match(shader.fragmentShader,/min\(tileSafe, 2\.0\)/);
@@ -217,7 +217,7 @@ test('original atlas regenerates; static mesh batches use shared materials, text
     assert.ok(m[0]===f.right.x&&m[2]===f.right.z&&m[8]===f.front.x&&m[10]===f.front.z);
   }
   const triangles=meshes.reduce((sum,m)=>sum+m.geometry.index.count/3*(m.isInstancedMesh?m.count:1),0);
-  const faces={sign:2,top:2,loaf:30,arc:28,'gable-end':1,gable:16};
+  const faces={sign:2,decal:2,top:2,loaf:30,arc:28,'gable-end':1,gable:16};
   const countParts=parts=>parts.reduce((sum,p)=>sum+(p.material==='glass'?2:p.soffit?4:faces[p.kind]??12),0);
   assert.equal(triangles,buildings.reduce((sum,b)=>sum+countParts(b.parts)+(b.recipe==='willow-foods-v1'?14:16)+b.furniture.reduce((n,f)=>n+countParts(f.parts),0),0));
   assert.ok(meshes.every(m=>m.geometry.attributes.position.array.every(Number.isFinite)));
@@ -335,4 +335,25 @@ test('Willow front aisle stays walkable in either direction even with a customer
     assert.equal(k.arrivals,before+1);assert.ok(distance(k,0,target)<.15);
     assert.ok(k.verify());
   }
+});
+
+test('all seven shop recipes place the same full-size textured cash register',async()=>{
+  const {cashRegister,FURNITURE_CATALOG}=await import('../src/shared/furniture.js');
+  const {BUILDING_CATALOG,SMALL_SHOPS,MEDIUM_SHOPS}=await import('../src/shared/buildings.js');
+  const expected=cashRegister(),registered=[];
+  for(const d of [...SMALL_SHOPS,...MEDIUM_SHOPS]){
+    const recipe=BUILDING_CATALOG[d.id];let count=0;
+    for(const placement of recipe.furniture){
+      const parts=FURNITURE_CATALOG[placement.model].parts.filter(p=>p.id.startsWith('pos-'));
+      if(!parts.length)continue;
+      count++;const dx=parts[0].minX-expected[0].minX,dy=parts[0].minY-expected[0].minY,dz=parts[0].minZ-expected[0].minZ;
+      assert.equal(parts.length,expected.length);
+      parts.forEach((p,i)=>{
+        assert.equal(p.id,expected[i].id);assert.equal(p.material,expected[i].material);assert.equal(p.kind,expected[i].kind);assert.equal(p.face,expected[i].face);
+        for(const [axis,offset] of [['X',dx],['Y',dy],['Z',dz]])for(const edge of ['min','max'])assert.ok(Math.abs(p[edge+axis]-expected[i][edge+axis]-offset)<1e-8);
+      });
+    }
+    assert.equal(count,d.id==='burger-world-v1'?2:1,d.name);registered.push(d.id);
+  }
+  assert.equal(registered.length,7);
 });

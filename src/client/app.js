@@ -261,9 +261,11 @@ function buildingClose(kind,view='front'){
     camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
   }else if(b.driveThrough){
     // Show the building and both private driveways together.
-    controls.target.set(x-f.x*6,1.0,z-f.z*6);
+    const fuel=b.driveThrough.service==='fuel',offset=fuel?-(b.offsetX??0):0,along=fuel?5:-6;
+    controls.target.set(x+f.x*along+r.x*offset,1.0,z+f.z*along+r.z*offset);
     const distance=b.driveThrough.width;
-    camera.position.set(x+distance*f.x+distance*.4*r.x,distance*.68,z+distance*f.z+distance*.4*r.z);
+    const side=fuel?-.58:.4;
+    camera.position.set(controls.target.x+distance*f.x+distance*side*r.x,distance*.60,controls.target.z+distance*f.z+distance*side*r.z);
   }else{
     const shop=kind==='shop',lift=b.stairs?1.7:0;
     const distance=Math.max(shop?9:10+lift*1.55,width*(shop?1.15:.94)/Math.min(1.3,camera.aspect));
@@ -851,7 +853,7 @@ function updateUI(){
       ...(v.drivingLanes!==undefined?[['Driving lanes / closed loops',v.drivingLanes+' / '+v.loopLanes],['Vehicles on bends / stopped',v.onBends+' / '+v.waitingOnBends]]:[]),
       ['Committed turns / completed',v.committed+' / '+v.turnsCompleted],['Turn grants / compatible',v.grants+' / '+v.compatibleGrants],
       ['Alternate turns granted',v.alternateTurns??0],['Last turn completed',v.lastTurnSecondsAgo==null?'None yet':fmt(v.lastTurnSecondsAgo,1)+' s ago'],
-      ...(v.driveThrough?[['Drive-throughs / visiting',v.driveThrough.sites+' / '+v.driveThrough.visiting],['Drive-through entries / orders',v.driveThrough.entered+' / '+v.driveThrough.ordered],['Drive-through pickups / completed',v.driveThrough.collected+' / '+v.driveThrough.completed],['Drive-through merge wait steps',v.driveThrough.mergeWaitSteps],['Drive-through bypasses (full / walkers)',v.driveThrough.fullBypass+' / '+v.driveThrough.pedestrianBypass]]:[]),
+      ...(v.driveThrough?[['Private service sites / visiting',v.driveThrough.sites+' / '+v.driveThrough.visiting],['Fuel Box sites / visiting',v.driveThrough.fuelSites+' / '+v.driveThrough.fuelVisiting],['Fuel entries / stops / completed',v.driveThrough.fuelEntered+' / '+v.driveThrough.fueled+' / '+v.driveThrough.fuelCompleted],['Drive-through entries / orders',(v.driveThrough.entered-v.driveThrough.fuelEntered)+' / '+v.driveThrough.ordered],['Drive-through pickups / completed',v.driveThrough.collected+' / '+(v.driveThrough.completed-v.driveThrough.fuelCompleted)],['Drive-through merge wait steps',v.driveThrough.mergeWaitSteps],['Drive-through bypasses (full / walkers)',v.driveThrough.fullBypass+' / '+v.driveThrough.pedestrianBypass]]:[]),
       ['Pedestrians waiting',v.pedestriansWaiting],['Vehicle-yield / pedestrian-yield steps',v.vehicleYields+' / '+v.pedestrianYields],
       ['Exit / conflict wait steps',v.exitWaits+' / '+v.conflictWaits],['Collision clearance vetoes',v.collisionStops],
       ['Longest vehicle / pedestrian wait',fmt(v.maxVehicleWaitSeconds,1)+' / '+fmt(v.maxPedestrianWaitSeconds,1)+' s']]);}

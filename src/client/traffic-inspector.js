@@ -92,7 +92,7 @@ export function createTrafficInspector({send,view,focus,revision,metadata,change
     $('inspectorSelected').textContent=label(v)+' · '+(v.speed<.05?'Stopped':'Moving');
     const b=v.blocker,block=b?[[ 'Blocking reason',details[b.detail]??reason(v.reason)],['Blocking '+b.kind,b.id||'—'],['Block location',b.at||'—'],...(b.heldByVehicle?[['Crossing held by vehicle',b.heldByVehicle]]:[])]:[];
     rows('inspectorFields',[
-      ['ID',v.id],['Speed',(v.speed*3.6).toFixed(1)+' km/h'],['Phase',v.phase],...(v.driveThrough?[['Destination','Burger World'],['Drive-through',v.driveThrough.stage],['Service time left',seconds(v.driveThrough.secondsRemaining)]]:[]),
+      ['ID',v.id],['Speed',(v.speed*3.6).toFixed(1)+' km/h'],['Phase',v.phase],...(v.driveThrough?[['Destination',v.driveThrough.name??'Burger World'],['Drive-through',v.driveThrough.stage],['Service time left',seconds(v.driveThrough.secondsRemaining)]]:[]),
       ['Current wait',seconds(v.waitSeconds)],['Request age',seconds(v.requestSeconds)],['Primary reason (last tick)',reason(v.reason)],...block]);
     showTurns(v.turnChecks??[]);showChain();
     const a=v.lastAlternate;
