@@ -192,6 +192,19 @@ export function compileWalkNetwork(nodes,edges,lots,P,buildings=[],cornerPockets
             }
             if(flight)Object.assign(links[k],{flight,stairs:building.stairs});
           }
+          // A shared household can have one person arriving while another
+          // leaves. Connect a waiting spot inside the unit to its own
+          // aisles. These pockets get the same wall and furniture checks.
+          for(const {waiting} of building.units??[])if(waiting){
+            const node=nodes.get(waiting.node),[x,z]=waiting.point;
+            const side=plus(plus(building.origin,building.right,x),building.front,z);
+            const pocket=corridor(points[node],side,.13);
+            for(const j of adj[node])if(!links[j].stairHall){
+              const l=links[j];
+              (l.pockets??=[]).push(pocket);
+              l.hallWait={node,pocket,side};
+            }
+          }
           if(building.rearDoor){
             const rear=building.rearDoor,y=building.yard,{landing,paths,slots}=yardPaths(building,WALK_RADIUS);
             y.slots=slots;

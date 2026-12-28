@@ -50,6 +50,16 @@ function floorPaths(recipe,spine,level=0){
     reserveSwing(door,1);
     if(rearDoor)reserveSwing(rearDoor,-1);
   }
+  // Reserve the hinge-side strip of an open apartment door. A Sim
+  // following the edge of its guide must pass the handle as well.
+  for(const u of recipe.units??[])if(onFloor(u)&&u.door){
+    const d=u.door,[nx,nz]=d.normal,side=(d.hinge??-1)*d.width/2;
+    const pivot=doorPivotZ({kind:recipe.kind,door:d});
+    const x=d.x+nx*pivot+nz*side,z=d.z+nz*pivot-nx*side;
+    const endX=x-nx*d.width,endZ=z-nz*d.width;
+    obstacles.push(expanded({minX:Math.min(x,endX),maxX:Math.max(x,endX),
+      minZ:Math.min(z,endZ),maxZ:Math.max(z,endZ)},WALK_RADIUS+DOOR_HALF_DEPTH+.002));
+  }
   const nodes=[],links=[],regions=[];
   function connect(point,anchors){
     let best;

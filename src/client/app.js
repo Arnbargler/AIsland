@@ -144,7 +144,7 @@ const mouseLook=createWalkMouseLook(document,$('viewport'),{
   onChange:()=>{keys.clear();walkDrag=null;clickStart=null;syncWalkUI();},
   onLook:(dx,dy)=>{if(walk){walk.look(dx,dy);applyWalkPose();}}
 });
-const walkHelp=()=>mouseLook.locked()?'WASD walk · Shift run · Mouse look · Click house doors within '+DOOR_REACH+' m, windows, switches or lamps · Esc free cursor · F orbit':
+const walkHelp=()=>mouseLook.locked()?'WASD walk · Shift run · Mouse look · Click home doors within '+DOOR_REACH+' m, windows, switches or lamps · Esc free cursor · F orbit':
   mouseLook.mode()==='fallback'?'WASD walk · Shift run · Drag to look (capture unavailable) · F orbit':
   'WASD walk · Shift run · Click scene to capture mouse · F orbit';
 function applyWalkPose(){
@@ -240,12 +240,15 @@ function updateHomeViews(){
   $('homeFinishRow').hidden=!finish;
   $('nextHome').hidden=count<2;
   if(finish){
-    const label=finish.surface==='home-siding-photo'?(finish.horizontal?'Horizontal siding':'Vertical siding'):
+    const trim=b.appearance.roles;
+    const label=b.exterior==='coastal-stucco'?'Ivory stucco · '+[trim.accent,trim.entry].map(id=>id.replaceAll('-',' ')).join(' / '):
+      finish.surface==='home-siding-photo'?(finish.horizontal?'Horizontal siding':'Vertical siding'):
       finish.surface==='home-ashlar'?'Limestone & walnut':finish.surface==='home-brick'?'Brick':finish.surface==='home-wood'?'Wood':'Render';
     $('homeFinish').textContent=(index+1)+' / '+count+' · '+label;
   }
   $('homeUpper').hidden=floors<2;
-  $('homeUpper').textContent=floors>2?'Middle floor':'Upper floor';
+  $('homeUpper').textContent=floors>3?'Second floor':floors===3?'Middle floor':'Upper floor';
+  $('homeThird').hidden=floors<4;
   $('homeTop').hidden=floors<3;
   $('homeBackyard').hidden=!b?.yard;
   $('homeInterior').textContent=floors>1?'Ground floor':'Home interior';
@@ -259,7 +262,7 @@ function setRoofVisibility(hidden,level=0){
 function buildingClose(kind,view='front'){
   const b=selectedBuilding(kind);if(!b||(view==='yard'&&!b.yard))return;
   leaveWalk();follower.stop();
-  const level=view==='top'?b.storeys-1:view==='upper'?1:0,interior=level>0||view==='interior';
+  const level=view==='top'?b.storeys-1:view==='third'?2:view==='upper'?1:0,interior=level>0||view==='interior';
   if(kind==='home')homeView=view;
   else shopView=view;
   const {width,depth,height:roofHeight}=BUILDING_CATALOG[b.recipe];
@@ -417,7 +420,7 @@ function setWorld(m){
   const total=(n,label)=>n+' '+label+(n===1?'':'s');
   const apartments=homes.filter(b=>b.category==='small-apartment');
   const housing=apartments.length?
-    [total(homes.length-apartments.length,'house'),total(apartments.reduce((n,b)=>n+b.units.length,0),'studio')]:
+    [total(homes.length-apartments.length,'house'),total(apartments.reduce((n,b)=>n+b.units.length,0),'apartment')]:
     [total(homes.length,'home')];
   $('worldInfo').textContent='Seed '+world.seed+' · '+w+' × '+h+' m · rev '+world.revision+' · '+(meta?.mode||'')+
     (streetView?' · '+[total(streetView.compiled.lots.length,'lot'),total(streetView.compiled.lamps.length,'lamp'),total(shops.length,'shop'),...housing].join(' · '):'');
@@ -594,6 +597,7 @@ $('nextHome').onclick=()=>{buildingControls.next();updateHomeViews();buildingClo
 $('homeClose').onclick=()=>buildingClose('home');
 $('homeInterior').onclick=()=>buildingClose('home','interior');
 $('homeUpper').onclick=()=>buildingClose('home','upper');
+$('homeThird').onclick=()=>buildingClose('home','third');
 $('homeTop').onclick=()=>buildingClose('home','top');
 $('homeBackyard').onclick=()=>buildingClose('home','yard');
 $('aa').onchange=initRenderer;$('fit').onclick=fit;$('streetClose').onclick=streetClose;$('curveClose').onclick=curveClose;$('bendClose').onclick=bendClose;$('angledClose').onclick=()=>junctionClose(false);$('deadEndClose').onclick=()=>junctionClose(true);$('hideRoofs').onchange=()=>setRoofVisibility($('hideRoofs').checked);$('homeShadows').onchange=()=>{shadowDirty=true;};$('walkDebug').onchange=$('vehicleDebug').onchange=streetDebug;
@@ -698,7 +702,7 @@ $('viewport').addEventListener('pointerup',e=>{
     else curtainMessage('Not connected');
     return;
   }
-  const door=buildingView?.pickDoor(picker.ray,!!walk);
+  const door=buildingView?.pickDoor(picker.ray,!!walk,walkSpace?.level);
   if(door){
     if(door.tooFar)curtainMessage('Move within '+DOOR_REACH+' m of the door to open or close it');
     else if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'set-door',revision:world.revision,doorId:door.id,held:door.requested}));
@@ -745,7 +749,7 @@ function render(now){
     if(i>=0){residentRing.position.set(previous[j]+(current[j]-previous[j])*a,previousHeight[i]+(currentHeight[i]-previousHeight[i])*a+.036,previous[j+1]+(current[j+1]-previous[j+1])*a);residentRing.scale.setScalar(markerScale);}
   }else residentRing.visible=false;
   const doors=buildingView?.doors,wasBlocked=doors?.obstructed;
-  const doorMotion=doors?.update(dt,walk&&!walkSpace.level?camera.position:null);
+  const doorMotion=doors?.update(dt,walk?camera.position:null,walkSpace?.level);
   if(!wasBlocked&&doors?.obstructed)curtainMessage('Step clear to let the door swing');
   if(actorShadows&&$('lightQuality').value!=='distant')actorShadows.capture();
   else if(doorMotion)shadowDirty=true;

@@ -124,16 +124,21 @@ function flowers(face,variant){
   }
 }
 
+// Shared templates for instanced gardens and upper-floor planter batches.
+export function emitPlant(kind,variant,face){
+  if(kind==='tree')tree(face,variant);
+  else if(kind==='shrub')shrub(face,variant);
+  else if(kind==='flowers')flowers(face,variant);
+  else throw new RangeError('Unknown garden plant '+kind);
+}
+
 export function plantGeometry(kind,variant=0){
   const positions=[],colors=[];
   function face(a,b,c,color,tint=1){
     positions.push(...a,...b,...c);
     for(let i=0;i<3;i++)colors.push(color.r*tint,color.g*tint,color.b*tint);
   }
-  if(kind==='tree')tree(face,variant);
-  else if(kind==='shrub')shrub(face,variant);
-  else if(kind==='flowers')flowers(face,variant);
-  else throw new RangeError('Unknown garden plant '+kind);
+  emitPlant(kind,variant,face);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));

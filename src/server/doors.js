@@ -22,25 +22,35 @@ export class Doors {
     const buildings=new Map();
     for(const b of k.world.streetGeometry.buildings.flatMap(exteriorDoorFrames)){
       const {id,center,width}=b.door,pivot=doorPivotZ(b),tip=pivot+doorSwingSign(b)*doorLeafWidth(b.door);
-      const d={id,b,home:b.kind==='home',center,front:b.front,right:b.right,side:width/2+margin,portal:-1,
+      const d={id,b,level:b.door.level??0,home:b.kind==='home',center,front:b.front,right:b.right,side:width/2+margin,portal:-1,
         inside:Math.min(pivot,tip)-margin,outside:Math.max(pivot,tip)+margin,tip,
         open:false,held:false,readyAt:0,closeAt:0,opener:null,closer:null,crossings:0};
       this.doors.set(id,d);
       if(!buildings.has(b.id))buildings.set(b.id,[]);
-      buildings.get(b.id).push(d);
+      const floors=buildings.get(b.id);
+      (floors[d.level]??=[]).push(d);
     }
     k.street.net.links.forEach((l,index)=>{
-      const entries=buildings.get(l.building??l.shopApproach??l.homeApproach);
-      if(!entries||l.level||l.flight)return;
-      // A ground-floor aisle can pass either panel. Map the crossing
-      // itself to exactly one entrance, preserving legacy front portals.
+      // Different apartments can share identical X/Z positions. Only the
+      // leaves on this floor can obstruct, open or close on this link.
+      const entries=buildings.get(l.building??l.shopApproach??l.homeApproach)?.[l.level??0];
+      if(!entries||l.flight)return;
       this.byLink[index]=entries;
       if(l.kind==='doorway'){
         const d=l.door?this.doors.get(l.door):entries[0];
         if(!entries.includes(d)||d.portal!==-1)throw Error('Invalid exterior portal '+l.id);
         d.portal=index;d.passing=l.passing;
+      }else if(l.kind==='interior'){
+        // The one indoor aisle through a private entry is still an
+        // interior link, never an exit into the outdoor walking system.
+        const a=k.street.net.points[l.a],b=k.street.net.points[l.b];
+        for(const d of entries)if(d.b.door.unit&&crossesDoor(d.b,0,a.x,a.z,b.x,b.z,0)){
+          if(d.portal!==-1)throw Error('Ambiguous unit portal '+d.id);
+          d.portal=index;
+        }
       }
     });
+    for(const d of this.doors.values())if(d.portal<0)throw Error('Missing door crossing '+d.id);
   }
   traits(id){return this.k.residents?.traits(id)??residentPersonality(this.k.config.seed,id);}
   change(d,open,held=false,actor=null){
@@ -160,7 +170,7 @@ export class Doors {
       // Also notice an unattended open panel in passing, e.g. on a trip
       // to the entry light switch. No remote closes from other rooms.
       const side=lateral(d,x,z);
-      const dx=(d.b.door.leaves===2?Math.abs(side):-side)-d.b.door.width/2;
+      const dx=(d.b.door.leaves===2?Math.abs(side):side*(d.b.door.hinge??-1))-d.b.door.width/2;
       if(Math.abs(side)<=d.side&&dx*dx+(a-d.tip)**2<=DOOR_REACH**2&&!this.crossing(d,i,a)&&!rebellious(this.traits(id)))
         this.schedule(d,k.tick+Math.ceil(k.config.hz*.4),id);
     }
@@ -172,7 +182,7 @@ export class Doors {
     const lastCol=g.col(x+r),lastRow=g.row(z+r),firstCol=g.col(x-r);
     for(let row=g.row(z-r);row<=lastRow;row++)for(let col=g.col(x-r);col<=lastCol;col++){
       for(let i=g.head[row*g.width+col];i!==-1;i=g.next[i]){
-        if(!k.street.net.links[k.walkLink[i]]?.level&&this.needsClearance(d,i,k.x[i],k.z[i]))return true;
+        if((k.street.net.links[k.walkLink[i]]?.level??0)===d.level&&this.needsClearance(d,i,k.x[i],k.z[i]))return true;
       }
     }
     return false;
@@ -187,7 +197,7 @@ export class Doors {
   // homes and a persistent hold/release at automatic shops.
   set(id,held){
     const d=this.doors.get(id);
-    if(!d||typeof held!=='boolean')throw Error('Invalid exterior door or hold state');
+    if(!d||typeof held!=='boolean')throw Error('Invalid door or hold state');
     if((d.home?d.open:d.held)===held)return;
     if(held)this.change(d,true,!d.home);
     else if(this.occupied(d)){

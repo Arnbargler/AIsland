@@ -65,7 +65,7 @@ export function createWalkSpace(bounds,rectangles,radius=WALK_RADIUS,doors=null,
     elevation=level*STOREY_HEIGHT;
   }
   function clear(x,z,nx=x,nz=z){
-    if(!within(x,z)||!within(nx,nz)||(!level&&doors?.blocked(x,z,nx,nz,radius)))return false;
+    if(!within(x,z)||!within(nx,nz)||doors?.blocked(x,z,nx,nz,radius,level))return false;
     return !visit(x,z,nx,nz,(ix,iz)=>cells.get(key(ix,iz))?.some(r=>r.level===level&&intersects(x,z,nx,nz,r)));
   }
   function drop(x,z,inspectionLevel=0){
@@ -132,7 +132,7 @@ export function createWalkCamera(space,origin,direction,heightAt=()=>0,inspectio
       const speed=(keys.has('shift')?4.5:1.8)*Math.min(.1,dt)/length;
       const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed,dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*side)*speed;
       const seconds=Math.min(.1,dt);
-      space.approach?.(x,z,dx/seconds,dz/seconds);
+      if(!space.level)space.approach?.(x,z,dx/seconds,dz/seconds);
       const next=space.step(x,z,dx,dz);x=next.x;z=next.z;
     }
     // Smooth the small vertical changes without changing horizontal speed

@@ -1,14 +1,19 @@
 // Full self-contained little-endian snapshots; no delta baseline to corrupt.
-export const MAGIC=0x4149534c, VERSION=1, VEHICLE_VERSION=2, ELEVATION_VERSION=3, STACKED_VERSION=4, HEADER=40, STRIDE=16, VEHICLE_STRIDE=20, MAX_VEHICLES_PER_TYPE=1000, MAX_SNAPSHOT_VEHICLES=2*MAX_VEHICLES_PER_TYPE;
+export const MAGIC=0x4149534c, VERSION=1, VEHICLE_VERSION=2, ELEVATION_VERSION=3, STACKED_VERSION=4, FOUR_STOREY_VERSION=5, HEADER=40, STRIDE=16, VEHICLE_STRIDE=20, MAX_VEHICLES_PER_TYPE=1000, MAX_SNAPSHOT_VEHICLES=2*MAX_VEHICLES_PER_TYPE;
+// Common encode/decode table. V5 uses 85 increments per 2.85 m rise.
+// All four landings fit exactly (0, 85, 170, 255) and the worst rounding
+// error on a stair is under 1.7 cm, with no increase in packet length.
+const heightUnits={[ELEVATION_VERSION]:50,[STACKED_VERSION]:40,[FOUR_STOREY_VERSION]:85/2.85};
 export function encodeSnapshot(k,sequence,now=Date.now()){
   const cars=k.traffic?.vehicles||[],vehicleCount=cars.length;
   // Keep the v1/v2 pose and vehicle layouts. Multilevel worlds append
   // one byte per walker. V3 uses 2 cm increments for two-storey homes.
   // V4 uses 2.5 cm increments so 0, 2.85 and 5.70 m are all exact.
-  const stacked=k.maxStoreys>2,units=stacked?40:50;
+  const version=k.maxStoreys>3?FOUR_STOREY_VERSION:k.maxStoreys>2?STACKED_VERSION:ELEVATION_VERSION;
+  const units=heightUnits[version];
   const heights=k.grid?.elevation,offset=HEADER+k.count*STRIDE+vehicleCount*VEHICLE_STRIDE;
   const b=new ArrayBuffer(offset+(heights?k.count:0)),v=new DataView(b);
-  v.setUint32(0,MAGIC,true);v.setUint16(4,heights?(stacked?STACKED_VERSION:ELEVATION_VERSION):vehicleCount?VEHICLE_VERSION:VERSION,true);v.setUint16(6,HEADER,true);
+  v.setUint32(0,MAGIC,true);v.setUint16(4,heights?version:vehicleCount?VEHICLE_VERSION:VERSION,true);v.setUint16(6,HEADER,true);
   v.setUint32(8,k.world.definition.revision,true);v.setUint32(12,sequence,true);
   v.setUint32(16,k.tick,true);v.setUint32(20,k.count,true);v.setFloat64(24,now,true);
   v.setUint16(32,k.config.hz,true);v.setUint16(34,k.config.publishHz,true);
@@ -32,13 +37,13 @@ export function encodeSnapshot(k,sequence,now=Date.now()){
 export function decodeSnapshot(b){
   if(!(b instanceof ArrayBuffer)||b.byteLength<HEADER)throw new Error('Short snapshot');
   const v=new DataView(b),count=v.getUint32(20,true),version=v.getUint16(4,true),vehicleCount=version>=VEHICLE_VERSION?v.getUint16(36,true):0;
-  const offset=HEADER+count*STRIDE+vehicleCount*VEHICLE_STRIDE,elevated=version===ELEVATION_VERSION||version===STACKED_VERSION;
-  if(v.getUint32(0,true)!==MAGIC||![VERSION,VEHICLE_VERSION,ELEVATION_VERSION,STACKED_VERSION].includes(version)||v.getUint16(6,true)!==HEADER||
+  const offset=HEADER+count*STRIDE+vehicleCount*VEHICLE_STRIDE,elevated=Object.hasOwn(heightUnits,version);
+  if(v.getUint32(0,true)!==MAGIC||(!elevated&&version!==VERSION&&version!==VEHICLE_VERSION)||v.getUint16(6,true)!==HEADER||
      count>10000||(version===VEHICLE_VERSION&&vehicleCount===0)||vehicleCount>MAX_SNAPSHOT_VEHICLES||b.byteLength!==offset+(elevated?count:0))throw new Error('Invalid snapshot');
   const revision=v.getUint32(8,true),sequence=v.getUint32(12,true),tick=v.getUint32(16,true),
     captured=v.getFloat64(24,true),hz=v.getUint16(32,true),publishHz=v.getUint16(34,true);
   if(!revision||!sequence||!Number.isFinite(captured)||![30,60,120].includes(hz)||![15,30,60].includes(publishHz)||publishHz>hz)throw new Error('Invalid snapshot header');
-  return {revision,sequence,tick,count,vehicleCount,...(elevated?{elevations:new Uint8Array(b,offset,count),elevationUnits:version===STACKED_VERSION?40:50}:{}),captured,hz,publishHz,view:v,bytes:b.byteLength};
+  return {revision,sequence,tick,count,vehicleCount,...(elevated?{elevations:new Uint8Array(b,offset,count),elevationUnits:heightUnits[version]}:{}),captured,hz,publishHz,view:v,bytes:b.byteLength};
 }
 export function readPose(frame,i){
   const v=frame.view,o=HEADER+i*STRIDE;

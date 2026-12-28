@@ -1,5 +1,6 @@
 import {floorIndices,mergeFloorIndices,floorCounts,showThrough} from './cutaway.js';
 import {addLoaf} from './loaf.js';
+import {emitPlant} from './garden-plants.js';
 import {makeContactShading} from './contact-shading.js';
 import {SHOP_SIGNS,SIGN_ROWS} from '../shared/shop-signs.js';
 import * as THREE from 'three';
@@ -134,6 +135,17 @@ function addArc(batch,b,p){
   for(const i of [0,6])polygon(batch,b,[[x,y,z],edge(i,y),edge(i,top),[x,top,z]],
     i?[-1,0,0]:[0,0,-1],([a,h,c])=>[i?c:a,h]);
 }
+// Small planted pots share the neutral exterior surface batch and the
+// planter's visibility level. The template supplies outward winding.
+function addPlant(batch,b,p){
+  const {kind,variant,width,height}=p.plant,x=(p.minX+p.maxX)/2,z=(p.minZ+p.maxZ)/2;
+  const position=([u,v,w])=>[x+u*width,p.maxY+v*height,z+w*width];
+  const tint=new THREE.Color();
+  emitPlant(kind,variant,(a,c,d,color,shade=1)=>{
+    batch.tint=tint.copy(color).multiplyScalar(shade);
+    polygon(batch,b,[position(a),position(c),position(d)],[0,0,0],([x,y,z])=>[x+z,y]);
+  });
+}
 function addPart(batch,b,p){
   if(p.kind==='loaf'){addLoaf(batch,b,p,polygon);return;}
   if(p.kind==='arc'){addArc(batch,b,p);return;}
@@ -267,6 +279,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     for(const p of homeAppearance(b)){
       if(p.material==='glass')continue;
       if(!emitHomeInteriorFaces(b,p,emit))addPart(batchFor(p),b,p);
+      if(p.plant)addPlant(batchFor({id:p.id,material:'home-stone',level:p.level}),b,p);
     }
     emitHomeCeiling(b,emit);
     for(const f of b.furniture??[]){
@@ -376,13 +389,13 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   function showStoreysThrough(level){
     visibleLevel=level;
     for(const mesh of upperFloor)showThrough(mesh,level);
-    windows.showStoreysThrough(level);lighting.showStoreysThrough(level);contact.showStoreysThrough(level);
+    doors.showStoreysThrough(level);windows.showStoreysThrough(level);lighting.showStoreysThrough(level);contact.showStoreysThrough(level);
   }
   function hideUpperFloor(hidden){showStoreysThrough(hidden?0:Infinity);}
   function night(enabled){lighting.dayNight(enabled);}
   function dispose(){disposed=true;for(const m of opaque){m.geometry.dispose();if(m.isInstancedMesh)m.dispose();}for(const m of materials.values())m.dispose();doors.dispose();windows.dispose();lighting.dispose();contact.dispose();group.removeFromParent();}
   return {group,roofs,get upperFloorHidden(){return visibleLevel===0;},get visibleLevel(){return visibleLevel;},showStoreysThrough,furnitureInstances,windows,doors,lighting,hideRoofs,hideUpperFloor,homeShadows,realShadows,night,dispose,applyVisualTheme,
     setContactShading:contact.setStrength,contactStats:contact.stats,updateContactVisibility:contact.updateVisibility,
-    pickDoor:(ray,walking)=>doors.pick(ray,doorBlockers,walking),
+    pickDoor:(ray,walking,level)=>doors.pick(ray,doorBlockers,walking,level),
     pickWindow:ray=>windows.pick(ray,solid),setCurtain:(id,closed)=>{if(windows.set(id,closed))lighting.curtain(id,closed);},applyCurtainSnapshot:ids=>{windows.snapshot(ids);lighting.curtainSnapshot(ids);},pickSwitch:ray=>lighting.pick(ray,solid),setLight:lighting.set,applyLightSnapshot:lighting.snapshot};
 }

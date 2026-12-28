@@ -118,7 +118,9 @@ collision constraints. No jaywalking or rule-breaking mechanism added yet.
 
 Each house is one unit (`buildingId:unit:0`). [The Kiln](SMALL_APARTMENTS.md)
 has six independent units (`buildingId:unit:101` through `buildingId:unit:302`),
-each with one single bed. Unit/bed/slot IDs
+each with one single bed. The Cove has four units, 101 through 401, each
+with one double bed. Its two assigned occupants share their own unit's
+controls and living areas. Unit/bed/slot IDs
 are distinct from household membership and physical occupancy. Each [small house](PHASE3_HOMES.md) has three sleep positions. A
 `double-bed-v2` has an approach and lamp on either side, with two distinct
 slots on one furniture instance. The separate single bed is oriented to

@@ -25,11 +25,12 @@ export function makeActorShadows(sim,vehicles,doors){
   function capture(){
     length=0;tallestChange=0;
     for(const b of batches){
-      // Doors only upload when a leaf actually moves. A static street
-      // needs no per-instance comparison until that batch changes.
+      // A floor cutaway changes the number of visible leaves without
+      // uploading new transforms. Static batches otherwise need no scan.
       if(b.trackVersion){
-        if(b.version===b.root.instanceMatrix.version)continue;
+        if(b.version===b.root.instanceMatrix.version&&b.previousCount===b.root.count)continue;
         b.version=b.root.instanceMatrix.version;
+        if(b.root.userData.floorCounts)tallestChange=Math.max(tallestChange,b.root.boundingBox.max.y);
       }
       const a=b.root.instanceMatrix.array,p=b.previous,count=b.root.count;
       for(let i=0,n=Math.max(count,b.previousCount);i<n;i++){
@@ -80,7 +81,8 @@ export function makeActorShadows(sim,vehicles,doors){
       let n=0;
       for(let i=0;i<b.root.count;i++){
         const j=i*16,dx=a[j+12]-origin.x,dz=a[j+14]-origin.z;
-        const reach=sine<.25&&!b.radius?Math.max(radius,sunCasterRadius(sine,a[j+13]+.85*Math.abs(a[j+5]))):radius;
+        const reach=sine<.25&&(!b.radius||b.root.userData.floorCounts)?
+          Math.max(radius,sunCasterRadius(sine,a[j+13]+(b.radius?1:.85)*Math.abs(a[j+5]))):radius;
         const r=reach+(b.radius||.35*Math.abs(a[j]));
         if(dx*dx+dz*dz<=r*r)b.indices[n++]=i;
       }

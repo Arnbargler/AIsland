@@ -9,19 +9,21 @@ export const DOOR_PIVOT_Z=.01;
 export const DOOR_THICKNESS=.05;
 export const DOOR_HALF_DEPTH=DOOR_THICKNESS/2+.015; // includes pull hardware
 
-const SINGLE=Object.freeze([-1]),PAIR=Object.freeze([-1,1]);
-export const doorHinges=door=>door.leaves===2?PAIR:SINGLE;
+const LEFT=Object.freeze([-1]),RIGHT=Object.freeze([1]),PAIR=Object.freeze([-1,1]);
+export const doorHinges=door=>door.leaves===2?PAIR:door.hinge===1?RIGHT:LEFT;
 export const doorLeafWidth=door=>door.width/door.leaves;
 
 // The front entrance already faces outwards. Reverse both axes at the
 // rear so opening, picking, collision and hinge placement use the same
-// local coordinates. Keep the original building for its finishes and rooms.
+// local coordinates. Private apartment doors use the hall as their outside.
+// Keep the original building for its finishes and rooms.
 export function exteriorDoorFrames(b){
   if(!b.door)return [];
-  if(!b.rearDoor)return [b];
-  const {id,kind,front,right}=b;
-  return [b,{id,kind,building:b,door:b.rearDoor,
-    front:{x:-front.x,z:-front.z},right:{x:-right.x,z:-right.z}}];
+  const {id,kind,front,right}=b,frames=[b];
+  if(b.rearDoor)frames.push({id,kind,building:b,door:b.rearDoor,
+    front:{x:-front.x,z:-front.z},right:{x:-right.x,z:-right.z}});
+  for(const door of b.unitDoors??[])frames.push({id,kind,building:b,door,front:door.front,right:door.right});
+  return frames;
 }
 
 // Mount a residential leaf at the indoor edge of the jamb so it clears

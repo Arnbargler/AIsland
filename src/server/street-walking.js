@@ -282,6 +282,13 @@ export class StreetWalking {
       const current=route[cursor],next=route[cursor+1],p=this.net.points[current.node];
       const nextLink=this.net.links[next.link],currentLink=this.net.links[current.link];
       const flexible=k.free&&current.link!==next.link&&outdoorLink(currentLink)&&outdoorLink(nextLink)&&!k.recovery.states.get(k.id[i])?.retreat;
+      // Step out of the path of a housemate arriving through the same
+      // doorway. Stay on the existing route and walk back once clear.
+      const wait=currentLink.hallWait;
+      if(wait&&wait.node===current.node&&nextLink.stairHall&&inRect(wait.pocket,k.x[i],k.z[i])&&
+          this.opposingInHall(i,nextLink.stairHall,false)){
+        return Math.hypot(k.x[i]-wait.side.x,k.z[i]-wait.side.z)<.04?null:wait.side;
+      }
       if(!p||(!flexible&&!(p.pocket&&inRect(p.pocket,k.x[i],k.z[i]))&&Math.hypot(k.x[i]-p.x,k.z[i]-p.z)>1.05))break;
       if(!walkPoint(nextLink,k.x[i],k.z[i]))break;
       // A doorway exit must actually be outside the shell before the

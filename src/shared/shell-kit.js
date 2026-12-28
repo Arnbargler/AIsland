@@ -5,6 +5,24 @@ import {STOREY_HEIGHT as H} from './storeys.js';
 export const WALL_THICKNESS=.16;
 const T=WALL_THICKNESS;
 
+// The clear opening is measured between the two finished jambs. Use the
+// same hall-facing axis and level for the static frame and the moving leaf.
+export function addUnitDoorFrames({units,parts}){
+  for(const {id,level,door} of units){
+    const {x,z,width,height,jambDepth,normal:[nx,nz]}=door;
+    const half=width/2,outer=half+.06;
+    function trim(name,a,b,bottom,top){
+      const x1=x+nz*a,z1=z-nx*a,x2=x+nz*b-nx*jambDepth,z2=z-nx*b-nz*jambDepth;
+      parts.push({id:id+'-entry-'+name,level,kind:'box',material:'house-trim',finishRole:'deck',
+        solid:bottom===0,lightingInterior:true,minY:level*H+bottom,maxY:level*H+top,
+        minX:Math.min(x1,x2),maxX:Math.max(x1,x2),minZ:Math.min(z1,z2),maxZ:Math.max(z1,z2)});
+    }
+    trim('left',-outer,-half,0,height);
+    trim('right',half,outer,0,height);
+    trim('head',-outer,outer,height,height+.12);
+  }
+}
+
 export function shellLevel(d,parts,level=0){
   const {width,depth,entry,recess}=d,elevation=level?d.upper:d;
   const prefix=level>1?'floor-'+level+'-':level?'upper-':'',base=level*H;

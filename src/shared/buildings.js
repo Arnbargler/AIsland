@@ -27,6 +27,17 @@ const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o
 export const BUILDING_CATALOG=freeze({...Object.fromEntries([...smallHouseRecipes(),...mediumHouseRecipes(),...smallApartmentRecipes(),...smallShopRecipes()].map(r=>[r.id,r])),[BUNGALOW_RECIPE]:houseRecipe(BUNGALOW_RECIPE),[COTTAGE_RECIPE]:houseRecipe(COTTAGE_RECIPE)});
 export const transformPoint=(b,x,z)=>({x:b.origin.x+b.right.x*x+b.front.x*z,z:b.origin.z+b.right.z*x+b.front.z*z});
 function worldRect(b,p){return oriented(b.origin,b.right,b.front,p);}
+// Unit door coordinates reference the hall face of a wall. An inward
+// leaf always swings away from that side and stays on the unit's floor.
+function unitDoor(b,{id,level,door}){
+  const {x,z,normal:[nx,nz],width,height,jambDepth,hinge=-1}=door;
+  if(![x,z,nx,nz,width,height,jambDepth].every(Number.isFinite)||Math.hypot(nx,nz)!==1||nx*nz!==0||
+    ![1,-1].includes(hinge)||width<.9||height<1.8||jambDepth<0)fail('invalid unit door '+b.id+' '+id);
+  const front={x:nx*b.right.x+nz*b.front.x,z:nx*b.right.z+nz*b.front.z};
+  const unit=b.id+':unit:'+id;
+  return {id:unit+':door',unit,number:id,level,center:transformPoint(b,x,z),front,right:{x:front.z,z:-front.x},
+    width,height,leaves:1,jambDepth,hinge};
+}
 // Authored placements are catalogue IDs on authored lots. Generated and
 // manually authored placements compile identically, no renderer dependency.
 export function compileBuildings(placements,lots,ids,seed=42){
@@ -99,6 +110,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
     const {x:doorX,z:doorZ=0,clearWidth:width,clearHeight:height,leaves=1,jambDepth=0}=recipe.door;
     if(![1,2].includes(leaves)||![doorX,doorZ,width,height,jambDepth].every(Number.isFinite)||jambDepth<0||width+1e-6<n.portalWidth+2*DOOR_HALF_DEPTH||height<1.8)fail('invalid entrance '+p.id);
     b.door={id:b.id+':front',center:transformPoint(b,doorX,doorZ),width,height,leaves,jambDepth,...(recipe.door.frameColor!==undefined?{frameColor:recipe.door.frameColor}:{})};
+    if(b.units)b.unitDoors=b.units.map(u=>unitDoor(b,u));
     if(recipe.rearDoor){
       const {x,z,clearWidth:width,clearHeight:height,jambDepth=0,leaves=1}=recipe.rearDoor;
       if(!b.yard||![x,z,width,height,jambDepth].every(Number.isFinite)||height<1.8||

@@ -1,6 +1,14 @@
 # Handoff — 2026-12-28
 
-## Current milestone — [The Kiln and small apartments](SMALL_APARTMENTS.md)
+## Current milestone — [The Cove and apartment doors](SMALL_APARTMENTS.md)
+
+Pull and restart Colossus, then reload Thinker for the new client modules and v5 height decoding. On the default seed-42 city, set **G → Buildings on reset → Small apartments** to 2 and reset to get one of each. Under **Home design**, select **The Cove** and inspect all four floors, or use **F** to walk up. The controls and 16-slot High lighting setting are unchanged. The apartment count remains zero by default.
+
+The Cove has four double-bed apartments, an 11 × 10 m shell, no parking, fixed ivory stucco and three seeded trim schemes. Balcony slabs, railings and planted pots are decorative. The Cove and The Kiln have independent, numbered private doors on every floor. They use the standard residential opening and closing rules. Occupants moving in opposite directions can use a checked space beside the Cove entry to pass. No vehicle rules changed.
+
+All 446 tests passed. Chromium software WebGL checks covered both designs, floor selection, reset and reload, three trim palettes and door rendering. A two-day seed-43 test with 14 occupants and no vehicles reached all 14 assigned beds on both nights and passed the integrity checks. One route attempt failed due to remembered obstacles. Default city generation with 1,000 residents and 550 vehicles passed checks with both 2 and 100 apartment buildings. Hardware performance on Thinker remains to be measured. With both pedestrian recovery and free walking disabled, a lone walker can oscillate on a curved outdoor sidewalk in the 300 m seed-42 test. This also reproduced on the previous Kiln-only revision. The normal city preset enables both settings.
+
+## Earlier milestone — [The Kiln and small apartments](SMALL_APARTMENTS.md)
 
 Pull and restart Colossus, then reload Thinker for the updated home atlases, three-floor cutaways and v4 walker heights. **G → Buildings on reset → Small apartments** takes 0–100 buildings independently of house counts. The default is zero. Set it to 1, reset and choose **The Kiln** in **Home design**. Inspect Ground, Middle and Top floor or walk up both flights. **B → Buildings** distinguishes buildings and units. **N** shows each assigned unit and its circuits.
 

@@ -1,8 +1,11 @@
 import {STOREY_HEIGHT as H,addStraightStairParts} from './storeys.js';
-import {shellLevel,WALL_THICKNESS as T} from './shell-kit.js';
+import {shellLevel,addUnitDoorFrames,WALL_THICKNESS as T} from './shell-kit.js';
 import {interiorPaths} from './interior-paths.js';
+import {COVE,coveRecipe} from './cove.js';
+import {coveShell} from './cove-shell.js';
 
-export const SMALL_APARTMENTS=Object.freeze([Object.freeze({id:'kiln-v1',name:'The Kiln',beds:6,storeys:3})]);
+const KILN=Object.freeze({id:'kiln-v1',name:'The Kiln',beds:6,storeys:3});
+export const SMALL_APARTMENTS=Object.freeze([KILN,COVE]);
 
 // All drawings share a rear-left datum. The bay projects into the front
 // setback. Keep the main entry flush with the limestone street wall.
@@ -55,7 +58,7 @@ function kilnShell(){
 export function smallApartmentRecipes(){
   const shell=kilnShell(),{width,depth,parts}=shell;
   const rooms=[],units=[],furniture=[],lightControls=[],spine=[];
-  const recipe={...SMALL_APARTMENTS[0],...shell,style:'kiln',exterior:'limestone-walnut',kind:'home',category:'small-apartment',
+  const recipe={...KILN,...shell,style:'kiln',exterior:'limestone-walnut',kind:'home',category:'small-apartment',
     units,rooms,furniture,lightControls,frontSetback:2.5,parking:[],
     fit:{width:9,depth:16.3,side:.5,back:.8,projection:.46},
     porchControl:{x:3.27,z:-.185,normal:[0,-1],approach:[3.44,-1.76]}};
@@ -63,9 +66,9 @@ export function smallApartmentRecipes(){
   for(let level=0;level<recipe.storeys;level++){
     const number=level+1,hall='hall-'+number;
     const path=(id,x,z)=>spine.push([id,x,z,level]);
-    const wall=(id,x,z,u,v,top=H,base=0,trim=false)=>{
+    const wall=(id,x,z,u,v,top=H,base=0)=>{
       const dx=x===u ? .06 : 0,dz=z===v ? .06 : 0;
-      parts.push({id,kind:'box',material:trim?'house-trim':'interior-wall',...(trim?{finishRole:'deck'}:{}),
+      parts.push({id,kind:'box',material:'interior-wall',
         level,solid:base===0,minX:X(x)-dx,minZ:Math.min(z,v)-dz,maxX:X(u)+dx,maxZ:Math.max(z,v)+dz,minY:level*H+base,maxY:level*H+top});
     };
     rooms.push({id:hall,use:'hall',level,minX:1.2,maxX:4,minZ:-depth,maxZ:0,unit:'common'});
@@ -83,19 +86,19 @@ export function smallApartmentRecipes(){
       const Z=y=>front?-y:y-depth;
       const point=(x,y)=>[X(x),Z(y)];
       const bounds=(x,y,u,v)=>({minX:X(x),maxX:X(u),minZ:Math.min(Z(y),Z(v)),maxZ:Math.max(Z(y),Z(v))});
-      units.push({id,level,beds:1,...bounds(0,0,5.2,6.5)});
+      units.push({id,level,beds:1,...bounds(0,0,5.2,6.5),
+        door:{x:X(5.26),z:Z(2.78),normal:[1,0],width:1.06,height:2.24,jambDepth:.12,hinge:front?-1:1}});
       const room=(name,use,limits,light,sw,approach)=>{
         const r=key(name),[x,y,nx,nz]=sw;
         rooms.push({id:r,use,level,unit:id,...bounds(...limits)});
         lightControls.push({room:r,level,label:'Studio '+id+' · '+name,x:X(x),z:Z(y),normal:[nx,front?-nz:nz],
           approach:point(...approach),ceiling:point(...light)});
       };
-      room('living','living',[0,0,5.2,3.57],[2.53,1.73],[5.115,3.43,-1,0],[4.46,2.89]);
+      room('living','living',[0,0,5.2,3.57],[2.53,1.73],[5.115,3.43,-1,0],[3.63,3.01]);
       room('kitchen','kitchen',[0,3.57,2.86,6.5],[1.54,4.91],[2.775,3.85,-1,0],[2.1,3.75]);
       room('bath','bath',[2.86,3.57,5.2,6.5],[3.94,4.95],[4.19,3.655,0,1],[3.76,4.23]);
       wall(key('entry-side'),5.2,Z(.16),5.2,Z(2.19));
       wall(key('entry-return'),5.2,Z(3.37),5.2,Z(6.5));
-      wall(key('entry-head'),5.2,Z(2.19),5.2,Z(3.37),2.36,2.24,true);
       wall(key('entry-above'),5.2,Z(2.19),5.2,Z(3.37),H,2.36);
       wall(key('wet-side'),2.86,Z(3.57),2.86,Z(6.44));
       wall(key('bath-jamb'),2.86,Z(3.57),3.02,Z(3.57));
@@ -113,13 +116,14 @@ export function smallApartmentRecipes(){
       f('toilet','toilet-v2',4.73,4.97,3);
       f('sink','sink-v2',4.78,4.12,3);
       const via=(tag,x,y)=>path(key(tag),...point(x,y));
-      via('passage',5.9,2.78);via('entry',4.48,2.78);via('cross',3.57,2.78);
+      via('passage',5.9,2.78);via('cross',3.57,2.78);
       via('living',2.36,2.78);via('sleep',2.36,1.46);via('window',2.62,.83);via('foot',1.05,2.68);
       via('kitchen',1.55,3.68);via('dining',1.55,5.16);
       via('washroom',3.57,4.23);via('shower-turn',3.57,4.96);
     }
   }
   addStraightStairParts(recipe,{minX:2.58,maxX:4,minZ:-9,maxZ:-4});
+  addUnitDoorFrames(recipe);
   recipe.navigation=interiorPaths(recipe,spine);
-  return [recipe];
+  return [recipe,coveRecipe(coveShell())];
 }

@@ -10,7 +10,7 @@ const key=(x,z)=>Math.floor(x/CELL)+65536*Math.floor(z/CELL);
 const ease=t=>t*t*(3-2*t);
 export function makeDoorView(buildings,lighting){
   const batch=makeDoorMesh(buildings,lighting),{entries,meshes}=batch,group=new THREE.Group();
-  group.name='exterior-doors';
+  group.name='doors';
   // Exclude moving leaves from the permanent static depth tiles.
   for(const m of meshes)group.add(m);
   const byId=new Map(),cells=new Map(),active=new Set(),raycaster=new THREE.Raycaster();
@@ -50,9 +50,10 @@ export function makeDoorView(buildings,lighting){
       active.add(s);
     }
   }
-  function blocked(x,z,nx,nz,radius){
+  function blocked(x,z,nx,nz,radius,level=0){
     const near=cells.get(key(x,z));if(!near)return false;
     for(const {b,t,reach,automatic,assist,open} of near){
+      if((b.door.level??0)!==level)continue;
       const p=b.door.center,margin=Math.SQRT2*(radius+DOOR_HALF_DEPTH),limit=reach+margin;
       if(Math.abs(p.x-x)>limit+Math.abs(nx-x)||Math.abs(p.z-z)>limit+Math.abs(nz-z))continue;
       // At sprint speed one long frame can carry the camera into the
@@ -82,13 +83,13 @@ export function makeDoorView(buildings,lighting){
       s.assist=.85;active.add(s);
     }
   }
-  function update(seconds,observer){
+  function update(seconds,observer,level=0){
     let changed=false;obstructed=false;
     for(const s of active){
       s.assist=observer?Math.max(0,s.assist-seconds):0;
       const opening=s.open||s.assist>0;
       const t=THREE.MathUtils.clamp(s.t+(opening?1:-1)*seconds/DOOR_SWING_SECONDS,0,1);
-      if(observer&&t!==s.t){
+      if(observer&&t!==s.t&&(s.b.door.level??0)===level){
         const {front,right,door}=s.b,dx=observer.x-door.center.x,dz=observer.z-door.center.z;
         const d=(dx*front.x+dz*front.z-doorPivotZ(s.b))*doorSwingSign(s.b);
         // Include the observer radius at the rotated tip and the hinge.
@@ -113,13 +114,14 @@ export function makeDoorView(buildings,lighting){
     if(changed)batch.flush();
     return changed;
   }
-  function pick(ray,blockers,walking=false){
+  function pick(ray,blockers,walking=false,level=0){
     raycaster.ray.copy(ray);raycaster.far=Infinity;
     const hit=raycaster.intersectObjects(meshes,false)[0];
     if(!hit)return null;
     raycaster.far=Math.max(0,hit.distance-.002);
     if(raycaster.intersectObjects(blockers.filter(m=>m.visible),false).length)return null;
     const s=states[batch.entranceIndex(hit.object,hit.instanceId)];
+    if(walking&&(s.b.door.level??0)!==level)return null;
     // Measure to the visible panel rather than the centre of the doorway.
     // A click on the top or bottom of a panel has the same horizontal reach.
     const tooFar=walking&&!s.automatic&&Math.hypot(hit.point.x-ray.origin.x,hit.point.z-ray.origin.z)>DOOR_REACH;
@@ -135,7 +137,7 @@ export function makeDoorView(buildings,lighting){
   // farther from that pivot than either half of a paired door.
   const radius=entries.reduce((r,b)=>Math.max(r,doorLeafWidth(b.door)+DOOR_HALF_DEPTH),0);
   return {group,meshes,shadowBatches:batch.shadowParts.map(parts=>({root:parts[0],parts,radius,trackVersion:true})),
-    snapshot,apply,pick,blocked,approach,update,shadows,state:id=>byId.get(id),
+    snapshot,apply,pick,blocked,approach,update,shadows,showStoreysThrough:batch.showStoreysThrough,state:id=>byId.get(id),
     get obstructed(){return obstructed;},
     dispose(){batch.dispose();group.removeFromParent();}};
 }

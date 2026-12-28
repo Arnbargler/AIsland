@@ -26,6 +26,7 @@ const contemporary={
   'pine':{surface:'home-siding-photo',color:0x355840},
   'ocean-blue':{surface:'home-siding-photo',color:0x366284,horizontal:true},
   'marine-teal':{surface:'home-siding-photo',color:0x25565d,horizontal:true},
+  'slate-blue':{surface:'home-siding-photo',color:0x698496},
   'pale-ash':{surface:'home-siding-photo',color:0xe6ba86},
   'apricot':{surface:'home-wood',color:0xee8b43},
   'persimmon':{surface:'home-wood',color:0xde621c},
@@ -101,7 +102,15 @@ export const HOME_EXTERIORS=freeze({
 });
 // A fixed exterior keeps its masonry even on authored placements. Leave
 // the random house schemes and their original seeded ordering untouched.
+// Each trim group keeps the stair panels, soffits, doors and railings
+// coordinated. They are selected once per placement, never per floor.
+const coastalTrim=[
+  ['sea-glass','honey-oak','blackened-bronze'],
+  ['terracotta','walnut-natural','smoked-bronze'],
+  ['slate-blue','pale-ash','ink-blue']
+];
 const fixedExteriors=freeze({
+  'coastal-stucco':trim('ivory-render','sea-glass','honey-oak','honey-oak','blackened-bronze'),
   'limestone-walnut':{
     ...trim('limestone-ashlar','walnut-natural','walnut-natural','honey-oak','blackened-bronze'),
     cover:'ink-seam',deck:'stain-walnut'
@@ -161,6 +170,11 @@ export function compileHomeFinishes(b,seed,authored={}){
   const roles={...palettes[palette]};
   if(fixed==='limestone-walnut'){
     roles.accent=roles.entry=walnut[windowHash(seed,b.id+':walnut-stain')%walnut.length];
+  }else if(fixed==='coastal-stucco'){
+    const [panel,wood,metal]=coastalTrim[windowHash(seed,b.id+':coastal-trim')%coastalTrim.length];
+    roles.accent=panel;
+    roles.deck=roles.door=roles.entry=wood;
+    roles.windowFrame=roles.windowSill=roles.fascia=metal;
   }else if(b.style&&!fixed&&!pinned)varyTrim(b,seed,roles);
   Object.assign(roles,roleOverrides);
   const windowOverrides=Object.hasOwn(authored,'windows')?authored.windows:{};
@@ -174,6 +188,7 @@ export function compileHomeFinishes(b,seed,authored={}){
     record(shellOverrides,['cladding','accent','entry','cover'],'shell');
     for(const [role,id] of Object.entries(shellOverrides)){
       if(!(role==='cover'?roofs:wallIds).includes(id))fail('shell.'+role);
+      if(fixed==='coastal-stucco'&&role==='cladding'&&id!==roles.cladding)fail('shell.'+role);
       if(fixed&&HOME_FINISHES[id].surface!==HOME_FINISHES[roles[role]].surface)fail('shell.'+role);
       roles[role]=id;
     }

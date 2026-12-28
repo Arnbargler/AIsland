@@ -55,16 +55,26 @@ test('worker can add apartments, reject invalid counts and remove apartments on 
   try{
     const base='http://127.0.0.1:'+s.address.port;
     const health=()=>fetch(base+'/health').then(r=>r.json());
-    assert.equal((await fetch(base+'/shared/small-apartments.js')).status,200);
-    const add=await s.command('reset',{config:{...cfg,residents:true,smallApartments:1}});
+    for(const file of ['small-apartments.js','cove.js','cove-shell.js'])
+      assert.equal((await fetch(base+'/shared/'+file)).status,200);
+    const add=await s.command('reset',{config:{...cfg,residents:true,smallApartments:2}});
     assert.ok(add.ok,add.error);
     const withApartments=await health();
-    assert.equal(withApartments.config.smallApartments,1);
-    assert.equal(withApartments.world.streets.buildings[0].recipe,'kiln-v1');
+    assert.equal(withApartments.config.smallApartments,2);
+    const {revision,streets:{buildings}}=withApartments.world;
+    assert.deepEqual(buildings.map(b=>b.recipe).sort(),['cove-v1','kiln-v1']);
+    for(const b of buildings){
+      const number=b.recipe==='cove-v1'?401:302;
+      const doorId=b.id+':unit:'+number+':door';
+      assert.ok((await s.command('set-door',{revision,doorId,held:true})).ok);
+      assert.ok((await health()).doors.open.includes(doorId));
+    }
     assert.equal((await s.command('reset',{config:{...cfg,smallApartments:-1}})).ok,false);
     assert.equal((await health()).world.revision,withApartments.world.revision);
     assert.ok((await s.command('reset',{config:cfg})).ok);
-    assert.equal((await health()).config.smallApartments,undefined);
+    const cleared=await health();
+    assert.equal(cleared.config.smallApartments,undefined);
+    assert.equal(cleared.doors,undefined);
     assert.ok((await s.command('verify')).ok);
   }finally{await s.close();}
 });
