@@ -11,7 +11,7 @@ export function compileDriveThrough(b,lot,edge,P){
   // lots need their own validated access guide rather than a guessed turn.
   if(edge.curved||Math.abs(b.right.x*tangent.dx+b.right.z*tangent.dz)<.99999)fail('requires aligned straight frontage');
   const R=P.lane+P.curb+P.verge+P.walk,setback=b.navigation.setback,zRoad=setback+R-P.lane/2;
-  const zEdge=setback+R-P.lane,x=d.trackX,r=4,accessR=7,back=-11.6;
+  const zEdge=setback+R-P.lane,x=d.trackX,r=d.turnRadius,accessR=d.accessRadius,back=d.backTurnZ;
   const xform=(u,v)=>({x:b.origin.x+b.right.x*u+b.front.x*v,z:b.origin.z+b.right.z*u+b.front.z*v});
   const local=[],cumulative=[];let length=0;
   function point(x,z,dx,dz){
@@ -23,8 +23,9 @@ export function compileDriveThrough(b,lot,edge,P){
   point(x+accessR,zRoad,-1,0);
   arc(x+accessR,zRoad-accessR,Math.PI/2,Math.PI,accessR);
   const down=zRoad-accessR;
-  line([x,down],[x,1.95],0,-1);const entryClear=length;
-  line([x,1.95],[x,d.orderZ+1.4],0,-1);const order=length;
+  const clearZ=Math.min(down,setback-VEHICLE_PROFILES.car.rear-.25);
+  line([x,down],[x,clearZ],0,-1);const entryClear=length;
+  line([x,clearZ],[x,d.orderZ+1.4],0,-1);const order=length;
   line([x,d.orderZ+1.4],[x,back],0,-1);
   arc(x-r,back,0,-Math.PI/2);
   line([x-r,back-r],[-x+r,back-r],-1,0);
@@ -34,9 +35,14 @@ export function compileDriveThrough(b,lot,edge,P){
   line([-x,setback-VEHICLE_PROFILES.car.front-.65],[-x,down],0,1);
   arc(-x-accessR,zRoad-accessR,0,Math.PI/2,accessR);
   const localMotion={poses:local,cumulative,length};
-  const paving=[rect(x-2.9,-19.5,x+4.5,setback),rect(-x-4.5,-19.5,-x+2.9,setback),rect(-x+2.9,-19.5,x-2.9,-11.25)];
+  const half=d.laneWidth/2,inner=x-half,outer=x+half,rearOuter=x+2.35,rear=d.rearPavementZ;
+  // Keep each straight lane narrow; only the entrance flare and rear
+  // turning pockets take extra asphalt. All three share the swept guide.
+  const paving=[rect(inner,rear,outer,setback),rect(-outer,rear,-inner,setback),
+    rect(x-2.2,-3.8,inner,setback),rect(outer,rear,rearOuter,-7),
+    rect(-rearOuter,rear,-outer,-7),rect(-inner,rear,inner,-11.1)];
   // Mouths use the original sidewalk pavement and flush driveway ramps.
-  const mouths=[rect(x-4.5,setback,x+4.5,zEdge),rect(-x-4.5,setback,-x+4.5,zEdge)];
+  const mouths=[rect(x-d.mouthInner,setback,x+d.mouthOuter,zEdge),rect(-x-d.mouthOuter,setback,-x+d.mouthInner,zEdge)];
   const asphalt=[...paving,...mouths,rect(-x-accessR-5,zEdge,x+accessR+5,setback+R)];
   // Verify padded car through every sampled pose and interpolation. No
   // private lane may rely on grass, the building or the opposite road lane.
@@ -55,7 +61,7 @@ export function compileDriveThrough(b,lot,edge,P){
     markings.push(polygon([arrow(-.95,-.13),arrow(.10,-.13),arrow(.10,.13),arrow(-.95,.13)]),
       polygon([arrow(.10,-.49),arrow(1.05,0),arrow(.10,.49)]));
   }
-  const shape=worldRect(rect(-x-4.5,-19.5,x+4.5,setback));
+  const shape=worldRect(rect(-rearOuter,rear,rearOuter,setback));
   for(const r of paving)if(!fits(worldRect(r),lot.bounds))fail('pavement outside lot');
   for(const [i,p] of [[1,motion.poses[0]],[-1,motion.poses.at(-1)]]){
     const s=buildingStation-lot.side*i*(x+accessR),q=edge.at(s,lot.side*P.lane/2);
@@ -67,7 +73,7 @@ export function compileDriveThrough(b,lot,edge,P){
     if(overlap(hull,b.bounds)||objects.some(o=>overlap(hull,o)))fail('sweep intersects building or kiosk');
   }
   const drives=mouths.map((m,i)=>{
-    const u=i?-x:x,mid=buildingStation-lot.side*u,s0=mid-4.5,s1=mid+4.5;
+    const u=i?-x:x,mid=buildingStation-lot.side*u,a=buildingStation-lot.side*m.minX,c=buildingStation-lot.side*m.maxX,s0=Math.min(a,c),s1=Math.max(a,c);
     if(s0<edge.startReach+P.approachTaper||s1>edge.length-edge.endReach-P.approachTaper)fail('junction clearance');
     const at=(s,t)=>{const {x,z}=edge.at(s,t*lot.side);return {x,z};};
     const parts=edge.strips(s0,P.lane*lot.side,s1,R*lot.side),walkParts=edge.strips(s0,(R-P.walk)*lot.side,s1,R*lot.side);

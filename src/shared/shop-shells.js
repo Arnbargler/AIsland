@@ -203,13 +203,15 @@ export function shopShell(style){
     // asymmetric mono-pitch weather cap; all parts share the normal cutaway.
     part('left-wing',stone,-half,head,-depth,-1.15,3.74,.02,{roof:true});
     part('left-coping',metal,-half-.07,3.74,-depth-.07,-1.08,3.85,.09,{roof:true});
-    part('tower-left',clay,-1.15,head,-.22,.40,4.55,.12,{roof:true});
-    part('tower-right',clay,2.55,head,-.22,half,5.30,.12,{roof:true});
-    part('tower-infill',metal,.40,head,-.20,2.55,4.60,.11,{roof:true});
-    part('tower-main',clay,-1.15,head,-1.65,half,4.52,-.23,{roof:true});
-    part('tower-front-gable',clay,-1.15,4.52,-.22,half,5.72,.12,{kind:'gable-end',axis:'z',end:1,mono:true,riseRight:true,apex:half,lowLeft:4.52,lowRight:5.72,roof:true});
-    part('tower-back-gable',clay,-1.15,4.52,-1.65,half,5.72,-1.61,{kind:'gable-end',axis:'z',end:-1,mono:true,riseRight:true,apex:half,lowLeft:4.52,lowRight:5.72,roof:true});
-    part('tower-roof',metal,-1.65,4.44,-1.85,half+.43,5.80,.45,{kind:'gable',axis:'z',mono:true,riseRight:true,apex:half+.43,lowRight:5.80,thickness:.16,roof:true});
+    part('tower-main',clay,-1.15,head,-1.65,half,4.52,.12,{roof:true});
+    part('tower-high-side',clay,half-.22,4.52,-1.65,half,5.72,.12,{roof:true});
+    const infill={kind:'gable-end',axis:'z',mono:true,riseRight:true,apex:half,lowLeft:4.52,lowRight:4.52,roof:true};
+    part('tower-front-gable',clay,-1.15,4.52,-.22,half,5.72,.12,{...infill,end:1});
+    part('tower-back-gable',clay,-1.15,4.52,-1.65,half,5.72,-1.61,{...infill,end:-1});
+    const pitch={kind:'gable',axis:'z',mono:true,riseRight:true,apex:half+.43,lowRight:5.80,thickness:.16,roof:true};
+    part('tower-roof',metal,-1.65,4.44,-1.85,half+.43,5.80,.45,pitch);
+    // Actual down-facing underside; keep the roof material front-sided.
+    part('tower-soffit',metal,-1.65,4.44,-1.85,half+.43,5.80,.45,{...pitch,soffit:true});
     part('sign-panel',metal,-.90,3.17,.13,5.76,4.36,.18,{roof:true});
     sign(2.43,3.28,.19,6.32,.92);
     // Original three-dimensional burger badge above the fascia.
@@ -235,9 +237,6 @@ export function shopShell(style){
     part('menu-case',metal,6.58,1.05,-5.16,7.19,2.37,-4.37,{solid:true});
     part('menu-art','burger-menu',6.66,1.14,-5.17,7.21,2.28,-4.36,{kind:'side-sign',side:1,lightingRoom:'shop'});
     part('speaker',metal,6.97,0,-3.60,7.24,1.27,-3.34,{solid:true});
-    for(const [id,x,u] of [['left',-half+.22,.8],['right',3.0,half-.22]])
-      part('kitchen-partition-'+id,'interior-wall',x,0,-7.43,u,head,-7.25,{solid:true,lightingInterior:true});
-    part('kitchen-header','interior-wall',.8,2.32,-7.43,3.0,head,-7.25,{lightingInterior:true});
   }else{
     // The raised entrance volume and the flat shop roof share one
     // cutaway. The stepped parapet continues along the left elevation.
@@ -280,6 +279,6 @@ export function shopShell(style){
   const rooms=style==='maple'||style==='burger'?[{id:'shop',minX:-half,maxX:half,minZ:-7.34,maxZ:0},{id:'kitchen',minX:-half,maxX:half,minZ:-depth,maxZ:-7.34}]:undefined;
   return {width,depth,height,ceilingHeight,door,parts,porchLights,...(rooms?{rooms}:{}),
     lightControls:[{room:'shop',label:rooms?'Dining':'Shop',...plate(left-.16),ceilings},
-      ...(rooms?[{room:'kitchen',label:'Kitchen',x:3.20,z:-7.455,normal:[0,-1],approach:[3.20,-8.28],ceilings:[[-3.25,-8.65],[2.85,-8.65]]}]:[])],
+      ...(rooms?[{room:'kitchen',label:'Kitchen',...(style==='burger'?{x:half-.225,z:-8.65,normal:[-1,0],approach:[4.8,-8.65]}:{x:3.20,z:-7.455,normal:[0,-1],approach:[3.20,-8.28]}),ceilings:[[-3.25,-8.65],[2.85,-8.65]]}]:[])],
     porchControl:plate(right+.16)};
 }

@@ -261,8 +261,9 @@ function buildingClose(kind,view='front'){
     camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
   }else if(b.driveThrough){
     // Show the building and both private driveways together.
-    controls.target.set(x-f.x*5.5,1.0,z-f.z*5.5);
-    camera.position.set(x+28*f.x+11*r.x,18,z+28*f.z+11*r.z);
+    controls.target.set(x-f.x*6,1.0,z-f.z*6);
+    const distance=b.driveThrough.width;
+    camera.position.set(x+distance*f.x+distance*.4*r.x,distance*.68,z+distance*f.z+distance*.4*r.z);
   }else{
     const shop=kind==='shop',lift=b.stairs?1.7:0;
     const distance=Math.max(shop?9:10+lift*1.55,width*(shop?1.15:.94)/Math.min(1.3,camera.aspect));

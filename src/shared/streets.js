@@ -1,5 +1,5 @@
 import {compileDriveThrough} from './drive-through.js';
-import {compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
+import {BUILDING_CATALOG,MEDIUM_SHOPS,compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
 import {translated,hasMarkedCrossings} from './junctions.js';
 import {roadPath,roadPorts,junctionReach,laneSamples,arm,sampledRoad} from './road-path.js';
 import {rect,polygon,oriented,overlap,fits as inside,contains,unit,worldPoint,convex} from './planar.js';
@@ -136,7 +136,8 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
   if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads,extraWidth);
   else if(curvedRoads&&n>=4)roadFrames=generateCurvedBlocks(nodes,edges,lots,n,size);
   // Reserve full-size destination parcels before allocating any buildings.
-  const driveSites=Math.floor(mediumShops/2)?reserveDestinationLots(nodes,edges,lots,size,Math.floor(mediumShops/2),roadFrames):[];
+  const destination=MEDIUM_SHOPS.map(d=>BUILDING_CATALOG[d.id]).find(r=>r.driveThrough),destinationCount=Math.floor(mediumShops/MEDIUM_SHOPS.length);
+  const driveSites=destinationCount?reserveDestinationLots(nodes,edges,lots,size,destinationCount,roadFrames,destination.driveThrough):[];
   const result={profile:'main-street-v2',nodes,edges,lots};
   if(shops||mediumShops)result.buildings=selectShopPlacements(result,shops,P,roadFrames,shopRandom,mediumShops,extraWidth,driveSites);
   if(homes||mediumHomes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random,mediumHomes,extraWidth)];
@@ -145,7 +146,8 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
 
 // New wide/deep lots replace only unassigned overlapping parcels. Roads,
 // existing authored lot validation and reserved building sites stay unchanged.
-function reserveDestinationLots(nodes,edges,lots,size,count,frames){
+function reserveDestinationLots(nodes,edges,lots,size,count,frames,fit){
+  const curbReach=fit.trackX+fit.mouthOuter;
   if(!frames){
     const byNode=new Map(nodes.map(n=>[n.id,{...n,arms:new Map()}]));prepareJunctions(byNode,edges);
     frames=new Map(edges.map(raw=>{const e=edgeFrame(raw,byNode);e.a.arms.set(e.ports[0],e);e.b.arms.set(e.ports[1],e);return [e.id,e];}));
@@ -164,10 +166,12 @@ function reserveDestinationLots(nodes,edges,lots,size,count,frames){
   const shapes=new Map(lots.map(l=>[l.id,plotGeometry(l,frames.get(l.road)).bounds]));
   for(const {e,side,mid} of candidates){
     if(sites.length===count)break;
-    const l={id:e.id+'-destination-'+side+'-'+Math.round(mid*100),road:e.id,side,start:mid-14,width:28,depth:25};
+    const l={id:e.id+'-destination-'+side+'-'+Math.round(mid*100),road:e.id,side,start:mid-fit.width/2,width:fit.width,depth:fit.depth};
     const box=plotGeometry(l,e).bounds;
     if(!inside(box,bounds)||roadShapes.some(r=>overlap(r,box))||siteShapes.some(r=>overlap(r,box)))continue;
-    const removed=lots.filter(p=>overlap(shapes.get(p.id),box));
+    // The flared mouth extends along the public curb beyond the private
+    // parcel. Keep that small frontage buffer free of another driveway.
+    const removed=lots.filter(p=>overlap(shapes.get(p.id),box)||(p.road===e.id&&p.side===side&&p.start<mid+curbReach&&p.start+p.width>mid-curbReach));
     if(!removed.length||removed.some(p=>sites.includes(p.id)))continue;
     for(let i=lots.length-1;i>=0;i--)if(removed.includes(lots[i]))lots.splice(i,1);
     lots.push(l);shapes.set(l.id,box);sites.push(l.id);siteShapes.push(box);

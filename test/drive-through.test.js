@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {makeBuildingView} from '../src/client/building-view.js';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {generateWorld,compileWorld} from '../src/shared/world.js';
 import {lanePose} from '../src/server/traffic-lanes.js';
@@ -15,15 +17,44 @@ test('Burger World defines original modular fixtures and a validated private lan
   const w=generateWorld(config),original=generateWorld({...config,mediumShops:0,shops:0});
   assert.deepEqual(w,generateWorld(config));assert.deepEqual(w.streets.nodes,original.streets.nodes);assert.deepEqual(w.streets.edges,original.streets.edges);
   const g=compileWorld(w).streetGeometry,b=g.buildings.find(b=>b.recipe==='burger-world-v1'),site=g.driveThroughs[0],lot=g.lots.find(l=>l.id===b.lot);
-  assert.equal(g.driveThroughs.length,1);assert.equal(b.door.leaves,2);assert.equal(b.parking.length,0);
+  assert.equal(g.driveThroughs.length,1);
+  assert.equal(b.navigation.setback,2);assert.deepEqual([lot.frame.width,lot.frame.depth],[22,19]);
+  assert.equal(b.driveThrough.laneWidth,3.2);assert.ok(site.drives.every(d=>d.width<9));assert.equal(b.door.leaves,2);assert.equal(b.parking.length,0);
   assert.equal(b.slots.filter(s=>s.role==='dine').length,12);assert.deepEqual(b.slots.filter(s=>s.role==='work').map(s=>s.job).sort(),['cook','server','server']);
   assert.equal(b.lighting.circuits.length,3);
+  assert.equal(b.furniture.filter(f=>f.model==='order-counter-v1').length,2);
+  assert.equal(b.slots.filter(s=>s.role==='checkout').length,2);
+  assert.ok(!b.parts.some(p=>p.id.startsWith('kitchen-partition')||p.id==='kitchen-header'));
+  assert.ok(b.parts.some(p=>p.id==='tower-soffit'));
   assert.ok(site.entryClear<site.order&&site.order<site.pickup&&site.pickup<site.exitHold&&site.exitHold<site.motion.length);
   assert.equal(site.drives.length,2);assert.equal(g.markings.filter(r=>r.kind==='drive-through').length,8);assert.ok(site.markings.every(r=>site.paving.some(p=>fits(r,p))));assert.ok(site.paving.every(r=>fits(r,lot.bounds)&&!overlap(r,b.bounds)));
   for(const d of site.drives){assert.ok(!g.crossings.some(r=>overlap(r,d.bounds)));assert.ok(!g.lamps.some(l=>inRect(d.bounds,l.x,l.z)));}
   for(const id of ['burger-terracotta','burger-concrete','burger-metal','burger-menu'])assert.ok(b.parts.some(p=>p.material===id));
   const textures=buildBuildingTextures().manifest.materials;
   assert.equal(new Set(textures.filter(t=>t.id.startsWith('burger-')).map(t=>t.rgbSha256)).size,4);
+});
+test('Burger World has textured roof undersides and a closed triangular front, visible from below and outside',()=>{
+  const b=compileWorld(generateWorld(config)).streetGeometry.buildings.find(b=>b.recipe==='burger-world-v1');
+  const view=makeBuildingView([b],()=>{},undefined,{themeManaged:true});
+  try{
+    view.group.updateMatrixWorld(true);
+    const at=(x,y,z)=>new THREE.Vector3(b.origin.x+b.right.x*x+b.front.x*z,y,b.origin.z+b.right.z*x+b.front.z*z);
+    const under=new THREE.Raycaster(at(2.4,1.5,.34),new THREE.Vector3(0,1,0)).intersectObjects(view.roofs,false)[0];
+    assert.ok(under,'the overhang must show a down-facing roof polygon');
+    assert.equal(under.object.material.name,'burger-metal');assert.ok(under.face.normal.y<-.8);assert.ok(under.point.y>4.5&&under.point.y<5.8);
+    const front=new THREE.Vector3(-b.front.x,0,-b.front.z),gable=new THREE.Raycaster(at(5.25,5.23,3),front).intersectObjects(view.roofs,false)[0];
+    assert.ok(gable);assert.equal(gable.object.material.name,'burger-terracotta');assert.ok(gable.point.distanceTo(at(5.25,5.23,.12))<.01);
+  }finally{view.dispose();}
+});
+test('two cash registers, dining, cook and the relocated kitchen switch are physically reachable',()=>{
+  const k=new Kernel({...config,cars:0,buses:0}),g=k.world.streetGeometry,b=g.buildings.find(b=>b.recipe==='burger-world-v1');
+  const lot=g.lots.find(l=>l.id===b.lot),link=k.street.net.links.findIndex(l=>l.id===lot.id+':approach'),p=lot.sidewalkPort;
+  k.x[0]=k.prevX[0]=p.x;k.z[0]=k.prevZ[0]=p.z;k.walkLink[0]=link;k.grid.move(0,p.x,p.z);
+  for(const [id,position] of [...b.slots.map(s=>[s.id,s.position]),...b.lighting.switches.map(s=>[s.id,s.approach])])for(const target of [position,p]){
+    const before=k.arrivals;assert.ok(k.setTarget(k.id[0],target.x,target.z),id);
+    for(let t=0;t<3600&&k.arrivals===before;t++)k.step();
+    assert.equal(k.arrivals,before+1,id);assert.ok(Math.hypot(k.x[0]-target.x,k.z[0]-target.z)<.15,id);assert.ok(k.verify(),id);
+  }
 });
 test('drive-through service completes in real physical motion with stable vehicle ID, order and pickup timers',()=>{
   const k=new Kernel(config),t=k.traffic,d=t.driveThroughs,s=d.sites[0],v=t.vehicles[0];k.active[0]=0;d.visitChance=1;

@@ -141,14 +141,20 @@ export function shopInterior(style){
   if(style==='quick')return quick();
   if(style==='maple')return maple();
   if(style==='burger'){
-    const plan=maple(),furniture=plan.furniture.filter(f=>!['table-3','table-5','service'].includes(f.id)).map(f=>f.id==='fridge'?{...f,x:3.6,z:-10.35}:f.id==='kitchen'?{...f,z:-10.35}:f);
-    furniture.push(item('pickup','service-shelf-v1',-5.4,-8.7,1));
+    const plan=maple(),furniture=plan.furniture.filter(f=>!['table-3','table-5','service','host'].includes(f.id)).map(f=>f.id==='fridge'?{...f,x:3.6,z:-10.35}:f.id==='kitchen'?{...f,z:-10.35}:f);
+    furniture.push(item('pickup','pickup-landing-v1',-5.4,-9.0,1),
+      item('register-left','order-counter-v1',-4.30,-7.65),
+      item('register-right','order-counter-v1',-1.50,-7.65),
+      item('counter-landing','order-landing-v1',4.30,-7.65));
     const n=plan.navigation;
     n.nodes.find(p=>p.id==='inside').x=1.5;
+    for(const id of ['kitchen-main','kitchen-right'])n.nodes.find(p=>p.id===id).z=-8.75;
     n.links=n.links.filter(([a,b])=>b!=='kitchen-left');
     n.nodes.find(p=>p.id==='kitchen-left').x=3.6;n.nodes.find(p=>p.id==='kitchen-left').z=-9.15;
-    n.nodes.push({id:'pickup-worker',x:-4.4,z:-8.7},{id:'kitchen-rear',x:-2.6,z:-9.35});
-    n.links.push(['kitchen-main','pickup-worker',1.1],['kitchen-main','kitchen-rear',1.1],['kitchen-right','kitchen-left',1.05]);
+    n.nodes.push({id:'register-left-staff',x:-4.3,z:-8.65},{id:'register-right-staff',x:-1.5,z:-8.65},{id:'kitchen-rear',x:-2.6,z:-9.35},
+      {id:'order-left',x:-4.3,z:-6.7},{id:'order-right',x:-1.5,z:-6.7},{id:'kitchen-switch',x:4.8,z:-8.65});
+    n.links.push(['kitchen-main','register-right-staff',1.1],['register-right-staff','register-left-staff',1.1],['register-right-staff','kitchen-rear',1.0],
+      ['rear-left','order-left',.9],['rear-inner-left-back','order-right',.9],['kitchen-right','kitchen-left',1.05],['kitchen-right','kitchen-switch',.9]);
     return {...plan,furniture};
   }
   throw Error('Unknown shop interior '+style);

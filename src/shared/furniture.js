@@ -306,8 +306,20 @@ function serviceShelf(){
     ...[-.7,-.2,.3,.8].map((x,i)=>box('plates'+i,'porcelain',x-.14,.94,-.14,x+.14,1.02,.14))];
   return {id:'service-shelf-v1',movable:true,width:2.32,depth:.66,parts,slots:[{...slot('server','work',0,1,0,-1),job:'server'}]};
 }
+// Modular fast-food counter: join adjacent tops; reuse the checkout
+// register, but keep the deeper staff and customer positions clear.
+function orderCounter(register){
+  const src=base['checkout-v1'],parts=src.parts.filter(p=>register||['cabinet','counter'].includes(p.id)).map(p=>['cabinet','counter'].includes(p.id)?
+    {...p,minX:p.minX*1.4,maxX:p.maxX*1.4}:p);
+  return {id:register?'order-counter-v1':'order-landing-v1',movable:true,width:2.8,depth:.7,parts,slots:register?[
+    slot('guest','checkout',0,.95,0,-1),{...slot('server','work',0,-1.0,0,1),job:'server'}]:[]};
+}
+function pickupLanding(){
+  const model=serviceShelf();
+  return {...model,id:'pickup-landing-v1',width:model.width*.65,parts:model.parts.map(p=>({...p,minX:p.minX*.65,maxX:p.maxX*.65})),slots:[]};
+}
 const additions=[
-  coffeeCounter(),cafeTable(),restaurantTable(),hostCounter(),commercialKitchen(),serviceShelf(),windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
+  coffeeCounter(),cafeTable(),restaurantTable(),hostCounter(),commercialKitchen(),serviceShelf(),orderCounter(true),orderCounter(false),pickupLanding(),windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
   {...double,id:'double-bed-v2',slots:[slot('sleep-left','sleep',-1.31,.31,1,0),slot('sleep-right','sleep',1.31,.31,-1,0)]},
   ...[-1,1].map(d=>({...single,id:'single-'+(d<0?'left':'right')+'-v1',width:1.04,
     parts:single.parts.map(p=>({...p,minX:p.minX*1.04/1.35,maxX:p.maxX*1.04/1.35})),
