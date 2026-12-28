@@ -1,3 +1,4 @@
+import {compileDriveThrough} from './drive-through.js';
 import {compileBuildings,selectShopPlacements,selectHomePlacements} from './buildings.js';
 import {translated,hasMarkedCrossings} from './junctions.js';
 import {roadPath,roadPorts,junctionReach,laneSamples,arm,sampledRoad} from './road-path.js';
@@ -134,12 +135,46 @@ export function generateStreets(size,random,shops=0,homes=0,curvedRoads=false,ir
   const extraWidth=mediumHomes||mediumShops?new Map():undefined;
   if(irregularRoads&&n>=4)roadFrames=generateIrregularBlocks(nodes,edges,lots,n,size,random,curvedRoads,extraWidth);
   else if(curvedRoads&&n>=4)roadFrames=generateCurvedBlocks(nodes,edges,lots,n,size);
+  // Reserve full-size destination parcels before allocating any buildings.
+  const driveSites=Math.floor(mediumShops/2)?reserveDestinationLots(nodes,edges,lots,size,Math.floor(mediumShops/2),roadFrames):[];
   const result={profile:'main-street-v2',nodes,edges,lots};
-  if(shops||mediumShops)result.buildings=selectShopPlacements(result,shops,P,roadFrames,shopRandom,mediumShops,extraWidth);
+  if(shops||mediumShops)result.buildings=selectShopPlacements(result,shops,P,roadFrames,shopRandom,mediumShops,extraWidth,driveSites);
   if(homes||mediumHomes)result.buildings=[...(result.buildings??[]),...selectHomePlacements(result,homes,result.buildings,P,roadFrames,random,mediumHomes,extraWidth)];
   return result;
 }
 
+// New wide/deep lots replace only unassigned overlapping parcels. Roads,
+// existing authored lot validation and reserved building sites stay unchanged.
+function reserveDestinationLots(nodes,edges,lots,size,count,frames){
+  if(!frames){
+    const byNode=new Map(nodes.map(n=>[n.id,{...n,arms:new Map()}]));prepareJunctions(byNode,edges);
+    frames=new Map(edges.map(raw=>{const e=edgeFrame(raw,byNode);e.a.arms.set(e.ports[0],e);e.b.arms.set(e.ports[1],e);return [e.id,e];}));
+  }
+  const bounds={minX:-size/2,maxX:size/2,minZ:-size/2,maxZ:size/2},roadShapes=[...new Set([...frames.values()].flatMap(e=>[e.a,e.b]))].flatMap(nodeEnvelopes);
+  for(const e of frames.values())roadShapes.push(...e.strips(e.startReach,-R,e.length-e.endReach,R));
+  const sites=[],siteShapes=[],candidates=[];
+  for(const e of frames.values())if(!e.curved)for(const side of [-1,1]){
+    // Wide turning leads on both sides: no access near an intersection.
+    const lo=e.startReach+22,hi=e.length-e.endReach-22;
+    for(let mid=lo;mid<=hi+1e-6;mid+=44){
+      const p=e.at(mid,R*side);candidates.push({e,side,mid,rank:Math.hypot(p.x,p.z)});
+    }
+  }
+  candidates.sort((a,b)=>a.rank-b.rank||a.e.id.localeCompare(b.e.id)||a.side-b.side||a.mid-b.mid);
+  const shapes=new Map(lots.map(l=>[l.id,plotGeometry(l,frames.get(l.road)).bounds]));
+  for(const {e,side,mid} of candidates){
+    if(sites.length===count)break;
+    const l={id:e.id+'-destination-'+side+'-'+Math.round(mid*100),road:e.id,side,start:mid-14,width:28,depth:25};
+    const box=plotGeometry(l,e).bounds;
+    if(!inside(box,bounds)||roadShapes.some(r=>overlap(r,box))||siteShapes.some(r=>overlap(r,box)))continue;
+    const removed=lots.filter(p=>overlap(shapes.get(p.id),box));
+    if(!removed.length||removed.some(p=>sites.includes(p.id)))continue;
+    for(let i=lots.length-1;i>=0;i--)if(removed.includes(lots[i]))lots.splice(i,1);
+    lots.push(l);shapes.set(l.id,box);sites.push(l.id);siteShapes.push(box);
+  }
+  if(sites.length<count)error('not enough compatible drive-through lots; reduce medium shops or enlarge map');
+  return sites;
+}
 // A small, deterministic demonstration district. Only the generator decides
 // which roads bend; authored maps use exactly the same road/lot validation.
 function generateCurvedBlocks(nodes,edges,lots,n,size){
@@ -340,7 +375,7 @@ export function compileStreets(streets,bounds,seed=42){
     const a=frontage.get(key)??[];if(a.some(r=>raw.start<r.start+r.width-1e-7&&raw.start+raw.width>r.start+1e-7))error('lot frontage overlap '+l.id);a.push(raw);frontage.set(key,a);
   }
   const buildings=compileBuildings(Object.hasOwn(streets,'buildings')?streets.buildings:[],lots,ids,seed);
-  const byLot=new Map(buildings.map(b=>[b.lot,b])),driveways=[],parking=[];
+  const byLot=new Map(buildings.map(b=>[b.lot,b])),driveways=[],parking=[],driveThroughs=[];
   const driveByRoad=new Map(),access=[];
   for(const l of lots){
     const e=edges.get(l.road),b=byLot.get(l.id),nav=b?.navigation;
@@ -370,6 +405,16 @@ export function compileStreets(streets,bounds,seed=42){
       // Align the back edge with the actual door, not the road AABB.
       approach.from=l.roadFront;approach.to=l.entrance;approaches.push(approach);
     }else approaches.push(e.strips(mid-half,R*l.side,mid+half,(R+setback)*l.side)[0]);
+    if(b?.driveThrough){
+      const d=compileDriveThrough(b,l,e,P);driveThroughs.push(d);
+      for(const r of d.paving)surface('asphalt',r,'parking');
+      for(const r of d.markings)mark('drive-through',r);
+      for(const drive of d.drives){
+        const key=drive.road+':'+drive.side;
+        if(!driveByRoad.has(key))driveByRoad.set(key,[]);
+        driveByRoad.get(key).push(drive);driveways.push(drive);
+      }
+    }
     for(const stall of b?.parking??[]){
       // Bay coordinates are local to the shell. A side driveway can
       // offset that shell, and the pedestrian entrance can be off-centre.
@@ -538,7 +583,7 @@ export function compileStreets(streets,bounds,seed=42){
     ...sorted(nodes.values()).filter(n=>n.continuation).map(n=>{const j=n.continuation;return descriptor(j.world,0,j.world.length,{kind:'continuation',node:n.id,ports:j.ports,radius:j.radius});})];
   validateBuildingCorridors(buildings,pedestrian);
   // Freeze derived immutable output; no per-tick work and no Three.js types.
-  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,cornerPockets,approaches,buildings,driveways,parking,ribbons,pedestrian,vehicle};
+  const output={profile:P,envelopes:sorted(envelopes),surfaces,markings,lamps,lots,crossings,lanes,walks,cornerTriangles,cornerPockets,approaches,buildings,driveways,parking,driveThroughs,ribbons,pedestrian,vehicle};
   function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){for(const v of Object.values(o))freeze(v);Object.freeze(o);}return o;}
   return freeze(output);
 }

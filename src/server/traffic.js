@@ -1,3 +1,4 @@
+import {DriveThroughs} from './drive-through.js';
 import {inspectTraffic} from './traffic-inspection.js';
 import {buildDrivingLanes,lanePose,aheadPose,laneSegment,curvedAhead} from './traffic-lanes.js';
 export {lanePose} from './traffic-lanes.js';
@@ -77,6 +78,7 @@ export class Traffic {
       .sort((a,b)=>axisDist(a,this.center)-axisDist(b,this.center)||a.i-b.i||a.segment.start-b.segment.start);
     const preferred=this.distribution==='distributed'?pool:pool.slice(0,Math.min(pool.length,Math.max(12,total*3)));
     for(const name of types)this.spawn(name,preferred,pool);
+    this.driveThroughs=c.driveThroughs?.length?new DriveThroughs(this,c):null;
   }
   random(){
     let t=this.randomState=(this.randomState+0x6d2b79f5)>>>0;
@@ -86,6 +88,7 @@ export class Traffic {
   hotBytes(){return this.grid.head.byteLength+this.grid.next.byteLength+this.grid.prev.byteLength+this.grid.cell.byteLength+this.walkCross.byteLength+this.vehicles.length*WAIT_REASONS.length*4;}
   pose(v){return v.pose;}
   chooseTurn(v){
+    if(this.driveThroughs){v.drivePlan=null;v.driveSeen=null;}
     if(v.lane.loop){v.next=null;return;}
     let choices=v.lane.turns;if(!choices.length)throw Error('Lane has no validated continuation '+v.lane.id);
     // Test fleet stays broadly around the review area, not a passenger route.
@@ -147,7 +150,7 @@ export class Traffic {
   canWalk(i,x,z,nx,nz){
     const k=this.k,ci=this.walkCross[k.walkLink[i]];
     // Noncrossing corridors were compiled wholly outside swept road space.
-    if(ci<0)return true;
+    if(ci<0)return !this.driveThroughs||this.driveThroughs.walkClear(x,z,nx,nz);
     const c=this.crossings[ci],r=c.rect,enter=!inRect(r,x,z)&&segmentRect(x,z,nx,nz,r);
     if(enter){
       if(!c.requested)c.requested=k.id[i];
@@ -252,7 +255,8 @@ export class Traffic {
   }
   canWalkFree(i,x,z,nx,nz,record=false,egressVehicle=0){
     const k=this.k,f=k.free,l=k.street.net.links[k.walkLink[i]];
-    if(!f.outdoor(i))return true; // strict compiled doorway/interior
+    if(!f.outdoor(i))return true;
+    if(this.driveThroughs&&!this.driveThroughs.walkClear(x,z,nx,nz)){if(record)f.deny(i,'vehicle body');return false;} // strict compiled doorway/interior
     const id=k.id[i],admitted=this.egress.get(id);
     if(f.ordinary(i,x,z,nx,nz)&&!admitted&&!egressVehicle)return true; // proven non-road path, excluding cut-out asphalt
     // A live marked-crossing grant is still an actual protected region,
@@ -446,7 +450,7 @@ export class Traffic {
     // Oldest *eligible* requests first; independent compatible turns may
     // proceed together. No time-out grants, forced release or queue skipping.
     const requests=[];
-    for(const v of this.vehicles)if(v.phase==='lane'&&!v.grant&&!v.lane.loop){
+    for(const v of this.vehicles)if(v.phase==='lane'&&!v.grant&&!v.lane.loop&&!v.lane.site){
       const distance=v.lane.stops[v.name]-v.s;
       // Only terminal turnarounds use rolling admission. Two-port
       // joins are inside the lane and never request a grant.
@@ -518,8 +522,16 @@ export class Traffic {
       v.speed=0;return; // actual admitted pedestrian physically in a locked crossing
     }
     if(v.phase==='lane'){
+      const drive=this.driveThroughs,site=v.lane.site;
+      if(site){
+        limit=drive.serviceLimit(v);target=TURN_SPEED.car;
+      }else if(drive){
+        const choice=drive.candidate(v);
+        if(choice){limit=Math.max(0,choice.entry-v.s);if(limit<=EPS&&drive.enter(v)){v.speed=0;return;}}
+        limit=Math.min(limit,drive.roadLimit(v));
+      }
       const upcoming=!v.grant&&!v.lane.loop,enter=v.grant&&!v.grant.exiting;
-      if(upcoming)limit=Math.max(0,v.lane.stops[v.name]-v.s);
+      if(upcoming&&!site)limit=Math.min(limit,Math.max(0,v.lane.stops[v.name]-v.s));
       if(enter)target=TURN_SPEED[v.name];
       const leader=this.leaderDistance(v);
       if(leader<limit){limit=leader;if(leader<.15){this.recordBlock(v,'vehicle',v.leaderId,v.lane.id,'following-gap');this.wait(v,'leader');}}
@@ -551,7 +563,8 @@ export class Traffic {
       }
       if(v.phase==='lane'&&v.grant?.exiting&&v.s>=v.profile.rear+RELEASE_GAP-EPS)this.release(v);
       if(v.s>=cap-EPS){
-        if(turn){
+        if(v.lane.site){this.driveThroughs.leave(v);remaining=0;}
+        else if(turn){
           v.phase='lane';v.lane=turn.to;v.s=0;v.lane.occupants.add(v.slot);v.grant.exiting=true;this.statsData.turnsCompleted++;this.lastTurnTick=this.k.tick;this.chooseTurn(v);
         }else if(v.lane.loop){
           v.s=0; // same physical point/tangent; continuation of circular station
@@ -561,7 +574,7 @@ export class Traffic {
       }else if(d<=EPS)break;
     }
     if(travelled+EPS<v.speed*dt)v.speed=travelled/dt;
-    if(v.phase==='lane'&&!v.grant&&!v.lane.loop&&v.s>=v.lane.stops[v.name]-EPS){v.speed=0;if(!v.waitSince)v.waitSince=this.k.tick;}
+    if(v.phase==='lane'&&!v.grant&&!v.lane.loop&&!v.lane.site&&v.s>=v.lane.stops[v.name]-EPS){v.speed=0;if(!v.waitSince)v.waitSince=this.k.tick;}
   }
   byId(id){const v=this.vehicles[id-0x80000001];return v?.id===id?v:null;}
   inspect(id=0){return inspectTraffic(this,id,WAIT_REASONS);}
@@ -573,13 +586,13 @@ export class Traffic {
     return {distribution:this.distribution,centerVehicles,drivingLanes:this.lanes.length,loopLanes:this.lanes.filter(l=>l.loop).length,onBends,waitingOnBends,cars:this.vehicles.filter(v=>v.type===1).length,buses:this.vehicles.filter(v=>v.type===2).length,
       moving:this.vehicles.filter(v=>v.speed>.05).length,waiting:this.vehicleWaitingNow,pedestriansWaiting:this.pedWaitingNow,
       committed:this.vehicles.filter(v=>v.grant).length,
-      lastTurnSecondsAgo:this.lastTurnTick===null?null:(this.k.tick-this.lastTurnTick)/this.k.config.hz,...this.statsData};
+      lastTurnSecondsAgo:this.lastTurnTick===null?null:(this.k.tick-this.lastTurnTick)/this.k.config.hz,...this.statsData,...(this.driveThroughs?{driveThrough:this.driveThroughs.stats()}: {})};
   }
-  digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next?.id??null,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason,...(this.k.free?[v.lastWaitBlockerId,v.lastWaitBlockerKind]:[])]),...(this.k.free?[[...this.egress].map(([id,set])=>[id,[...set]])]:[])];}
+  digest(){return [this.randomState,this.vehicles.map(v=>[v.id,v.type,v.lane.id,v.phase,v.s,v.pose.x,v.pose.z,v.pose.dx,v.pose.dz,v.speed,v.next?.id??null,v.grant?.turn.id,v.grant?.exiting,v.waitSince,v.stoppedTicks,v.waitReason,...(this.k.free?[v.lastWaitBlockerId,v.lastWaitBlockerKind]:[])]),...(this.k.free?[[...this.egress].map(([id,set])=>[id,[...set]])]:[]),...(this.driveThroughs?[this.driveThroughs.digest()]:[])];}
   verify(){
     const ids=new Set(),k=this.k;
     for(const v of this.vehicles){
-      if(ids.has(v.id)||!Number.isFinite(v.s)||!Number.isFinite(v.speed)||v.speed<0||(v.lane.loop?!!v.next||!!v.grant:!v.next||!v.lane.turns.includes(v.next)))return false;ids.add(v.id);
+      if(ids.has(v.id)||!Number.isFinite(v.s)||!Number.isFinite(v.speed)||v.speed<0||(v.lane.loop||v.lane.site?!!v.next||!!v.grant:!v.next||!v.lane.turns.includes(v.next)))return false;ids.add(v.id);
       const t=v.phase==='turn'?v.grant?.turn:null;
       if(v.phase==='turn'&&(!t||v.grant.exiting))return false;
       const cap=t?t.motion.length:v.lane.length;
@@ -607,6 +620,6 @@ export class Traffic {
       if(!ids.size)return false;
       for(const id of ids)if(![...this.egress.get(id)?.values()??[]].includes(owner))return false;
     }
-    return true;
+    return !this.driveThroughs||this.driveThroughs.verify();
   }
 }

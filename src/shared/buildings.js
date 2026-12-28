@@ -43,6 +43,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
     if(recipe.style)b.style=recipe.style;
     if(recipe.job)b.job=recipe.job;
     if(recipe.size)b.size=recipe.size;
+    if(recipe.driveThrough)b.driveThrough=recipe.driveThrough;
     if(recipe.kind==='shop'&&recipe.rooms)b.rooms=recipe.rooms;
     const offset=recipe.offsetX??0;
     if(offset){
@@ -103,7 +104,7 @@ export function compileBuildings(placements,lots,ids,seed=42){
 }
 // Keep shopping near the town centre. A separate seeded draw avoids
 // changing the home mix when the shop catalogue changes.
-export function selectShopPlacements(streets,count,profile,roadFrames,random,mediumCount=0,extraWidth){
+export function selectShopPlacements(streets,count,profile,roadFrames,random,mediumCount=0,extraWidth,driveSites=[]){
   if(!Number.isInteger(count)||count<0||count>MAX_TEST_SHOPS||!Number.isInteger(mediumCount)||mediumCount<0||mediumCount>MAX_TEST_MEDIUM_SHOPS)fail('shop count');
   if(!count&&!mediumCount)return [];
   const nodes=new Map(streets.nodes.map(n=>[n.id,n])),roads=new Map(streets.edges.map(e=>[e.id,e]));
@@ -133,7 +134,14 @@ export function selectShopPlacements(streets,count,profile,roadFrames,random,med
     placements.push({id:'shop-'+l.id,lot:l.id,recipe:r.id,furniture:r.furniture.map(p=>({...p}))});
   }
   }
-  placeGroup(MEDIUM_SHOPS,mediumCount);
+  for(const id of driveSites){
+    const i=candidates.findIndex(({l})=>l.id===id);
+    if(i<0)fail('missing destination parcel '+id);
+    const [{l}]=candidates.splice(i,1),r=MEDIUM_SHOPS.map(d=>BUILDING_CATALOG[d.id]).find(r=>r.driveThrough);
+    if(l.width<r.fit.width||l.depth<r.fit.depth)fail('destination lot too small '+id);
+    placements.push({id:'shop-'+l.id,lot:l.id,recipe:r.id,furniture:r.furniture.map(p=>({...p}))});
+  }
+  placeGroup(MEDIUM_SHOPS.filter(d=>!BUILDING_CATALOG[d.id].driveThrough),mediumCount-driveSites.length);
   placeGroup(SMALL_SHOPS,count);
   return placements;
 }

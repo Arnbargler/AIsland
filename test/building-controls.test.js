@@ -87,7 +87,7 @@ test('next home visits only the selected design, wraps and resets on a new selec
 
 test('shop design picker follows all shop counts and drops an unavailable selection',()=>{
   const {ui,shopStyle}=controls(),bakery={recipe:'bakery-v1'},willow={recipe:'willow-foods-v1'};
-  assert.deepEqual(ui.installShops([willow,bakery,willow]),[['Bakery',1],['Willow Foods',2],['Roast King',0],['Quick Mart',0],['Maple Table',0]]);
+  assert.deepEqual(ui.installShops([willow,bakery,willow]),[['Bakery',1],['Willow Foods',2],['Roast King',0],['Quick Mart',0],['Maple Table',0],['Burger World',0]]);
   assert.equal(shopStyle.value,bakery.recipe);
   shopStyle.value=willow.recipe;
   ui.installShops([bakery]);

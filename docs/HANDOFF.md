@@ -1,6 +1,12 @@
 # Handoff — 2026-12-27
 
-## Current milestone — [Quick Mart and Maple Table](SMALL_SHOPS.md)
+## Current milestone — [Burger World and drive-through](SMALL_SHOPS.md)
+
+Pull and restart Colossus, then hard-refresh Thinker. Select Burger World in G → Shop design for the 12 × 11 m Modern Pavilion on a 28 × 25 m lot. New terracotta panel, warm concrete, dark metal and menu textures share the enlarged atlas. It has 12 dining places, three staff jobs, automatic front doors and separate dining, kitchen and exterior circuits. The 16 light slots and 12 m radius stay unchanged. No new runtime dependency.
+
+The private one-way lane uses the existing swept vehicle solver. A passing car can enter, order, collect and merge back into the same road lane. The real-time service waits are temporary stand-ins; there is no food economy or vehicle ownership. Full entrances are passed and pedestrian occupancy prevents entry. The exit reserves a safe road gap and sidewalk crossing before the car starts moving. B traffic counters and V diagnostics track each stage. There are no forced recoveries. Default seed 42 retains 100 shops (90 small, five Maple Table, five Burger World), 500 homes and 1,801 beds; 214 marked parking spaces. Use 4 small and 2 medium shops for all six designs. Regenerate the city for the new sites. Sustained traffic and GPU performance still need a Thinker run.
+
+## Earlier milestone — [Quick Mart and Maple Table](SMALL_SHOPS.md)
 
 Pull and restart Colossus, then hard-refresh Thinker. Quick Mart is a 9 × 8.5 m walk-up convenience store with automatic double doors, stock displays, checkout and one clerk. Maple Table is the first medium shop: 12 × 10 m, four parking bays, five tables with four individually claimable dining positions apiece, host counter, separate kitchen, two servers and cook. Kitchen, dining and exterior fixtures have separate switches. Existing furniture, light budgets, road traffic and door systems are reused. Sim dining is a timed physical activity, not a food-service economy or seated animation.
 

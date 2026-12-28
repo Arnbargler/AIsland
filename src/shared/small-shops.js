@@ -9,15 +9,17 @@ export const SMALL_SHOPS=Object.freeze([
   Object.freeze({id:'quick-mart-v1',name:'Quick Mart',style:'quick',job:'convenience-clerk',frontSetback:2.4})
 ]);
 export const MEDIUM_SHOPS=Object.freeze([
-  Object.freeze({id:'maple-table-v1',name:'Maple Table',style:'maple',job:'server',frontSetback:6.5,parkingX:[-6.90,-3.98,1.08,4.0],size:'medium'})
+  Object.freeze({id:'maple-table-v1',name:'Maple Table',style:'maple',job:'server',frontSetback:6.5,parkingX:[-6.90,-3.98,1.08,4.0],size:'medium'}),
+  Object.freeze({id:'burger-world-v1',name:'Burger World',style:'burger',job:'server',frontSetback:5,size:'medium',driveThrough:true})
 ]);
 export function smallShopRecipes(){
-  return [...SMALL_SHOPS,...MEDIUM_SHOPS].map(({id,name,style,job,frontSetback,parkingX,size='small'})=>{
+  return [...SMALL_SHOPS,...MEDIUM_SHOPS].map(({id,name,style,job,frontSetback,parkingX,size='small',driveThrough})=>{
     const shell=shopShell(style),side=.4,back=.6;
     const fit={width:Math.max(shell.width+2*(side+.4),parkingX?2*(Math.max(...parkingX.map(x=>Math.max(Math.abs(x),Math.abs(x+2.9))))+.4):0),depth:frontSetback+shell.depth+back+.4,side,back,projection:1.2};
     const parking=(parkingX??(style==='willow'?[-1.4,1.7]:[])).map((x,i)=>({
       id:parkingX?'bay-'+i:i?'right':'left',minX:x,maxX:x+2.9,minZ:1.15,maxZ:6.35
     }));
-    return {id,name,job,size,kind:'shop',fit,frontSetback,parking,...shell,...shopInterior(style)};
+    if(driveThrough)Object.assign(fit,{width:28,depth:25,back:.35,projection:frontSetback});
+    return {id,name,job,size,kind:'shop',fit,frontSetback,parking,...(driveThrough?{driveThrough:{width:28,depth:25,orderZ:-4.6,pickupZ:-7.6,trackX:9}}:{}),...shell,...shopInterior(style)};
   });
 }

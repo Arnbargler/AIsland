@@ -14,7 +14,7 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 | Layout / map | Streets, 1,000 x 1,000 m, seed 42; irregular streets and curved-road district on |
 | Residents | 1,000; names, personalities, home and job assignments enabled |
 | Homes | 350 [small](PHASE3_HOMES.md) + 150 [medium](MEDIUM_HOUSES.md), 1,801 bed spaces on seed 42 |
-| [Shops](SMALL_SHOPS.md) | 90 small + 10 medium (Maple Table) |
+| [Shops](SMALL_SHOPS.md) | 90 small + 10 medium (Maple Table and Burger World) |
 | Test cars / buses | 500 / 50 |
 | Traffic distribution | Distributed |
 | Live shop activities | On |
@@ -33,7 +33,7 @@ G → Angled junction, Dead end or Curved street focuses the new geometry. G →
 
 G server settings can change building counts, population, traffic and features and reset the city. Combined home limit is 500, small shop limit 100, medium shop limit 50, each subject to actual compatible lot supply; invalid/unspawnable maps fail with the validation error and do not replace the live world. They are test counts, not a guarantee that every map size/seed can fit all 600 buildings or run at target frame/tick rates. The sliders and numeric fields in **Buildings on reset** apply together with Reset simulation.
 
-With no explicit layout, individual flags or environment values override the city preset (CLI first), e.g. `npm start -- --homes=100 --shops=20 --cars=100`. Specifying either house count replaces the preset mix. For example, `--homes=4 --medium-homes=4` shows all eight designs on seed 42. Specifying either shop count replaces the preset mix. Use `--shops=4 --medium-shops=1` for all five designs. Setting both counts to zero implicitly disables default live shop activities; explicitly requesting those activities with zero shops still rejects.
+With no explicit layout, individual flags or environment values override the city preset (CLI first), e.g. `npm start -- --homes=100 --shops=20 --cars=100`. Specifying either house count replaces the preset mix. For example, `--homes=4 --medium-homes=4` shows all eight designs on seed 42. Specifying either shop count replaces the preset mix. Use `--shops=4 --medium-shops=2` for all six designs. Setting both counts to zero implicitly disables default live shop activities; explicitly requesting those activities with zero shops still rejects.
 
 **Explicit layouts opt out of the full-city preset**, keeping historical small fixtures and their command-line meanings:
 

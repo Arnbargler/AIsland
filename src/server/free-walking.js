@@ -72,6 +72,7 @@ export class FreeWalking{
   ordinary(i,x,z,nx,nz,inside){
     const k=this.k,l=k.street.net.links[k.walkLink[i]];
     return l.kind!=='crossing'&&(inside??walkSegment(l,x,z,nx,nz))&&
+      !k.traffic?.driveThroughs?.near(x,z,nx,nz)&&
       (!this.cornerLinks[k.walkLink[i]]||!this.space.roadCornerHit(x,z,nx,nz));
   }
   veto(i){return this.k.walkVetoTick[i]===this.k.tick?vetoNames[this.k.walkVeto[i]-1]:null;}

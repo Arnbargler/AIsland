@@ -140,5 +140,16 @@ export function shopInterior(style){
   if(style==='roast')return roast();
   if(style==='quick')return quick();
   if(style==='maple')return maple();
+  if(style==='burger'){
+    const plan=maple(),furniture=plan.furniture.filter(f=>!['table-3','table-5','service'].includes(f.id)).map(f=>f.id==='fridge'?{...f,x:3.6,z:-10.35}:f.id==='kitchen'?{...f,z:-10.35}:f);
+    furniture.push(item('pickup','service-shelf-v1',-5.4,-8.7,1));
+    const n=plan.navigation;
+    n.nodes.find(p=>p.id==='inside').x=1.5;
+    n.links=n.links.filter(([a,b])=>b!=='kitchen-left');
+    n.nodes.find(p=>p.id==='kitchen-left').x=3.6;n.nodes.find(p=>p.id==='kitchen-left').z=-9.15;
+    n.nodes.push({id:'pickup-worker',x:-4.4,z:-8.7},{id:'kitchen-rear',x:-2.6,z:-9.35});
+    n.links.push(['kitchen-main','pickup-worker',1.1],['kitchen-main','kitchen-rear',1.1],['kitchen-right','kitchen-left',1.05]);
+    return {...plan,furniture};
+  }
   throw Error('Unknown shop interior '+style);
 }

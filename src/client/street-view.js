@@ -15,7 +15,7 @@ export const darknessStep=value=>Math.round(Math.min(1,Math.max(0,Number(value))
 export const lampThreshold=id=>.22+(windowHash(0,id)%16)*.03;
 export const streetPower=(darkness,start)=>THREE.MathUtils.smoothstep(darkness,start,start+.24);
 
-const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7,parking:0xd6d1c4};
+const painted={centre:0xc9a856,stop:0xd7d3c7,crossing:0xd7d3c7,parking:0xd6d1c4,'drive-through':0xd6d1c4};
 const fallback={asphalt:0x48494a,'sidewalk-brick':0x99604d,'sidewalk-concrete':0xb5b5b2,'curb-concrete':0xa6a299,grass:0x596f3f};
 export function makeAtlasLoader(manifestUrl,atlasUrl,analyzeTile){
   let atlasPromise;return function loadAtlas(){
@@ -159,7 +159,7 @@ export function makeStreetView(world,onTextureStatus=()=>{},atlasLoader=loadAtla
     for(const r of rects)for(const p of relief.clipRect(r))top(g,p,offset);
     const mesh=meshOf(g,material);group.add(mesh);return mesh;
   }
-  for(const kind of ['centre','stop','crossing',...(c.parking.length?['parking']:[])])
+  for(const kind of ['centre','stop','crossing',...(c.parking.length?['parking']:[]),...(c.driveThroughs?.length?['drive-through']:[])])
     overlay(c.markings.filter(r=>r.kind===kind),new THREE.MeshLambertMaterial({name:kind+'-paint',color:painted[kind]}),.006);
   const occupied=new Set(c.buildings.map(b=>b.lot));
   const boundaries=overlay(c.lots.flatMap(l=>patches(l.bounds,.12)),new THREE.MeshLambertMaterial({name:'lot-boundary',color:0xaaa08a}),.004);

@@ -93,9 +93,9 @@ function copyPixel(from,fx,fy,to,tx,ty) {
   const a=(fy*from.width+fx)*3,b=(ty*to.width+tx)*3;
   to.data[b]=from.data[a];to.data[b+1]=from.data[a+1];to.data[b+2]=from.data[a+2];
 }
-export function packAtlas(tiles,padding) {
+export function packAtlas(tiles,padding,columns) {
   if(!tiles.length)throw Error('No materials');
-  const size=tiles[0].image.width,cell=size+2*padding,cols=Math.ceil(Math.sqrt(tiles.length)),rows=Math.ceil(tiles.length/cols);
+  const size=tiles[0].image.width,cell=size+2*padding,cols=columns??Math.ceil(Math.sqrt(tiles.length)),rows=Math.ceil(tiles.length/cols);
   const image=raster(cols*cell,rows*cell);
   const regions=tiles.map((t,i)=>{
     const x=(i%cols)*cell+padding,y=Math.floor(i/cols)*cell+padding;
@@ -129,7 +129,7 @@ const FONT={
  '.':['00000','00000','00000','00000','00000','00110','00110'], '-':['00000','00000','00000','11111','00000','00000','00000'],
  ' ':['00000','00000','00000','00000','00000','00000','00000']
 };
-function label(image,x,y,text,scale=2,color=[232,233,230]) {
+export function label(image,x,y,text,scale=2,color=[232,233,230]) {
   for(const ch of text.toUpperCase()){
     const glyph=FONT[ch]||FONT[' '];
     for(let gy=0;gy<7;gy++)for(let gx=0;gx<5;gx++)if(glyph[gy][gx]==='1')

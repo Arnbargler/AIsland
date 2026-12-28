@@ -30,10 +30,10 @@ position and porch fixture positions independently of roof or door shape.
 Small houses use the plain `writing-desk-v1`. The reading desks retain
 the green banker's lamp for other designs and existing authored placements.
 Older bungalow and cottage plans retain their table globe and single porch
-light. The bakery has two ceiling fixtures; Willow Foods, Roast King and Quick Mart each have three. Maple Table has three dining-room and two kitchen fixtures.
+light. The bakery has two ceiling fixtures; Willow Foods, Roast King and Quick Mart each have three. Maple Table and Burger World each have three dining-room and two kitchen fixtures.
 Each small shop has a single indoor switch, initially on, and a separate switch
 for its two exterior sconces, initially off. The plates flank the shop door
-on the inside. Maple Table has independent dining-room and kitchen circuits, with the kitchen plate on the partition, plus the same separate exterior circuit. The shop plan supplies the spot positions in `ceilings`.
+on the inside. Maple Table and Burger World have independent dining-room and kitchen circuits, with the kitchen plate on the partition, plus the same separate exterior circuit. The shop plan supplies the spot positions in `ceilings`.
 Each shop sign reads that room’s existing fixture power mask. Its lettering
 glows with the interior switch without allocating another shadow slot.
 Unit-scoped IDs distinguish

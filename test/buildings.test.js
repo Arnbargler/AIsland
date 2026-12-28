@@ -134,8 +134,8 @@ test('1k walkers, 20 vehicles and six shops retain mixed traffic and genuine vis
 test('photoreal grocery sources retain interior pixels and prepare exact wrap edges at the original material budget',()=>{
   const sheet=loadProduceSheet(),atlas=buildBuildingTextures();
   assert.equal(sheet.width,512);assert.equal(sheet.height,512);
-  assert.equal(atlas.manifest.atlas.width,864);assert.equal(atlas.manifest.atlas.height,864);
-  assert.equal(atlas.manifest.atlas.paddingPixels,16);assert.equal(atlas.manifest.materials.length,9);
+  assert.equal(atlas.manifest.atlas.width,864);assert.equal(atlas.manifest.atlas.height,1440);
+  assert.equal(atlas.manifest.atlas.paddingPixels,16);assert.equal(atlas.manifest.materials.length,13);
   const hashes=new Set();
   for(const [i,id] of PRODUCE_MATERIALS.entries()){
     const tile=produceTile(id,256,sheet),m=atlas.manifest.materials.find(m=>m.id===id),r=m.atlasRegionPx;

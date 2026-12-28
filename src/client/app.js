@@ -259,6 +259,10 @@ function buildingClose(kind,view='front'){
     const base=upper?STOREY_HEIGHT:0;
     controls.target.set(x-f.x*depth*.56,base+.5,z-f.z*depth*.56);
     camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
+  }else if(b.driveThrough){
+    // Show the building and both private driveways together.
+    controls.target.set(x-f.x*5.5,1.0,z-f.z*5.5);
+    camera.position.set(x+28*f.x+11*r.x,18,z+28*f.z+11*r.z);
   }else{
     const shop=kind==='shop',lift=b.stairs?1.7:0;
     const distance=Math.max(shop?9:10+lift*1.55,width*(shop?1.15:.94)/Math.min(1.3,camera.aspect));
@@ -846,6 +850,7 @@ function updateUI(){
       ...(v.drivingLanes!==undefined?[['Driving lanes / closed loops',v.drivingLanes+' / '+v.loopLanes],['Vehicles on bends / stopped',v.onBends+' / '+v.waitingOnBends]]:[]),
       ['Committed turns / completed',v.committed+' / '+v.turnsCompleted],['Turn grants / compatible',v.grants+' / '+v.compatibleGrants],
       ['Alternate turns granted',v.alternateTurns??0],['Last turn completed',v.lastTurnSecondsAgo==null?'None yet':fmt(v.lastTurnSecondsAgo,1)+' s ago'],
+      ...(v.driveThrough?[['Drive-throughs / visiting',v.driveThrough.sites+' / '+v.driveThrough.visiting],['Drive-through entries / orders',v.driveThrough.entered+' / '+v.driveThrough.ordered],['Drive-through pickups / completed',v.driveThrough.collected+' / '+v.driveThrough.completed],['Drive-through merge wait steps',v.driveThrough.mergeWaitSteps],['Drive-through bypasses (full / walkers)',v.driveThrough.fullBypass+' / '+v.driveThrough.pedestrianBypass]]:[]),
       ['Pedestrians waiting',v.pedestriansWaiting],['Vehicle-yield / pedestrian-yield steps',v.vehicleYields+' / '+v.pedestrianYields],
       ['Exit / conflict wait steps',v.exitWaits+' / '+v.conflictWaits],['Collision clearance vetoes',v.collisionStops],
       ['Longest vehicle / pedestrian wait',fmt(v.maxVehicleWaitSeconds,1)+' / '+fmt(v.maxPedestrianWaitSeconds,1)+' s']]);}

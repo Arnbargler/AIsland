@@ -1,5 +1,5 @@
 import {SHOP_SIGNS,SIGN_ROWS} from '../src/shared/shop-signs.js';
-import {generateTile,packAtlas,encodePng,decodeGeneratedPng} from './textures.js';
+import {generateTile,packAtlas,encodePng,decodeGeneratedPng,label} from './textures.js';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -146,13 +146,33 @@ export function coldStockTile(size=256,source=loadColdStockSource()){
   if(size!==256||source.width!==size||source.height!==size)throw Error('Invalid cold stock photo tile');
   return wrapPhotoTile(Buffer.from(source.data),size);
 }
+function burgerMenu(size){
+  const data=Buffer.alloc(size*size*3),image={width:size,height:size,data};
+  function rect(x,y,w,h,c){for(let j=Math.max(0,y);j<Math.min(size,y+h);j++)for(let i=Math.max(0,x);i<Math.min(size,x+w);i++)data.set(c,(j*size+i)*3);}
+  rect(0,0,size,size,[238,224,192]);rect(0,0,size,36,[66,52,42]);label(image,17,9,'BURGER WORLD',3,[255,220,125]);
+  for(let k=0;k<3;k++){
+    const y=43+k*69;
+    rect(10,y,85,58,[241,206,148]);
+    for(let j=0;j<19;j++){const w=Math.round(65*Math.sqrt(1-((18-j)/19)**2));rect(52-Math.floor(w/2),y+4+j,w,1,[220,156,58]);}
+    rect(20,y+24,65,5,[58,105,47]);rect(19,y+29,67,5,[182,62,37]);rect(20,y+34,65,8,[95,52,36]);
+    rect(22,y+42,61,7,[224,164,66]);label(image,107,y+7,['CLASSIC','DOUBLE','DELUXE'][k],2,[78,56,37]);label(image,107,y+28,['BURGER','CHEESE','COMBO'][k],2,[90,69,45]);rect(107,y+51,125,2,[182,143,95]);
+  }
+  return image;
+}
 export function buildBuildingTextures(){
   const size=256,padding=16,seed=42,tiles=BUILDING_TEXTURE_RECIPES.map(r=>({id:r.id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)}));
   tiles.push({id:'shop-signs',tileMeters:[1,1],image:shopSignTile(size)});
   const produce=loadProduceSheet();
   for(const id of PRODUCE_MATERIALS)tiles.push({id,tileMeters:[.48,.48],image:produceTile(id,size,produce)});
   tiles.push({id:'cold-stock',tileMeters:[.55,.29],image:coldStockTile(size)});
-  const atlas=packAtlas(tiles,padding);
+  const burger=[
+    {id:'burger-terracotta',kind:'panel',tileMeters:[1.8,1.2],base:[177,93,60],mortar:[99,61,43],brickMeters:[.9,.6],mortarMeters:.015,brickVariation:9,layers:[{cells:5,strength:4},{cells:35,strength:5},{cells:128,strength:3}]},
+    {id:'burger-concrete',kind:'surface',tileMeters:[1.5,1.5],base:[219,207,184],layers:[{cells:3,strength:3},{cells:24,strength:6},{cells:128,strength:5}]},
+    {id:'burger-metal',kind:'panel',tileMeters:[1.6,1.6],base:[71,76,79],mortar:[41,43,46],brickMeters:[.4,1.6],mortarMeters:.014,brickVariation:4,layers:[{cells:36,strength:2},{cells:128,strength:2}]}
+  ];
+  for(const r of burger)tiles.push({id:r.id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)});
+  tiles.push({id:'burger-menu',tileMeters:[1,1],image:burgerMenu(size)});
+  const atlas=packAtlas(tiles,padding,3);
   const manifest={schemaVersion:1,seed,colorSpace:'sRGB',provenance:'Original AIsland procedural masonry, floor and geometric lettering; original AI-generated produce and period-inspired refrigerated stock images with locally prepared seamless tiles. No external artwork.',
     atlas:{file:'building-atlas.png',width:atlas.image.width,height:atlas.image.height,paddingPixels:padding,origin:'top-left'},
     materials:tiles.map((t,i)=>{const {x,y,width,height}=atlas.regions[i];return {id:t.id,tileMeters:t.tileMeters,atlasRegionPx:{x,y,width,height},rgbSha256:createHash('sha256').update(t.image.data).digest('hex')};})};

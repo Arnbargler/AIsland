@@ -86,7 +86,7 @@ test('worker can reset to the full city, deliver its large world, expose residen
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('home-')).length,500);
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('shop-')).length,100);
     assert.deepEqual(SMALL_SHOPS.map(({id})=>world.definition.streets.buildings.filter(p=>p.recipe===id).length).sort((a,b)=>a-b),[22,22,23,23]);
-    assert.equal(world.definition.streets.buildings.filter(p=>p.recipe===MEDIUM_SHOPS[0].id).length,10);
+    for(const shop of MEDIUM_SHOPS)assert.equal(world.definition.streets.buildings.filter(p=>p.recipe===shop.id).length,5);
     assert.equal(world.config.mediumShops,10);
     assert.equal(world.config.mediumHomes,150);
     const mix=MEDIUM_HOUSES.map(({id})=>world.definition.streets.buildings.filter(p=>p.recipe===id).length);
@@ -102,7 +102,7 @@ test('worker can reset to the full city, deliver its large world, expose residen
     await until(stats);
     assert.equal(stats().buildings.bedSlots,1801);
     assert.equal(stats().residents.bedPositions,1801);
-    assert.equal(stats().buildings.parkingSpaces,150+2*world.definition.streets.buildings.filter(p=>p.recipe==='willow-foods-v1').length+4*10);
+    assert.equal(stats().buildings.parkingSpaces,150+2*world.definition.streets.buildings.filter(p=>p.recipe==='willow-foods-v1').length+4*5);
     assert.ok((await s.command('verify')).ok);
     a.ws.terminate();b=client(url);await until(()=>b.frames.length>=2);
     assert.equal(b.messages.find(m=>m.type==='world').definition.revision,2);

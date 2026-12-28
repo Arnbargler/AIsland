@@ -56,7 +56,7 @@ export class WalkingSpace{
     // Outdoor travel cannot silently enter a building: all building shells
     // have explicit doorway transitions. Inside uses the compiled clear aisles.
     const solids=[...g.buildings.map(b=>({...b.bounds,id:b.id})),...g.lamps.map(l=>({...aabb(l.x,l.z,LAMP_BASE_RADIUS),id:l.id}))];
-    for(const {yard} of g.buildings)if(yard)solids.push(...yard.solids);
+    for(const b of g.buildings){if(b.yard)solids.push(...b.yard.solids);if(b.driveThrough)solids.push(...b.walls.filter(w=>w.id.endsWith(':menu-post')||w.id.endsWith(':menu-case')||w.id.endsWith(':speaker')));}
     this.surfaces=new Buckets(b,surfaces);this.solids=new Buckets(b,solids);
     this.roadCorners=new Buckets(b,roadCornerChamfers(g));
     this.crossings=new Buckets(b,g.crossings.map((r,i)=>({i,...expanded(r,WALK_RADIUS+.02)})));

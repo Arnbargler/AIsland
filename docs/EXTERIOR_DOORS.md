@@ -1,6 +1,6 @@
 # Exterior doors
 
-Cedar, Sage, Twin Gables, Juniper, Canyon, Driftwood and Tern have a 1.10 m single front door, hinged on the left as seen from the street. Clay has a 1.42 m pair. Every medium house also has its own 1.10 m back door, hinged on the left when viewed from the yard. All residential doors swing inward. The bakery has a single mustard-framed glass door with a 1.70 m opening. Willow Foods has a pair of teal-framed glass doors with a combined 1.80 m opening. Roast King has a pair of dark green glazed doors with a combined 1.80 m opening. Quick Mart and Maple Table also have glazed double doors (1.80 m combined clear opening). All shops swing outward automatically. Include a working exterior door in every new design. Interior passages remain open.
+Cedar, Sage, Twin Gables, Juniper, Canyon, Driftwood and Tern have a 1.10 m single front door, hinged on the left as seen from the street. Clay has a 1.42 m pair. Every medium house also has its own 1.10 m back door, hinged on the left when viewed from the yard. All residential doors swing inward. The bakery has a single mustard-framed glass door with a 1.70 m opening. Willow Foods has a pair of teal-framed glass doors with a combined 1.80 m opening. Roast King has a pair of dark green glazed doors with a combined 1.80 m opening. Quick Mart, Maple Table and Burger World also have glazed double doors (1.80 m combined clear opening). All shops swing outward automatically. Include a working exterior door in every new design. Interior passages remain open.
 
 ## Using a door
 

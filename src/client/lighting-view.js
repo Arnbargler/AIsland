@@ -149,7 +149,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     m.onBeforeCompile=shader=>{
       base.call(m,shader);Object.assign(shader.uniforms,uniforms);
       shader.vertexShader='attribute float lightZone; varying float vLightZone;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLightZone=lightZone;');
-      if(m.name==='shop-signs'){
+      if(m.name==='shop-signs'||m.name==='burger-menu'){
         // Read the ceiling circuit's existing power mask. Lettering glows
         // with the shop open for display and casts no additional light.
         shader.fragmentShader='uniform sampler2D lightingData; uniform vec2 lightingSize; varying float vLightZone;\n'+
@@ -217,7 +217,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     if(b.kind==='shop'){
       const r=shopInteriorBounds(b),insideRect=r&&x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ;
       const inside=insideRect&&(p.id==='floor'&&normal[1]>.5||p.id==='roof-slab'&&normal[1]<-.5)||
-        p.material==='wall-brick'&&(p.id==='left-wall'&&normal[0]>.5||p.id==='right-wall'&&normal[0]<-.5||p.id==='back-wall'&&normal[2]>.5||p.minZ===r?.maxZ&&normal[2]<-.5);
+        (p.material==='wall-brick'||p.material==='burger-concrete'||p.material==='burger-terracotta')&&((p.id==='left-wall'||p.id.startsWith('left-back')||p.id.startsWith('left-front')||p.id==='pickup-sill'||p.id==='pickup-header')&&normal[0]>.5||p.id==='right-wall'&&normal[0]<-.5||p.id==='back-wall'&&normal[2]>.5||p.minZ===r?.maxZ&&normal[2]<-.5);
       if(inside)return zoneAt(b,x+normal[0]*.025,z+normal[2]*.025)||zoneAt(b,x,z);
     }
     return 0;

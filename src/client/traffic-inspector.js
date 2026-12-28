@@ -2,7 +2,7 @@
 // most, bounded history and no inspector traffic while closed/hidden.
 const $=id=>document.getElementById(id);
 const reasons={pedestrian:'Pedestrian priority',conflict:'Conflicting turn',exit:'Exit blocked',leader:'Vehicle ahead','vehicle-clearance':'Vehicle clearance','pedestrian-clearance':'Pedestrian clearance'};
-const details={'crossing-request':'Pedestrian requested entry','crossing-occupied':'Pedestrian on crossing','conflicting-turn':'Conflicting turn reserved','exit-occupied':'Exit lane occupied','exit-reserved':'Exit lane reserved','exit-too-short':'Exit too short','following-gap':'Following gap','swept-body':'Swept footprint blocked','pedestrian-egress':'Waiting for pedestrian to clear reserved crossing','unmarked-road-ahead':'Pedestrian on road ahead','pedestrian-ahead':'Pedestrian ahead'};
+const details={'crossing-request':'Pedestrian requested entry','crossing-occupied':'Pedestrian on crossing','conflicting-turn':'Conflicting turn reserved','exit-occupied':'Exit lane occupied','exit-reserved':'Exit lane reserved','exit-too-short':'Exit too short','following-gap':'Following gap','swept-body':'Swept footprint blocked','pedestrian-egress':'Waiting for pedestrian to clear reserved crossing','unmarked-road-ahead':'Pedestrian on road ahead','pedestrian-ahead':'Pedestrian ahead','drive-through-crossing':'Pedestrian crossing drive-through','drive-through-merge':'Waiting to merge','drive-through-reserved':'Drive-through merge reserved'};
 const reason=r=>reasons[r]??'—',seconds=n=>Number.isFinite(n)?n.toFixed(2)+' s':'—',label=v=>(v.type==='bus'?'Bus':'Car')+' #'+(v.id-0x80000000);
 const CHAIN_PAGE=8,MAX_SAMPLES=120,MAX_HISTORY_CHARS=4*1024*1024;
 const blockerText=b=>[details[b.detail]??b.detail,b.id?(b.kind==='vehicle'?'Vehicle #'+(b.id-0x80000000):'Sim #'+b.id):'',b.at,
@@ -92,7 +92,7 @@ export function createTrafficInspector({send,view,focus,revision,metadata,change
     $('inspectorSelected').textContent=label(v)+' · '+(v.speed<.05?'Stopped':'Moving');
     const b=v.blocker,block=b?[[ 'Blocking reason',details[b.detail]??reason(v.reason)],['Blocking '+b.kind,b.id||'—'],['Block location',b.at||'—'],...(b.heldByVehicle?[['Crossing held by vehicle',b.heldByVehicle]]:[])]:[];
     rows('inspectorFields',[
-      ['ID',v.id],['Speed',(v.speed*3.6).toFixed(1)+' km/h'],['Phase',v.phase],
+      ['ID',v.id],['Speed',(v.speed*3.6).toFixed(1)+' km/h'],['Phase',v.phase],...(v.driveThrough?[['Destination','Burger World'],['Drive-through',v.driveThrough.stage],['Service time left',seconds(v.driveThrough.secondsRemaining)]]:[]),
       ['Current wait',seconds(v.waitSeconds)],['Request age',seconds(v.requestSeconds)],['Primary reason (last tick)',reason(v.reason)],...block]);
     showTurns(v.turnChecks??[]);showChain();
     const a=v.lastAlternate;

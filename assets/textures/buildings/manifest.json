@@ -6,7 +6,7 @@
   "atlas": {
     "file": "building-atlas.png",
     "width": 864,
-    "height": 864,
+    "height": 1440,
     "paddingPixels": 16,
     "origin": "top-left"
   },
@@ -65,7 +65,7 @@
         "width": 256,
         "height": 256
       },
-      "rgbSha256": "6be7491d89a17f93f0a93ac7636a69fbb704632ab714384f4fc3c1d9ed4de2ba"
+      "rgbSha256": "714c62e5b604153ca0af8e53713885d74427476a7a9aa1ec36e2f40815403124"
     },
     {
       "id": "produce-apples",
@@ -136,6 +136,62 @@
         "height": 256
       },
       "rgbSha256": "68d684c01c65f01ab125930f40a2ca541e9b3a94b678e5b0088389c1f8d78451"
+    },
+    {
+      "id": "burger-terracotta",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 880,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "b96af64921b08b6944cf2fcf32129924ef6d47614c604eb83b2a96b499105a7d"
+    },
+    {
+      "id": "burger-concrete",
+      "tileMeters": [
+        1.5,
+        1.5
+      ],
+      "atlasRegionPx": {
+        "x": 304,
+        "y": 880,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "52d653f19a4582689c7f325088ec56661aee47837c1703cb68fc5a73cfdab74c"
+    },
+    {
+      "id": "burger-metal",
+      "tileMeters": [
+        1.6,
+        1.6
+      ],
+      "atlasRegionPx": {
+        "x": 592,
+        "y": 880,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "ee9dae4fafe03906c65ba24838c050121b5a6f01f0af7cc42d5fff3ab76c20d6"
+    },
+    {
+      "id": "burger-menu",
+      "tileMeters": [
+        1,
+        1
+      ],
+      "atlasRegionPx": {
+        "x": 16,
+        "y": 1168,
+        "width": 256,
+        "height": 256
+      },
+      "rgbSha256": "ac84f885fa67bee36e09be4775acd43f1613c3369d005c6fb274c349efb4ad34"
     }
   ]
 }

@@ -14,7 +14,7 @@ test('medium shop placement shares the compiler, fits four bays and keeps street
   assert.deepEqual(w.streets.nodes,base.streets.nodes);assert.deepEqual(w.streets.edges,base.streets.edges);
   const g=compileWorld(w).streetGeometry;
   assert.deepEqual(g,compileWorld(JSON.parse(JSON.stringify(w))).streetGeometry);
-  assert.deepEqual(new Set(g.buildings.map(b=>b.recipe)),new Set([...SMALL_SHOPS,...MEDIUM_SHOPS].map(d=>d.id)));
+  assert.deepEqual(new Set(g.buildings.map(b=>b.recipe)),new Set([...SMALL_SHOPS,MEDIUM_SHOPS[0]].map(d=>d.id)));
   const b=g.buildings.find(b=>b.size==='medium'),r=BUILDING_CATALOG[b.recipe],lot=g.lots.find(l=>l.id===b.lot);
   assert.deepEqual([r.width,r.depth],[12,10]);assert.equal(b.parking.length,4);assert.equal(b.door.leaves,2);
   const tables=b.furniture.filter(f=>f.model==='restaurant-table-v1');assert.equal(tables.length,5);
