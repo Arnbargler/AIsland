@@ -1,6 +1,6 @@
 // Counts are reset inputs. Keep them independent of the design picker,
 // which inspects only the last authoritative world.
-import {MAX_TEST_HOMES,MAX_TEST_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES,SMALL_SHOPS} from '../shared/buildings.js';
+import {MAX_TEST_HOMES,MAX_TEST_SHOPS,MAX_TEST_MEDIUM_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES,SMALL_SHOPS,MEDIUM_SHOPS} from '../shared/buildings.js';
 
 function makePicker(picker,designs){
   const options=designs.map(design=>{
@@ -40,8 +40,8 @@ export function makeBuildingControls($,onEdit){
     return current();
   }
   const homeOptions=makePicker(picker,[...SMALL_HOUSES,...MEDIUM_HOUSES]);
-  const installShops=makePicker($('shopStyle'),SMALL_SHOPS);
-  for(const [key,limit] of [['homes',MAX_TEST_HOMES],['mediumHomes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]]){
+  const installShops=makePicker($('shopStyle'),[...SMALL_SHOPS,...MEDIUM_SHOPS]);
+  for(const [key,limit] of [['homes',MAX_TEST_HOMES],['mediumHomes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS],['mediumShops',MAX_TEST_MEDIUM_SHOPS]]){
     const range=$(key),number=$(key+'Value');
     range.max=number.max=String(limit);
     number.min=range.min;number.step=range.step;

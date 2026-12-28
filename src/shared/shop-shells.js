@@ -8,7 +8,16 @@ export const SHOP_MATERIALS=Object.freeze({
 });
 
 const roastGreen=0x354c3e,roastRed=0xcf632e,roastCedar=0xc18c55;
+const quickBlue=0x29435e,mapleRed=0x863b2f;
 const designs={
+  quick:{width:9,depth:8.5,height:3.85,ceilingHeight:3.07,
+    door:{x:0,clearWidth:1.8,clearHeight:2.36,leaves:2,frameColor:quickBlue},
+    display:[-3.82,-2.55,-1.38],secondDisplay:[1.38,2.55,3.82],trim:0x38352e,corner:0,
+    porchLights:[[-4.12,.17],[4.12,.17]],ceilings:[[-2.6,-2.6],[2.6,-2.6],[0,-6.5]]},
+  maple:{width:12,depth:10,height:4.65,ceilingHeight:3.07,
+    door:{x:0,clearWidth:1.8,clearHeight:2.36,leaves:2,frameColor:0x50372a},
+    display:[-5.25,-3.77,-2.3,-1.55],secondDisplay:[1.55,2.3,3.77,5.25],trim:0x63432f,corner:0,
+    porchLights:[[-1.27,.17],[1.27,.17]],ceilings:[[-3.4,-2.8],[3.4,-2.8],[0,-5.7]]},
   roast:{width:11,depth:9,height:4.8,ceilingHeight:3.07,
     door:{x:-3.4,clearWidth:1.80,clearHeight:2.36,leaves:2,frameColor:roastGreen},
     display:[-1.28,.80,2.90,5.12],trim:0x3b372e,corner:0,porchLights:[[-4.81,.17],[-1.94,.17]],
@@ -24,7 +33,7 @@ const designs={
 };
 
 export function shopShell(style){
-  const {width,depth,height,ceilingHeight,door,display,trim,corner,porchLights,ceilings}=designs[style];
+  const {width,depth,height,ceilingHeight,door,display,secondDisplay,trim,corner,porchLights,ceilings}=designs[style];
   const half=width/2,head=ceilingHeight,left=door.x-door.clearWidth/2,right=door.x+door.clearWidth/2;
   const parts=[];
   function part(id,material,minX,minY,minZ,maxX,maxY,maxZ,options={}){
@@ -44,7 +53,12 @@ export function shopShell(style){
   part('roof-slab','roof',-half,head,-depth,half,head+.1,0,{roof:true});
 
   const a=display[0],b=display.at(-1);
-  if(left>b){
+  if(secondDisplay){
+    pier('left-pier',-half,a);
+    pier('middle-pier-left',b,left);
+    pier('middle-pier-right',right,secondDisplay[0]);
+    pier('right-pier',secondDisplay.at(-1),half);
+  }else if(left>b){
     pier('left-pier',-half,a);
     pier('middle-pier',b,left);
     pier('right-pier',right,half);
@@ -60,14 +74,19 @@ export function shopShell(style){
 
   // Use real panes for every bay. Mullions cover the joints on both sides,
   // with no collision boxes intruding into the indoor aisle.
-  pier('display-base',a,b,0,.60);
-  pier('display-header',a,b,2.55);
-  for(const [i,x] of display.entries()){
-    if(i+1<display.length)part('display-'+i+'-pane','glass',x,.6,-.18,display[i+1],2.55,-.12,{solid:true});
-    wood('mullion-'+i,trim,x-.043,.6,-.24,x+.043,2.55,.026);
+  function displayBank(display,prefix=''){
+    const a=display[0],b=display.at(-1);
+    pier(prefix+'display-base',a,b,0,.60);
+    pier(prefix+'display-header',a,b,2.55);
+    for(const [i,x] of display.entries()){
+      if(i+1<display.length)part(prefix+'display-'+i+'-pane','glass',x,.6,-.18,display[i+1],2.55,-.12,{solid:true});
+      wood(prefix+'mullion-'+i,trim,x-.043,.6,-.24,x+.043,2.55,.026);
+    }
+    wood(prefix+'display-sill',trim,a-.056,.58,-.26,b+.056,.67,.06);
+    wood(prefix+'display-head',trim,a-.056,2.48,-.26,b+.056,2.57,.045);
   }
-  wood('display-sill',trim,a-.056,.58,-.26,b+.056,.67,.06);
-  wood('display-head',trim,a-.056,2.48,-.26,b+.056,2.57,.045);
+  displayBank(display);
+  if(secondDisplay)displayBank(secondDisplay,'right-');
   // The live diffuser is a separate instanced light, centred at y=2.12.
   for(const [i,[x,z]] of porchLights.entries()){
     const finish=style==='bakery'?0xbb7a2c:bronze;
@@ -84,7 +103,7 @@ export function shopShell(style){
   // proud of the wall on the same line as the centre of the lettering.
   function sign(x,y,z,w,h){
     part('sign-face','shop-signs',x-w/2,y,z,x+w/2,y+h,z,{kind:'sign',sign:style,lightingRoom:'shop',roof:true});
-    if(style==='roast')return;
+    if(style==='roast'||secondDisplay)return;
     const low=y+h+.07;
     wood('stalk',cream,x-.018,low,z-.012,x+.018,low+.64,z+.045,true);
     wood('grain',cream,x-.043,low+.60,z-.009,x+.043,low+.80,z+.063,true);
@@ -137,6 +156,34 @@ export function shopShell(style){
     part('stone-skirt-display','cream-stone',a,0,-.05,half,.36,.10);
     sign(2.02,3.22,.175,6.25,.64);
     part('coffee-emblem','shop-signs',door.x-.66,3.22,.071,door.x+.66,4.55,.071,{kind:'sign',sign:'roastEmblem',lightingRoom:'shop',roof:true});
+  }else if(style==='quick'||style==='maple'){
+    const quick=style==='quick',top=quick?3.85:4.03,cap=quick?quickBlue:mapleRed;
+    // Symmetrical glazed frontages, layered onto the same solid piers.
+    part('parapet','wall-brick',-half,head,-depth,half,top,0,{roof:true});
+    wood('coping',0x3c3834,-half-.07,top,-depth-.07,half+.07,top+.08,.10,true);
+    for(const side of [-1,1]){
+      const x=side<0?-half:half-.55;
+      if(quick)part('stone-pier-'+side,'cream-stone',x,0,-.025,x+.55,top,.09);
+      part('stone-sill-'+side,'cream-stone',side<0?a:secondDisplay[0],0,-.04,side<0?b:secondDisplay.at(-1),.40,.09);
+    }
+    wood('awning',0x3c3832,-half-.06,2.78,-.08,half+.06,2.97,.68,true);
+    wood('awning-lining',0xc59c6a,-half,2.73,-.06,half,2.78,.63,true);
+    if(quick){
+      wood('blue-fascia',cap,-half+.55,3.07,0,half-.55,3.74,.12,true);
+      wood('amber-trim',0xdeab31,-half+.55,3.09,.12,half-.55,3.21,.16,true);
+      sign(0,3.22,.125,6.4,.49);
+    }else{
+      // Distinctive raised cream-coloured entry over a red brick frontage.
+      part('entry-tower','cream-stone',-2.05,head,-.24,2.05,height-.10,.09,{roof:true});
+      wood('entry-coping',0xb18d60,-2.14,height-.10,-.28,2.14,height,.15,true);
+      wood('maple-wordmark-panel',cap,-2.03,3.25,.08,2.03,3.84,.125,true);
+      sign(0,3.26,.13,4.03,.57);
+      part('maple-emblem','shop-signs',-.34,3.88,.10,.34,4.49,.10,{kind:'sign',sign:'mapleEmblem',lightingRoom:'shop',roof:true});
+      // Staff kitchen at the rear, with an open interior doorway.
+      for(const [id,x,u] of [['left',-half+.22,.8],['right',3.0,half-.22]])
+        part('kitchen-partition-'+id,'interior-wall',x,0,-7.43,u,head,-7.25,{solid:true,lightingInterior:true});
+      part('kitchen-header','interior-wall',.8,2.32,-7.43,3.0,head,-7.25,{lightingInterior:true});
+    }
   }else{
     // The raised entrance volume and the flat shop roof share one
     // cutaway. The stepped parapet continues along the left elevation.
@@ -176,7 +223,9 @@ export function shopShell(style){
     canopy('coping',3.51,.048,1.21,teal);
   }
   const plate=x=>({x,z:-.425,approach:[door.x,-1.15]});
-  return {width,depth,height,ceilingHeight,door,parts,porchLights,
-    lightControls:[{room:'shop',label:'Shop',...plate(left-.16),ceilings}],
+  const rooms=style==='maple'?[{id:'shop',minX:-half,maxX:half,minZ:-7.34,maxZ:0},{id:'kitchen',minX:-half,maxX:half,minZ:-depth,maxZ:-7.34}]:undefined;
+  return {width,depth,height,ceilingHeight,door,parts,porchLights,...(rooms?{rooms}:{}),
+    lightControls:[{room:'shop',label:rooms?'Dining':'Shop',...plate(left-.16),ceilings},
+      ...(rooms?[{room:'kitchen',label:'Kitchen',x:3.20,z:-7.455,normal:[0,-1],approach:[3.20,-8.28],ceilings:[[-3.25,-8.65],[2.85,-8.65]]}]:[])],
     porchControl:plate(right+.16)};
 }

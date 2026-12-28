@@ -42,7 +42,7 @@ export function compileLighting(b,recipe){
   // Their positions follow the plan independently of the entrance offset.
   for(const sw of recipe.lightControls){
     const r=rooms.find(room=>room.room===sw.room);
-    const circuit=control(home?'ceiling:'+r.room:'inside','ceiling',sw.label,r.id,!home,plate(sw));
+    const circuit=control(home?'ceiling:'+r.room:r.room==='shop'?'inside':'inside:'+r.room,'ceiling',sw.label,r.id,!home,plate(sw));
     const spots=sw.ceilings??[sw.ceiling??[(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2]];
     if(!spots.length||spots.length>FIXTURES_PER_ROOM)throw Error('Invalid ceiling count in '+recipe.id);
     for(const [i,[x,z]] of spots.entries()){

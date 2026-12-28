@@ -229,7 +229,7 @@ test('all five exterior palettes share wood/stone regional batches alongside bou
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
     // Includes the full bakery displays and four cold cases per Willow.
     // Lamp sources and door leaves are batched in separate groups.
-    assert.equal(triangles,64*2640+17*(3782+2414)+16*2648);
-    assert.equal(meshes.length,396);
+    assert.equal(triangles,64*2640+13*(3782+2414)+12*(2648+2902));
+    assert.equal(meshes.length,388);
   }finally{view.dispose();}
 });

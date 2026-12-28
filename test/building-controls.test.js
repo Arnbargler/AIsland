@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBuildingControls} from '../src/client/building-controls.js';
-import {MAX_TEST_HOMES,MAX_TEST_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES} from '../src/shared/buildings.js';
+import {MAX_TEST_HOMES,MAX_TEST_SHOPS,MAX_TEST_MEDIUM_SHOPS,SMALL_HOUSES,MEDIUM_HOUSES} from '../src/shared/buildings.js';
 
 function controls(){
   function input(id){
@@ -11,21 +11,25 @@ function controls(){
   const picker={ownerDocument:{createElement:()=>({})},options:[],append(option){this.options.push(option);}};
   const elements={homeStyle:picker,shopStyle:{...picker,options:[]},buildingControls:{},bedCapacity:{},
     mediumHomes:input('mediumHomes'),mediumHomesValue:input('mediumHomesValue'),
+    mediumShops:input('mediumShops'),mediumShopsValue:input('mediumShopsValue'),
     homes:input('homes'),shops:input('shops'),homesValue:input('homesValue'),shopsValue:input('shopsValue')};
   const ui=makeBuildingControls(id=>elements[id],()=>ui.update(true));
   return {ui,...elements};
 }
 test('building sliders and exact counts stay in sync and show bed capacity before reset',()=>{
-  const {ui,buildingControls,bedCapacity,homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue}=controls();
+  const {ui,buildingControls,bedCapacity,homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue,mediumShops,mediumShopsValue}=controls();
   ui.install({},[]);ui.update(false);
-  assert.ok(buildingControls.hidden&&[homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue].every(x=>x.disabled));
+  assert.ok(buildingControls.hidden&&[homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue,mediumShops,mediumShopsValue].every(x=>x.disabled));
   ui.update(true);
-  assert.ok(!buildingControls.hidden&&[homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue].every(x=>!x.disabled));
+  assert.ok(!buildingControls.hidden&&[homes,mediumHomes,shops,homesValue,mediumHomesValue,shopsValue,mediumShops,mediumShopsValue].every(x=>!x.disabled));
   assert.equal(Number(homes.max),MAX_TEST_HOMES);assert.equal(Number(shopsValue.max),MAX_TEST_SHOPS);
   homes.value='123';homes.oninput();
   assert.equal(homesValue.value,'123');assert.match(bedCapacity.textContent,/^369 bed spaces/);
   shopsValue.value='57';shopsValue.oninput();
   assert.equal(shops.value,'57');
+  assert.equal(Number(mediumShops.max),MAX_TEST_MEDIUM_SHOPS);
+  mediumShopsValue.value='13';mediumShopsValue.oninput();assert.equal(mediumShops.value,'13');
+  mediumShops.value='9';mediumShops.oninput();assert.equal(mediumShopsValue.value,'9');
   homesValue.value='';homesValue.oninput();
   assert.equal(homes.value,'123');assert.equal(bedCapacity.textContent,'');
   homesValue.value='17';homesValue.oninput();
@@ -83,7 +87,7 @@ test('next home visits only the selected design, wraps and resets on a new selec
 
 test('shop design picker follows all shop counts and drops an unavailable selection',()=>{
   const {ui,shopStyle}=controls(),bakery={recipe:'bakery-v1'},willow={recipe:'willow-foods-v1'};
-  assert.deepEqual(ui.installShops([willow,bakery,willow]),[['Bakery',1],['Willow Foods',2],['Roast King',0]]);
+  assert.deepEqual(ui.installShops([willow,bakery,willow]),[['Bakery',1],['Willow Foods',2],['Roast King',0],['Quick Mart',0],['Maple Table',0]]);
   assert.equal(shopStyle.value,bakery.recipe);
   shopStyle.value=willow.recipe;
   ui.installShops([bakery]);

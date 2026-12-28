@@ -191,12 +191,21 @@ function addPart(batch,b,p){
   const wood=p.material==='home-wood',xy=([x,y])=>p.verticalBoards?[y*.62,x*1.3]:wood&&f-c>d-a?[y,x]:[x,y],zy=([,y,z])=>p.verticalBoards?[y*.62,z*1.3]:wood&&f-c>g-e?[y,z]:[z,y],xz=([x,,z])=>wood&&g-e>d-a?[z,x]:[x,z];
   quad(batch,b,front,[0,0,1],xy);
   quad(batch,b,[[d,c,e],[a,c,e],[a,f,e],[d,f,e]],[0,0,-1],xy);
-  quad(batch,b,[[d,c,g],[d,c,e],[d,f,e],[d,f,g]],[1,0,0],zy);
-  quad(batch,b,[[a,c,e],[a,c,g],[a,f,g],[a,f,e]],[-1,0,0],zy);
+  // Retain independent kitchen/dining zones where a shop has multiple
+  // rooms. Only split actual shell spans at authored room boundaries.
+  function zSpans(z0,z1){
+    const cuts=b.kind==='shop'&&b.rooms?.length>1?
+      [...new Set(b.rooms.flatMap(r=>[r.minZ,r.maxZ]).filter(z=>z>z0&&z<z1))].sort((a,b)=>a-b):[];
+    const zs=[z0,...cuts,z1];return zs.slice(1).map((z,i)=>[zs[i],z]);
+  }
+  for(const [z0,z1] of zSpans(e,g)){
+    quad(batch,b,[[d,c,z1],[d,c,z0],[d,f,z0],[d,f,z1]],[1,0,0],zy);
+    quad(batch,b,[[a,c,z0],[a,c,z1],[a,f,z1],[a,f,z0]],[-1,0,0],zy);
+  }
   function horizontal(y,sign,split){
     const r=split&&b.kind==='shop'&&shopInteriorBounds(b);
     const rectangles=r?[[a,r.minX,e,g],[r.maxX,d,e,g],[r.minX,r.maxX,e,r.minZ],[r.minX,r.maxX,r.maxZ,g],[r.minX,r.maxX,r.minZ,r.maxZ]]:[[a,d,e,g]];
-    for(const [x0,x1,z0,z1] of rectangles)if(x1>x0&&z1>z0){
+    for(const [x0,x1,start,end] of rectangles)if(x1>x0&&end>start)for(const [z0,z1] of zSpans(start,end)){
       const points=sign>0?[[x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0]]:[[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]];
       quad(batch,b,points,[0,sign,0],xz);
     }

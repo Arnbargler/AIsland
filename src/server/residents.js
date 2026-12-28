@@ -21,7 +21,7 @@ export class Residents{
       // Existing compiled work capability; no recipe-name-specific job controller.
       for(const s of slots){
         const id='job:'+s.id;
-        this.jobs.set(id,{id,role:b.job??'worker',building:b.id,slot:s.id,position:s.position});
+        this.jobs.set(id,{id,role:s.job??b.job??'worker',building:b.id,slot:s.id,position:s.position});
       }
       if(b.kind!=='home')continue;
       const unit=b.id+':unit:0',home={id:unit,building:b.id,recipe:b.recipe,beds:[]};

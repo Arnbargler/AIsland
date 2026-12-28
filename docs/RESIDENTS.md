@@ -145,8 +145,7 @@ capacity when homes are missing.
 ## Employment
 
 A job is a stable position attached to a compiled work-capability slot.
-[Small shops](SMALL_SHOPS.md) provide one job per checkout work slot. The recipe determines whether the role is bakery clerk, grocery clerk or barista. Future buildings can expose roles
-and multiple work/shift positions via catalogue capabilities. Initial
+[Shops](SMALL_SHOPS.md) provide jobs at their compiled work slots. Small shops have one bakery clerk, grocery clerk, barista or convenience clerk; Maple Table has two servers and one cook at distinct work positions. Future buildings can expose further roles and multiple work/shift positions via catalogue capabilities. Initial
 assignments prefer nearby assigned home locations (straight-line estimate);
 unhoused actors use their starting position. Each position and Sim has at
 most one assignment, and vacancies/unassigned Sims remain explicit.

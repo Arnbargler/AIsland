@@ -8,7 +8,7 @@ import {personality,EXTRA_TRAITS} from '../src/server/personality.js';
 import {ageAt,RESIDENT_EPOCH} from '../src/server/residents.js';
 import {parseOptions} from '../src/server/index.js';
 
-const config={...DEFAULT_CONFIG,layout:'streets',count:40,shops:6,homes:12,cars:0,buses:0,residents:true};
+const config={...DEFAULT_CONFIG,layout:'streets',count:40,shops:8,homes:12,cars:0,buses:0,residents:true};
 
 test('resident generator adopts original names, stable traits, actual capacity, mixed households and independent job assignments',()=>{
   assert.deepEqual([firstNames.male.length,firstNames.female.length,lastNames.length],[33,37,51]);
@@ -17,14 +17,15 @@ test('resident generator adopts original names, stable traits, actual capacity, 
   const a=new Kernel(config,legacyWorld(config)),b=new Kernel(config,legacyWorld(config)),r=a.residents;
   assert.equal(a.digest(),b.digest());assert.ok(a.verify());
   const s=r.stats();assert.equal(s.total,40);assert.equal(s.housed,24);assert.equal(s.unassignedHome,16);
-  assert.equal(s.occupiedUnits,12);assert.equal(s.employed,6);assert.equal(s.vacantJobs,0);
+  assert.equal(s.occupiedUnits,12);assert.equal(s.employed,8);assert.equal(s.vacantJobs,0);
   assert.ok(s.male>0&&s.female>0);
   const jobs=[...r.jobs.values()];
   assert.equal(jobs.filter(j=>j.role==='bakery-clerk').length,2);
   assert.equal(jobs.filter(j=>j.role==='grocery-clerk').length,2);
   assert.equal(jobs.filter(j=>j.role==='barista').length,2);
+  assert.equal(jobs.filter(j=>j.role==='convenience-clerk').length,2);
   for(const b of a.world.streetGeometry.buildings.filter(b=>b.kind==='shop')){
-    assert.equal(jobs.find(j=>j.building===b.id).role,({'bakery-v1':'bakery-clerk','willow-foods-v1':'grocery-clerk','roast-king-v1':'barista'})[b.recipe]);
+    assert.equal(jobs.find(j=>j.building===b.id).role,({'bakery-v1':'bakery-clerk','willow-foods-v1':'grocery-clerk','roast-king-v1':'barista','quick-mart-v1':'convenience-clerk'})[b.recipe]);
   }
   assert.equal(r.bedOwners.size,24);
   assert.ok([...r.members.values()].some(m=>new Set([...m].map(id=>r.people.get(id).sex)).size===1&&m.size===2),'same-sex roommates allowed');

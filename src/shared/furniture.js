@@ -259,8 +259,55 @@ function cafeTable(){
   return {id:'cafe-table-v1',movable:true,width:2,depth:.72,parts,slots:[
     slot('seat-left','sit',-.72,1.25,0,-1),slot('seat-right','sit',.72,1.25,0,-1)]};
 }
+// One movable table group, four independent seats and four collision-safe
+// use positions just beyond the backs of the chairs.
+export const quarterAxes=rotation=>[[{x:1,z:0},{x:0,z:1}],[{x:0,z:-1},{x:1,z:0}],[{x:-1,z:0},{x:0,z:-1}],[{x:0,z:1},{x:-1,z:0}]][rotation];
+function restaurantTable(){
+  const parts=[box('top','furniture-wood',-.37,.73,-.37,.37,.80,.37),
+    ...[-.29,.29].flatMap(x=>[-.29,.29].map(z=>box('leg'+x+z,'furniture-wood',x-.035,.02,z-.035,x+.035,.73,z+.035)))];
+  const slots=[];
+  for(let i=0;i<4;i++){
+    const [r,f]=quarterAxes(i);
+    const rotate=(x,z)=>[x*r.x+z*f.x,x*r.z+z*f.z];
+    const anchor=rotate(0,.55);
+    for(const part of base['dining-chair-v1'].parts){
+      // Chair back faces away from the table; rotate the physical chair
+      // through 180 degrees relative to the group-facing direction.
+      const corners=[rotate(-part.minX,-part.minZ),rotate(-part.maxX,-part.maxZ)];
+      parts.push({...part,id:'chair-'+i+'-'+part.id,
+        minX:Math.min(...corners.map(c=>c[0]))+anchor[0],maxX:Math.max(...corners.map(c=>c[0]))+anchor[0],
+        minZ:Math.min(...corners.map(c=>c[1]))+anchor[1],maxZ:Math.max(...corners.map(c=>c[1]))+anchor[1]});
+    }
+    const [x,z]=rotate(0,1.25);slots.push(slot('seat-'+i,'dine',x,z,-f.x,-f.z));
+  }
+  return {id:'restaurant-table-v1',movable:true,width:1.54,depth:1.54,parts,slots};
+}
+function hostCounter(){
+  const parts=base['checkout-v1'].parts.map(p=>({...p,minX:p.minX*.72,maxX:p.maxX*.72,minZ:p.minZ*.78,maxZ:p.maxZ*.78}));
+  return {id:'host-counter-v1',movable:true,width:1.44,depth:.55,parts,slots:[
+    slot('guest','checkout',0,.90,0,-1),{...slot('server','work',0,-.85,0,1),job:'server'}]};
+}
+function commercialKitchen(){
+  const parts=[box('base','register-metal',-1.35,.02,-.33,1.35,.86,.33),
+    box('worktop','cooler-metal',-1.36,.86,-.34,1.36,.91,.34),
+    box('stove','register-metal',-.99,.91,-.28,-.25,.95,.28),
+    ...[-.83,-.42].flatMap(x=>[-.13,.13].map(z=>box('burner'+x+z,'cooler-metal',x-.09,.95,z-.09,x+.09,.975,z+.09))),
+    box('oven','register-metal',-1.06,.22,.331,-.18,.70,.35),
+    box('oven-window','cooler-interior',-.94,.32,.351,-.30,.61,.355),
+    box('oven-handle','cooler-metal',-.96,.67,.35,-.26,.71,.40),
+    box('sink','cooler-interior',.34,.91,-.22,1.11,.93,.22),
+    box('tap','register-metal',.69,.93,-.24,.74,1.17,-.17),
+    box('hood','cooler-metal',-1.11,1.95,-.32,-.13,2.18,.31),
+    box('hood-duct','cooler-metal',-.76,2.18,-.15,-.46,2.88,.14)];
+  return {id:'commercial-kitchen-v1',movable:true,width:2.72,depth:.8,parts,slots:[{...slot('cook','work',0,1,0,-1),job:'cook'}]};
+}
+function serviceShelf(){
+  const parts=[box('base','furniture-wood',-1.15,.02,-.32,1.15,.88,.32),box('top','counter-cream',-1.16,.88,-.33,1.16,.94,.33),
+    ...[-.7,-.2,.3,.8].map((x,i)=>box('plates'+i,'porcelain',x-.14,.94,-.14,x+.14,1.02,.14))];
+  return {id:'service-shelf-v1',movable:true,width:2.32,depth:.66,parts,slots:[{...slot('server','work',0,1,0,-1),job:'server'}]};
+}
 const additions=[
-  coffeeCounter(),cafeTable(),windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
+  coffeeCounter(),cafeTable(),restaurantTable(),hostCounter(),commercialKitchen(),serviceShelf(),windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
   {...double,id:'double-bed-v2',slots:[slot('sleep-left','sleep',-1.31,.31,1,0),slot('sleep-right','sleep',1.31,.31,-1,0)]},
   ...[-1,1].map(d=>({...single,id:'single-'+(d<0?'left':'right')+'-v1',width:1.04,
     parts:single.parts.map(p=>({...p,minX:p.minX*1.04/1.35,maxX:p.maxX*1.04/1.35})),
@@ -295,7 +342,6 @@ const additions=[
 ];
 export const FURNITURE_CATALOG=freeze({...base,...Object.fromEntries(additions.map(m=>[m.id,m]))});
 export const FURNITURE_TEXTURES=freeze([...STOCK_MATERIALS,'cold-stock']);
-export const quarterAxes=rotation=>[[{x:1,z:0},{x:0,z:1}],[{x:0,z:-1},{x:1,z:0}],[{x:-1,z:0},{x:0,z:-1}],[{x:0,z:1},{x:-1,z:0}]][rotation];
 export const transform=(pose,x,z)=>({x:pose.origin.x+pose.right.x*x+pose.front.x*z,z:pose.origin.z+pose.right.z*x+pose.front.z*z});
 export function rectFor(pose,r){return oriented(pose.origin,pose.right,pose.front,r);}
 export const rectanglesOverlap=overlap;
@@ -322,7 +368,7 @@ export function compileFurniture(placements,building,seed=42){
     const bounds=rectFor(pose,localBounds);
     if(!rectangleFits(bounds,building.bounds)||building.walls.some(w=>(w.level??0)===level&&rectanglesOverlap(w,bounds))||out.some(x=>(x.level??0)===level&&rectanglesOverlap(x.bounds,bounds)))fail('overlap/outside '+building.id+' '+p.id);
     const uid=building.id+':'+p.id;
-    const slots=model.slots.map(s=>({...layer,id:uid+':'+s.id,furniture:uid,role:s.role,position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
+    const slots=model.slots.map(s=>({...layer,id:uid+':'+s.id,furniture:uid,role:s.role,...(s.job?{job:s.job}:{}),position:transform(pose,s.x,s.z),facing:vector(pose,s.dx,s.dz)}));
     // Instance pose and model remain independent from the building shell. Later
     // live movement will update the authoritative pose and revalidate access.
     const appearance=compileFurnitureFinishes(building,p,model.parts,seed);

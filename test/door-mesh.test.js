@@ -9,7 +9,7 @@ import {WALK_RADIUS} from '../src/shared/mobility.js';
 import {FLOOR_THICKNESS} from '../src/shared/surface-relief.js';
 
 const {buildings}=compileWorld(generateWorld({
-  layout:'streets',size:500,irregularRoads:true,curvedRoads:true,homes:4,shops:3
+  layout:'streets',size:500,irregularRoads:true,curvedRoads:true,homes:4,shops:4
 })).streetGeometry;
 
 test('instanced doors, glazing and both frame faces clickable, central seam sealed even on angled lots',()=>{
@@ -18,8 +18,8 @@ test('instanced doors, glazing and both frame faces clickable, central seam seal
     assert.equal(view.meshes.length,3);
     const [wood,frame,glass]=view.meshes;
     assert.equal(wood.count,5);
-    assert.equal(frame.count,5);
-    assert.equal(glass.count,5);
+    assert.equal(frame.count,7);
+    assert.equal(glass.count,7);
     assert.equal(frame.instanceMatrix,glass.instanceMatrix);
     assert.ok(glass.material.transparent&&!glass.material.depthWrite);
     assert.ok(buildings.some(b=>Math.abs(b.front.x*b.front.z)>.01));

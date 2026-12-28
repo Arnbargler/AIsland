@@ -1,6 +1,12 @@
 # Handoff — 2026-12-27
 
-## Current milestone — [Roast King and Willow Foods window aisle](SMALL_SHOPS.md)
+## Current milestone — [Quick Mart and Maple Table](SMALL_SHOPS.md)
+
+Pull and restart Colossus, then hard-refresh Thinker. Quick Mart is a 9 × 8.5 m walk-up convenience store with automatic double doors, stock displays, checkout and one clerk. Maple Table is the first medium shop: 12 × 10 m, four parking bays, five tables with four individually claimable dining positions apiece, host counter, separate kitchen, two servers and cook. Kitchen, dining and exterior fixtures have separate switches. Existing furniture, light budgets, road traffic and door systems are reused. Sim dining is a timed physical activity, not a food-service economy or seated animation.
+
+G → Buildings on reset includes Medium shops independently of Small shops; default 90 small + 10 medium preserves 100 total. The generator fits medium shops using compatible frontage before selecting small shops. G → Shop design includes both new designs. B lists actual counts and dining activity; N lists the new roles. Seed 42 has 234 total parking bays. No parking behaviour changes. Software-WebGL day/night and cutaway inspection completed for both shops; actual Thinker frame rate and longer city traffic runs remain to be checked.
+
+## Earlier milestone — [Roast King and Willow Foods window aisle](SMALL_SHOPS.md)
 
 Pull and restart Colossus, then hard-refresh Thinker. Select **G → Shop design → Roast King** for the 11 × 9 m café. It has no parking, an automatic glazed double door, separate interior/exterior switches, an espresso/checkout counter, pastries, four usable café seat positions and one barista job. Seat use is a timed stationary activity next to the chair (no new avatar poses). **B → Activities** counts seat uses. Select Willow Foods and walk along the front windows; the three produce displays now leave 2.4 m of physical space from the inside of the front wall, with a 2.1 m navigation corridor. The other fixtures have been moved back slightly to protect the aisles. The two parking bays stay unchanged.
 

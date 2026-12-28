@@ -522,11 +522,11 @@ function fleetSettings(defaults=false){
   if($('freeWalking').checked){$('pedestrianRecovery').checked=true;$('pedestrianRecovery').disabled=true;}
   $('freeWalkingHelp').hidden=!$('freeWalking').checked;
   $('residents').disabled=!streets;if(!streets)$('residents').checked=false;$('residentModeHelp').hidden=!$('residents').checked;$('life').disabled=!streets||!$('residents').checked;if($('life').disabled)$('life').checked=false;
-  $('activities').disabled=!streets||Number($('shops').value)<=0;if($('activities').disabled)$('activities').checked=false;
+  $('activities').disabled=!streets||Number($('shops').value)+Number($('mediumShops').value)<=0;if($('activities').disabled)$('activities').checked=false;
   if(defaults&&streets&&Number($('cars').value)+Number($('buses').value)===0){$('cars').value=16;$('buses').value=4;}
 }
 $('layout').onchange=()=>fleetSettings(true);$('residents').onchange=()=>fleetSettings();$('freeWalking').onchange=()=>fleetSettings();
-function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),homes:Number($('homes').value),mediumHomes:Number($('mediumHomes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
+function settings(){const layout=$('layout').value;return {clockRate:Number($('clockRate').value),...solar.settings(),count:Number($('count').value),hz:Number($('hz').value),publishHz:Number($('pub').value),seed:Number($('seed').value),size:Number($('size').value),layout,...(layout==='streets'?{cars:Number($('cars').value),buses:Number($('buses').value),trafficDistribution:$('trafficDistribution').value,curvedRoads:$('curvedRoads').checked,irregularRoads:$('irregularRoads').checked,shops:Number($('shops').value),mediumShops:Number($('mediumShops').value),homes:Number($('homes').value),mediumHomes:Number($('mediumHomes').value),pedestrianRecovery:$('pedestrianRecovery').checked,freeWalking:$('freeWalking').checked,activities:$('activities').checked,residents:$('residents').checked,life:$('life').checked}:{})};}
 function control(type,extra={}){
   if(socket?.readyState!==WebSocket.OPEN){$('controlResult').textContent='Not connected';return false;}
   if(meta?.hostTokenRequired&&!$('token').value){$('controlResult').textContent='Enter the configured host token.';return false;}
@@ -792,10 +792,10 @@ function updateUI(){
       ['Current / peak overdue (game s)',fmt(l.oldestDecisionLagSeconds,1)+' / '+fmt(l.peakDecisionLagSeconds,1)]]);}
     $('activitiesPanel').hidden=!s.activities;
     if(s.activities){const v=s.activities;rows('activitiesStats',[
-      ['Participants / traveling',v.participants+' / '+v.traveling],['Idle controllers / clerks',v.stationary+' / '+v.working],
+      ['Participants / traveling',v.participants+' / '+v.traveling],['Idle controllers / shop staff',v.stationary+' / '+v.working],
       ['Browsing / chatting Sims',v.browsing+' / '+v.chatting],['Claims / timers',v.claims+' / '+v.timers],
       ['Decisions / completed',v.decisions+' / '+v.completed],['Visits / departures',v.visits+' / '+v.departures],
-      ['Browse starts / wanders',v.browses+' / '+v.wanders],['Cafe seat uses',v.sits??0],['Clerk chats / shopper chats',v.clerkChats+' / '+v.shopperChats],
+      ['Browse starts / wanders',v.browses+' / '+v.wanders],['Cafe seat uses / dining starts',(v.sits??0)+' / '+(v.dines??0)],['Clerk chats / shopper chats',v.clerkChats+' / '+v.shopperChats],
       ['Activity plan failures',v.planFailures]]);}
     $('freeWalkPanel').hidden=!s.freeWalking;
     if(s.freeWalking){const f=s.freeWalking,c=f.surfaces;rows('freeWalkStats',[

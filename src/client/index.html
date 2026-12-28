@@ -163,7 +163,12 @@
           <input type="number" id="shopsValue" aria-label="Exact small shop count" required value="0">
         </div>
         <input id="shops" type="range" min="0" max="100" step="1" value="0" aria-describedby="buildingHint">
-        <p class="muted" id="buildingHint">Up to 500 houses combined. The seed shuffles each size separately. Small shops include Bakery, Willow Foods and Roast King.</p>
+        <div class="field">
+          <label for="mediumShops">Medium shops</label>
+          <input type="number" id="mediumShopsValue" aria-label="Exact medium shop count" required value="0">
+        </div>
+        <input id="mediumShops" type="range" min="0" max="50" step="1" value="0" aria-describedby="buildingHint">
+        <p class="muted" id="buildingHint">Up to 500 houses combined. Small and medium shop designs are selected separately.</p>
       </div>
       <label class="field" id="tokenRow" hidden>Host token <input id="token" type="password" autocomplete="off" placeholder="Configured host token"></label>
       <button class="primary" id="reset" type="submit">Reset simulation</button>

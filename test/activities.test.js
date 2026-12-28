@@ -94,7 +94,7 @@ test('a live use position cannot be claimed by two Sims; release does not bypass
   assert.equal(a.claims.has(s.id),false);assert.equal(k.active[idx],1);assert.ok(k.verify());
 });
 test('Roast King cafe seats are exclusive timed shop activities with real walking arrivals',()=>{
-  const k=new Kernel({...config,count:12,shops:3,cars:0,buses:0}),a=k.activities;
+  const k=new Kernel({...config,count:12,shops:4,cars:0,buses:0}),a=k.activities;
   const b=k.world.streetGeometry.buildings.find(b=>b.recipe==='roast-king-v1'),v=a.venues.get(b.id);
   const seats=v.slots.filter(s=>s.role==='sit');
   assert.equal(seats.length,4);

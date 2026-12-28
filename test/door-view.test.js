@@ -10,7 +10,7 @@ import {exteriorDoorFrames,DOOR_REACH,DOOR_SWING_SECONDS,crossesDoor,doorPivotZ}
 import {compileWorld,generateWorld} from '../src/shared/world.js';
 import {BUILDING_CATALOG} from '../src/shared/buildings.js';
 
-const world=compileWorld(generateWorld({seed:42,layout:'streets',size:500,irregularRoads:true,curvedRoads:true,shops:3,homes:4}));
+const world=compileWorld(generateWorld({seed:42,layout:'streets',size:500,irregularRoads:true,curvedRoads:true,shops:4,homes:4}));
 const buildings=world.streetGeometry.buildings;
 function at(b,x,z){
   return {x:b.door.center.x+b.front.x*z+b.right.x*x,z:b.door.center.z+b.front.z*z+b.right.z*x};

@@ -4,17 +4,17 @@ import {readFileSync} from 'node:fs';
 import {WebSocket} from 'ws';
 import {parseOptions,createService} from '../src/server/index.js';
 import {DEFAULT_CONFIG} from '../src/server/kernel.js';
-import {MAX_TEST_HOMES,MAX_TEST_SHOPS,MEDIUM_HOUSES,SMALL_SHOPS} from '../src/shared/buildings.js';
+import {MAX_TEST_HOMES,MAX_TEST_SHOPS,MAX_TEST_MEDIUM_SHOPS,MEDIUM_SHOPS,MEDIUM_HOUSES,SMALL_SHOPS} from '../src/shared/buildings.js';
 import {validateBuildingCorridors} from '../src/shared/streets.js';
 import {WALK_RADIUS} from '../src/shared/mobility.js';
 import {decodeSnapshot} from '../src/shared/protocol.js';
 
 test('bare launch selects full LAN city; explicit layouts retain test presets and overrides',()=>{
   const {config,host,port,mode}=parseOptions([],{});
-  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',curvedRoads:true,irregularRoads:true,homes:350,mediumHomes:150,shops:100,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true,pedestrianRecovery:true});
+  assert.deepEqual(config,{...DEFAULT_CONFIG,layout:'streets',curvedRoads:true,irregularRoads:true,homes:350,mediumHomes:150,shops:90,mediumShops:10,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true,pedestrianRecovery:true});
   assert.equal(host,'0.0.0.0');assert.equal(port,8091);assert.equal(mode,'worker');
   const html=readFileSync(new URL('../src/client/index.html',import.meta.url),'utf8');
-  for(const [name,max] of [['homes',MAX_TEST_HOMES],['mediumHomes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS]])assert.match(html,new RegExp('id="'+name+'"[^>]*max="'+max+'"'));
+  for(const [name,max] of [['homes',MAX_TEST_HOMES],['mediumHomes',MAX_TEST_HOMES],['shops',MAX_TEST_SHOPS],['mediumShops',MAX_TEST_MEDIUM_SHOPS]])assert.match(html,new RegExp('id="'+name+'"[^>]*max="'+max+'"'));
   assert.deepEqual(parseOptions(['--layout=primitive'],{}).config,DEFAULT_CONFIG);
   assert.equal(parseOptions(['--layout=primitive'],{}).host,'127.0.0.1');
   const old=parseOptions(['--layout=streets'],{}).config;
@@ -39,6 +39,10 @@ test('bare launch selects full LAN city; explicit layouts retain test presets an
   assert.throws(()=>parseOptions(['--layout=primitive','--medium-homes=1'],{}),/home count/);
   assert.throws(()=>parseOptions(['--homes=350','--medium-homes=151'],{}),/home count/);
   assert.throws(()=>parseOptions(['--shops=101'],{}),/shop count/);
+  assert.equal(parseOptions(['--medium-shops=3'],{}).config.shops,undefined);
+  assert.equal(parseOptions(['--medium-shops=3'],{}).config.activities,true);
+  assert.equal(parseOptions(['--shops=12'],{}).config.mediumShops,undefined);
+  assert.throws(()=>parseOptions(['--medium-shops=51'],{}),/shop count/);
 });
 
 test('compiler broad phase retains inclusive radius and pocket checks across cell boundaries',()=>{
@@ -81,7 +85,9 @@ test('worker can reset to the full city, deliver its large world, expose residen
     assert.equal(world.definition.streets.buildings.length,600);
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('home-')).length,500);
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('shop-')).length,100);
-    assert.deepEqual(SMALL_SHOPS.map(({id})=>world.definition.streets.buildings.filter(p=>p.recipe===id).length).sort((a,b)=>a-b),[33,33,34]);
+    assert.deepEqual(SMALL_SHOPS.map(({id})=>world.definition.streets.buildings.filter(p=>p.recipe===id).length).sort((a,b)=>a-b),[22,22,23,23]);
+    assert.equal(world.definition.streets.buildings.filter(p=>p.recipe===MEDIUM_SHOPS[0].id).length,10);
+    assert.equal(world.config.mediumShops,10);
     assert.equal(world.config.mediumHomes,150);
     const mix=MEDIUM_HOUSES.map(({id})=>world.definition.streets.buildings.filter(p=>p.recipe===id).length);
     assert.deepEqual(mix.sort((a,b)=>a-b),[37,37,38,38]);
@@ -96,7 +102,7 @@ test('worker can reset to the full city, deliver its large world, expose residen
     await until(stats);
     assert.equal(stats().buildings.bedSlots,1801);
     assert.equal(stats().residents.bedPositions,1801);
-    assert.equal(stats().buildings.parkingSpaces,150+2*world.definition.streets.buildings.filter(p=>p.recipe==='willow-foods-v1').length);
+    assert.equal(stats().buildings.parkingSpaces,150+2*world.definition.streets.buildings.filter(p=>p.recipe==='willow-foods-v1').length+4*10);
     assert.ok((await s.command('verify')).ok);
     a.ws.terminate();b=client(url);await until(()=>b.frames.length>=2);
     assert.equal(b.messages.find(m=>m.type==='world').definition.revision,2);

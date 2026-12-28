@@ -59,7 +59,7 @@ export class StreetWalking {
         const d=i=>(k.x[i]-b.origin.x)**2+(k.z[i]-b.origin.z)**2;
         return d(i)-d(j)||k.id[i]-k.id[j];
       });
-      const targets=b.slots.filter(s=>s.role==='browse').map(s=>s.position);
+      const targets=b.slots.filter(s=>s.role==='browse'||s.role==='dine').map(s=>s.position);
       for(const [n,i] of order.slice(0,3).entries()){
         const p=targets.length?targets[n%targets.length]:b.navigation.back;
         if(this.plan(i,p.x,p.z)){used.add(i);this.initialVisits++;}

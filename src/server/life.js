@@ -51,7 +51,7 @@ export class Life{
         for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&Math.hypot(p.position.x-s.position.x,p.position.z-s.position.z)<.88).map(p=>p.id);
         this.homes.set(b.id,slots);
       }
-      else if(k.config.activities){const v=this.a.venues.get(b.id);if(v){const slot=v.slots.find(s=>s.role==='browse');if(slot)this.shopSlots.push({v,position:slot.position});}}
+      else if(k.config.activities){const v=this.a.venues.get(b.id);if(v){const slot=v.slots.find(s=>s.role==='browse'||s.role==='dine');if(slot)this.shopSlots.push({v,position:slot.position});}}
     }
     for(const r of k.residents.people.values())this.add(r.id);
   }
@@ -203,8 +203,8 @@ export class Life{
         if(nearest.length>3)nearest.pop();
       }
       let best=null;
-      for(const {v} of nearest){best=v.slots.find(s=>s.role==='browse'&&this.a.available(i,s));if(best)break;}
-      if(best&&this.travel(i,r,best,'browse','Seeking company')){
+      for(const {v} of nearest){best=v.slots.find(s=>(s.role==='browse'||s.role==='dine')&&this.a.available(i,s));if(best)break;}
+      if(best&&this.travel(i,r,best,best.role,'Seeking company')){
         this.a.join(this.a.record(r.id),this.a.venues.get(best.building));return;
       }
     }

@@ -6,7 +6,7 @@ import {makeBuildingView} from '../src/client/building-view.js';
 import {makeLocalLights,chooseSources,LIGHT_QUALITY,LIGHT_HANDOVER_MS,supportsLightQuality,supportedLightQuality} from '../src/client/local-lights.js';
 import {FIXTURES_PER_ROOM,lightTransmission} from '../src/shared/lighting.js';
 import {legacyWorld} from './legacy-homes.js';
-const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:3,count:1,cars:0,buses:0};
+const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:4,count:1,cars:0,buses:0};
 const buildings=new Kernel(config).world.streetGeometry.buildings;
 const prototypes=new Kernel(config,legacyWorld(config)).world.streetGeometry.buildings;
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);

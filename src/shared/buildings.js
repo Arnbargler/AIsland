@@ -4,9 +4,9 @@ import {MEDIUM_HOUSES,mediumHouseRecipes} from './medium-houses.js';
 export {SMALL_HOUSES,MEDIUM_HOUSES};
 import {roadPath} from './road-path.js';
 import {oriented,fits} from './planar.js';
-import {SMALL_SHOPS,smallShopRecipes} from './small-shops.js';
+import {SMALL_SHOPS,MEDIUM_SHOPS,smallShopRecipes} from './small-shops.js';
 import {SHOP_MATERIALS} from './shop-shells.js';
-export {SMALL_SHOPS};
+export {SMALL_SHOPS,MEDIUM_SHOPS};
 import {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES,houseRecipe} from './houses.js';
 export {BUNGALOW_RECIPE,COTTAGE_RECIPE,MAX_TEST_HOMES};
 import {compileFurniture,rectFor,rectangleFits,rectanglesOverlap} from './furniture.js';
@@ -17,7 +17,7 @@ import {compileLighting} from './lighting.js';
 // Renderer-independent, original modular building kit. Local X is across
 // frontage, local +Z faces the street. Origin is the centre of the front wall at grade.
 const fail=m=>{throw Error('Invalid building: '+m);};
-export const MAX_TEST_SHOPS=100;
+export const MAX_TEST_SHOPS=100,MAX_TEST_MEDIUM_SHOPS=50;
 export const BUILDING_MATERIALS=Object.freeze({
   'wall-brick':0x97513d,'cream-stone':0xd5bd96,'shop-green':0x284a42,'glass':0x49616a,
   'shop-floor':0xa49d8d,'roof':0x555655,...SHOP_MATERIALS,'house-siding':0xddd0af,'house-trim':0xe5dfce,'interior-wall':0xe1d8c5
@@ -29,19 +29,21 @@ function worldRect(b,p){return oriented(b.origin,b.right,b.front,p);}
 // Authored placements are catalogue IDs on authored lots. Generated and
 // manually authored placements compile identically, no renderer dependency.
 export function compileBuildings(placements,lots,ids,seed=42){
-  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_HOMES)fail('placement count');
-  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,shops=0;
+  if(!Array.isArray(placements)||placements.length>MAX_TEST_SHOPS+MAX_TEST_MEDIUM_SHOPS+MAX_TEST_HOMES)fail('placement count');
+  const byLot=new Map(lots.map(l=>[l.id,l])),used=new Set(),out=[];let homes=0,shops=0,mediumShops=0;
   for(const p of placements){
     if(!p||(Object.keys(p).some(k=>!['id','lot','recipe','furniture','appearance'].includes(k))||!['id','lot','recipe'].every(k=>Object.hasOwn(p,k)))||typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(p.id)||ids.has(p.id)||
        !Object.hasOwn(BUILDING_CATALOG,p.recipe)||!byLot.has(p.lot)||used.has(p.lot))fail('placement/lot/recipe '+p?.id);
     ids.add(p.id);used.add(p.lot);
     const lot=byLot.get(p.lot),recipe=BUILDING_CATALOG[p.recipe];
-    if(recipe.kind==='home'?++homes>MAX_TEST_HOMES:++shops>MAX_TEST_SHOPS)fail('placement count by type');
+    if(recipe.kind==='home'?++homes>MAX_TEST_HOMES:recipe.size==='medium'?++mediumShops>MAX_TEST_MEDIUM_SHOPS:++shops>MAX_TEST_SHOPS)fail('placement count by type');
     const dx=lot.sidewalkPort.x-lot.entrance.x,dz=lot.sidewalkPort.z-lot.entrance.z;
     const front=lot.frame?.front??{x:Math.sign(dx),z:Math.sign(dz)},right={x:front.z,z:-front.x};
     const b={id:p.id,lot:p.lot,recipe:p.recipe,kind:recipe.kind??'shop',origin:{x:lot.entrance.x-front.x*(recipe.frontSetback-2),z:lot.entrance.z-front.z*(recipe.frontSetback-2)},front,right,parts:recipe.parts};
     if(recipe.style)b.style=recipe.style;
     if(recipe.job)b.job=recipe.job;
+    if(recipe.size)b.size=recipe.size;
+    if(recipe.kind==='shop'&&recipe.rooms)b.rooms=recipe.rooms;
     const offset=recipe.offsetX??0;
     if(offset){
       b.offsetX=offset;
@@ -101,19 +103,21 @@ export function compileBuildings(placements,lots,ids,seed=42){
 }
 // Keep shopping near the town centre. A separate seeded draw avoids
 // changing the home mix when the shop catalogue changes.
-export function selectShopPlacements(streets,count,profile,roadFrames,random){
-  if(!Number.isInteger(count)||count<0||count>MAX_TEST_SHOPS)fail('shop count');
-  if(!count)return [];
-  const recipes=SMALL_SHOPS.map(d=>BUILDING_CATALOG[d.id]);
+export function selectShopPlacements(streets,count,profile,roadFrames,random,mediumCount=0,extraWidth){
+  if(!Number.isInteger(count)||count<0||count>MAX_TEST_SHOPS||!Number.isInteger(mediumCount)||mediumCount<0||mediumCount>MAX_TEST_MEDIUM_SHOPS)fail('shop count');
+  if(!count&&!mediumCount)return [];
   const nodes=new Map(streets.nodes.map(n=>[n.id,n])),roads=new Map(streets.edges.map(e=>[e.id,e]));
   const candidates=streets.lots.map(l=>{
     const e=roads.get(l.road),a=nodes.get(e.a),b=nodes.get(e.b),length=Math.hypot(b.x-a.x,b.z-a.z),s=l.start+l.width/2;
     const p=e.curve&&profile?(roadFrames?.get(e.id)??roadPath(e,a,b,profile)).at(s):{x:a.x+(b.x-a.x)*s/length,z:a.z+(b.z-a.z)*s/length};
     return {l,d:Math.hypot(p.x,p.z)};
   }).sort((a,b)=>a.d-b.d||(a.l.id<b.l.id?-1:a.l.id>b.l.id?1:0));
-  const fitsShop=(l,r)=>l.width>=r.fit.width&&l.depth>=r.fit.depth;
-  const placements=[],pool=[];
-  while(placements.length<count){
+  const usableWidth=(l,r)=>r.size==='medium'?(extraWidth?.get(l.id)??l.width):l.width;
+  const fitsShop=(l,r)=>usableWidth(l,r)>=r.fit.width&&l.depth>=r.fit.depth;
+  const placements=[];
+  function placeGroup(designs,total){
+  const recipes=designs.map(d=>BUILDING_CATALOG[d.id]),pool=[],end=placements.length+total;
+  while(placements.length<end){
     if(!pool.length){
       pool.push(...recipes.filter(r=>candidates.some(({l})=>fitsShop(l,r))));
       if(!pool.length)fail('not enough compatible lots; reduce test shops or enlarge map');
@@ -124,10 +128,13 @@ export function selectShopPlacements(streets,count,profile,roadFrames,random){
     const index=best>=0?best:candidates.findIndex(({l})=>fitsShop(l,r));
     if(index<0)continue;
     const [{l}]=candidates.splice(index,1);
-    const width=Math.min(l.width,Math.ceil(r.fit.width));
+    const width=Math.min(usableWidth(l,r),Math.ceil(r.fit.width));
     l.start+=(l.width-width)/2;l.width=width;l.depth=Math.min(l.depth,Math.ceil(r.fit.depth));
     placements.push({id:'shop-'+l.id,lot:l.id,recipe:r.id,furniture:r.furniture.map(p=>({...p}))});
   }
+  }
+  placeGroup(MEDIUM_SHOPS,mediumCount);
+  placeGroup(SMALL_SHOPS,count);
   return placements;
 }
 
