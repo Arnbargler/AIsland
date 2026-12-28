@@ -12,6 +12,7 @@ const face=(id,material,minX,minY,maxX,maxY,z)=>({id,kind:'sign',material,minX,m
 const slot=(id,role,x,z,dx,dz)=>({id,role,x,z,dx,dz});
 export const STOCK_MATERIALS=freeze(['produce-apples','produce-oranges','produce-greens','produce-carrots']);
 export const FURNITURE_MATERIALS=freeze({
+  'bread-crust':0xd78b3b,'bread-rye':0xa55b23,'bakery-cream':0xffdb98,'fruit-glaze':0xb63728,
   'furniture-wood':0x82502e,'counter-cream':0xb9a78a,'register-metal':0x454b48,'register-display':0xb7c49c,
   'cooler-metal':0xe0d9be,'cooler-interior':0x657372,'produce-apples':0xb3322d,'produce-oranges':0xd58a26,
   'produce-greens':0x548543,'produce-carrots':0xd17930,'cold-stock':0xc9ceb4,'bed-linen':0xb8c6c2,'bed-pillow':0xe3dfcf,'upholstery':0x63734f,'porcelain':0xe4e3d9,'appliance':0xdcd8c3
@@ -125,7 +126,104 @@ function wardrobe(width){
       box('panel'+d,'counter-cream',d<0?-w+.02:.008,.07,.2,d<0?-.008:w-.02,2.04,.232),
       box('handle'+d,'register-metal',d*.06-.012,.86,.232,d*.06+.012,1.14,.26)])]};
 }
+
+// Stock on a display is part of the model, so one material batch carries
+// every copy of a shelf without creating individual bread/packet objects.
+function display(id,width,depth,reach,parts){
+  return {id,movable:true,width,depth,parts,slots:[slot('browse','browse',0,reach,0,-1)]};
+}
+function windowBin(){
+  // A sloping produce bed faces the glass, with a level section within
+  // reach of shoppers in the aisle. Both surfaces share the stock UVs.
+  const parts=[
+    box('plinth','furniture-wood',-.75,.02,-.48,.75,.67,.48),
+    box('tray','furniture-wood',-.8,.67,-.55,.8,.79,.55),
+    box('lip','furniture-wood',-.8,.79,-.55,.8,.875,-.49),
+    box('shelf','furniture-wood',-.8,.79,.17,.8,1.22,.55),
+    box('edge','furniture-wood',-.8,1.22,.49,.8,1.29,.55),
+    {...top('slope','stock',-.75,-.49,.75,.17,.82),maxY:1.24,slope:true},
+    top('tops','stock',-.75,.17,.75,.49,1.24)
+  ];
+  for(let i=0;i<6;i++){
+    const z=-.49+i*.11;
+    parts.push(box('riser'+i,'furniture-wood',-.79,.79,z,.79,.8+i*.07,z+.11));
+  }
+  for(const x of [-.77,0,.77]){
+    parts.push({...box('rail'+x,'furniture-wood',x-.03,.70,-.55,x+.03,1.29,.24),
+      kind:'beam',from:[x,.784,-.49],to:[x,1.204,.17],width:.06,depth:.14},
+      box('rim'+x,'furniture-wood',x-.03,1.22,.17,x+.03,1.29,.49));
+  }
+  return {...display('window-bin-v1',1.6,1.1,1.45,parts),stock:STOCK_MATERIALS};
+}
+function loaf(id,material,x,y,z,width,height,depth){
+  return {...box(id,material,x-width/2,y,z-depth/2,x+width/2,y+height,z+depth/2),kind:'loaf'};
+}
+function stand(pastries){
+  // Two trays back to back. Products are visible from both the street
+  // and the shop, but shoppers always browse from the interior aisle.
+  const parts=[
+    box('plinth','furniture-wood',-.70,.02,-.36,.70,.63,.36),
+    box('tray','counter-cream',-.75,.63,-.41,.75,.73,.41),
+    box('riser','furniture-wood',-.73,.73,-.035,.73,.91,.035),
+    box('upper','furniture-wood',-.74,.91,-.16,.74,.95,.16)
+  ];
+  for(const side of [-1,1]){
+    const z=side*.24;
+    parts.push(box('lip'+side,'furniture-wood',-.75,.73,side<0?-.41:.37,.75,.78,side<0?-.37:.41));
+    for(let i=0;i<5;i++){
+      const x=(i-2)*.285,id=side+'-'+i;
+      if(pastries){
+        parts.push(loaf('tart'+id,'bread-crust',x,.73,z,.23,.09,.23),
+          loaf('berry'+id,'fruit-glaze',x,.82,z,.14,.04,.14));
+      }else{
+        parts.push(loaf('roll'+id,'bread-crust',x,.73,z,.245,.15,.24));
+      }
+    }
+  }
+  for(let i=0;i<3;i++){
+    const x=(i-1)*.46;
+    if(pastries){
+      parts.push(box('cake'+i,'bread-crust',x-.17,.95,-.12,x+.17,1.08,.12),
+        box('icing'+i,'bakery-cream',x-.18,1.08,-.13,x+.18,1.13,.13),
+        ...[-.09,0,.09].map((d,j)=>loaf('fruit'+i+'-'+j,'fruit-glaze',x+d,1.13,0,.068,.046,.068)));
+    }else{
+      parts.push(loaf('loaf'+i,'bread-crust',x,.95,0,.42,.21,.27),
+        ...[-.07,0,.07].map((d,j)=>top('cut'+i+'-'+j,'bakery-cream',x+d-.013,-.057,x+d+.013,.057,1.162)));
+    }
+  }
+  return display(pastries?'pastry-stand-v1':'bread-stand-v1',1.5,.82,1.26,parts);
+}
+function stockRack(pantry){
+  const parts=[
+    box('plinth','furniture-wood',-.80,.02,-.36,.80,.33,.36),
+    box('back','furniture-wood',-.80,.33,-.36,.80,1.94,-.30),
+    box('cornice','furniture-wood',-.8,1.94,-.36,.8,2.00,.36),
+    ...[-1,1].map(s=>box('side'+s,'furniture-wood',s*.77-.03,.33,-.30,s*.77+.03,1.94,.36))
+  ];
+  for(let i=0;i<4;i++){
+    const y=.39+i*.40;
+    parts.push(box('shelf'+i,'furniture-wood',-.74,y-.06,-.30,.74,y,.357));
+    if(pantry){
+      // Packed dry goods. Alternate the colours and heights between rows.
+      const tones=['fruit-glaze','bakery-cream','bread-crust','register-display'];
+      for(let j=0;j<8;j++){
+        const x=(j-3.5)*.18,h=.24+.02*((i+j)%4),tone=tones[(i+(j>>1))%4];
+        parts.push(box('packet'+i+'-'+j,tone,x-.084,y,-.15,x+.084,y+h,.26));
+      }
+      parts.push(face('shelf-label'+i,'bakery-cream',-.10,y-.052,.10,y-.012,.36));
+    }else{
+      const count=i%2?3:4;
+      for(let j=0;j<count;j++){
+        const x=(j-(count-1)/2)*(1.44/count),id=i+'-'+j;
+        parts.push(loaf('loaf'+id,(i+j)%3===1?'bread-rye':'bread-crust',x,y,.075,1.34/count,.22,.42),
+          top('cut'+id,'bakery-cream',x-.017,.006,x+.017,.145,y+.222));
+      }
+    }
+  }
+  return display(pantry?'pantry-rack-v1':'bread-rack-v1',1.6,.72,1.25,parts);
+}
 const additions=[
+  windowBin(),stand(false),stand(true),stockRack(false),stockRack(true),
   {...double,id:'double-bed-v2',slots:[slot('sleep-left','sleep',-1.31,.31,1,0),slot('sleep-right','sleep',1.31,.31,-1,0)]},
   ...[-1,1].map(d=>({...single,id:'single-'+(d<0?'left':'right')+'-v1',width:1.04,
     parts:single.parts.map(p=>({...p,minX:p.minX*1.04/1.35,maxX:p.maxX*1.04/1.35})),

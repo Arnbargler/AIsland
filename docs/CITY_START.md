@@ -14,7 +14,7 @@ Open `http://colossus.local:8091/` on the trusted LAN. The bare CLI starts this 
 | Layout / map | Streets, 1,000 x 1,000 m, seed 42; irregular streets and curved-road district on |
 | Residents | 1,000; names, personalities, home and job assignments enabled |
 | Homes | 350 [small](PHASE3_HOMES.md) + 150 [medium](MEDIUM_HOUSES.md), 1,801 bed spaces on seed 42 |
-| Grocery shops | 100 |
+| [Small shops](SMALL_SHOPS.md) | 50 bakeries and 50 Willow Foods on seed 42 |
 | Test cars / buses | 500 / 50 |
 | Traffic distribution | Distributed |
 | Live shop activities | On |
@@ -44,7 +44,7 @@ npm start -- --layout=primitive
 # Original empty-street testbed (16 cars, 4 buses, no homes or shops)
 HOST=0.0.0.0 npm start -- --layout=streets
 
-# Historical mixed residential/grocery test fixture
+# Mixed residential and small shop test fixture
 HOST=0.0.0.0 npm start -- --layout=streets --homes=64 --shops=50 --residents=1 --activities=1 --free-walking=1 --cars=500 --buses=50 --traffic-distribution=distributed
 ```
 
@@ -59,7 +59,7 @@ Low-level `Kernel`, `createService()`, `generateWorld()` and `npm run bench` def
 
 ## Historical verification before the small-house redesign
 
-The results below use the previous two-bed homes with a driveway. The current default has 200 shop parking spaces and no residential parking.
+The results below use the previous two-bed homes with a driveway. The current default has 100 shop parking spaces and 150 residential spaces.
 
 For the requested seed-42 1 km configuration:
 

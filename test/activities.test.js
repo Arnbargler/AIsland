@@ -14,6 +14,15 @@ test('live activity mode explicit; legacy configs and CLI opt-in preserved',()=>
   assert.deepEqual(personality(42,100),personality(42,100));
   assert.notDeepEqual(personality(42,100),personality(42,101));
 });
+test('anonymous shop visits staff neighbouring checkouts before choosing shoppers',()=>{
+  const k=new Kernel({...config,count:6,cars:0,buses:0});
+  assert.equal(k.street.initialVisits,6);
+  const workers=[...k.activities.people.values()].filter(r=>r.kind==='work');
+  assert.equal(workers.length,6);
+  assert.equal(new Set(workers.map(r=>r.venue)).size,6);
+  assert.ok(workers.every(r=>r.phase==='travel'&&r.slot.role==='work'));
+  assert.ok(k.verify());
+});
 test('mixed 1k walkers, 20 vehicles, six stores: independent browsing, social visits and departures',()=>{
   const k=new Kernel(config);
   assert.equal(k.stats().buildings.initialVisits,30);

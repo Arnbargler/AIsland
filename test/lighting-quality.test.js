@@ -6,7 +6,7 @@ import {makeBuildingView} from '../src/client/building-view.js';
 import {makeLocalLights,chooseSources,LIGHT_QUALITY,LIGHT_HANDOVER_MS,supportsLightQuality,supportedLightQuality} from '../src/client/local-lights.js';
 import {FIXTURES_PER_ROOM,lightTransmission} from '../src/shared/lighting.js';
 import {legacyWorld} from './legacy-homes.js';
-const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:1,count:1,cars:0,buses:0};
+const config={...DEFAULT_CONFIG,layout:'streets',size:300,homes:6,shops:2,count:1,cars:0,buses:0};
 const buildings=new Kernel(config).world.streetGeometry.buildings;
 const prototypes=new Kernel(config,legacyWorld(config)).world.streetGeometry.buildings;
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -84,17 +84,42 @@ test('bounded real GPU spotlight pool uses stable assignments, inverse square at
   }finally{view.dispose();}
 });
 
-test('grocery floor and roof overhang outside the wall have no indoor bounce zone',()=>{
-  const b=buildings.find(b=>b.kind==='shop'),view=makeBuildingView([b],()=>{},undefined,{themeManaged:true});
+for(const b of buildings.filter(b=>b.kind==='shop'))test(b.recipe+' separates interior light from the doorstep and has two reachable switches',()=>{
+  const view=makeBuildingView([b],()=>{},undefined,{themeManaged:true});
   try{
     view.group.updateMatrixWorld(true);
     const meshes=view.group.children.filter(m=>m.isMesh&&!m.isInstancedMesh&&!m.material.transparent);
     for(const z of [-.1,-1]){
       for(const [y,dy] of [[2.65,1],[.5,-1]]){
-        const p=v(b.origin.x+b.front.x*z,y,b.origin.z+b.front.z*z),hit=new THREE.Raycaster(p,v(0,dy,0)).intersectObjects(meshes,false)[0];
+        const p=v(b.door.center.x+b.front.x*z,y,b.door.center.z+b.front.z*z),hit=new THREE.Raycaster(p,v(0,dy,0)).intersectObjects(meshes,false)[0];
         assert.ok(hit);const zones=hit.object.geometry.attributes.lightZone;
         assert.equal(zones.getX(hit.face.a)>0,z<-0.4);
       }
+    }
+    assert.equal(b.lighting.switches.length,2);
+    const sign=meshes.find(m=>m.material.name==='shop-signs');
+    const zone=sign.geometry.attributes.lightZone.getX(0);
+    assert.ok(zone>0&&sign.geometry.attributes.lightZone.array.every(v=>v===zone));
+    const signOn=()=>view.lighting.texture.image.data[4*zone+3]!==0;
+    view.night(true);
+    assert.ok(signOn());
+    for(const sw of b.lighting.switches){
+      const f=b.lighting.fixtures.filter(s=>s.circuit===sw.circuit);
+      assert.equal(f.length,sw.role==='inside'&&b.recipe==='willow-foods-v1'?3:2);
+      const on=sw.role==='inside';
+      const eye=v(sw.approach.x,1.65,sw.approach.z),target=v(sw.position.x,sw.local.y,sw.position.z);
+      assert.ok(eye.distanceTo(target)<1.65);
+      const ray=new THREE.Ray(eye,target.sub(eye).normalize());
+      assert.deepEqual(view.pickSwitch(ray),{id:sw.id,on});
+      view.doors.snapshot({sequence:1,open:[b.door.id],held:[]});
+      assert.deepEqual(view.pickSwitch(ray),{id:sw.id,on});
+      assert.ok(f.every(s=>view.lighting.activeSources.has(s.id)===on));
+      const lit=signOn();
+      assert.ok(view.setLight(sw.circuit,!on));
+      assert.equal(signOn(),sw.role==='inside'?!on:lit);
+      assert.ok(f.every(s=>view.lighting.activeSources.has(s.id)!==on));
+      assert.deepEqual(view.pickSwitch(ray),{id:sw.id,on:!on});
+      view.doors.snapshot({sequence:2,open:[],held:[]});
     }
   }finally{view.dispose();}
 });
@@ -118,9 +143,9 @@ test('shadow quality reaches much further and gracefully hands off actual source
   }finally{view.dispose();}
 });
 
-test('all lit rooms keep spatial direct light without a GPU slot, including both grocery fixtures',()=>{
-  const home=buildings.find(b=>b.kind==='home'),shop=buildings.find(b=>b.kind==='shop');
-  const view=makeBuildingView([home,shop],()=>{},undefined,{themeManaged:true});
+test('all lit rooms keep spatial direct light without a GPU slot, including every shop fixture',()=>{
+  const home=buildings.find(b=>b.kind==='home'),shops=buildings.filter(b=>b.kind==='shop');
+  const view=makeBuildingView([home,...shops],()=>{},undefined,{themeManaged:true});
   try{
     const {lighting}=view,room=home.lighting.rooms.find(r=>r.id===home.lighting.windows[0].room);
     const f=home.lighting.fixtures.find(f=>f.model==='ceiling'&&f.room===room.id),inside=f.circuit;
@@ -128,7 +153,7 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
     function records(b,r){
       const zone=lighting.zoneAt(b,(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2);
       const {width,data}=lighting.sourceTexture.image,x=zone%width,row=Math.floor(zone/width)*FIXTURES_PER_ROOM*2;
-      return [0,1].map(slot=>{
+      return Array.from({length:FIXTURES_PER_ROOM},(_,slot)=>{
         const i=((row+2*slot)*width+x)*4;
         return {position:Array.from(data.slice(i,i+3)),power:data[i+3],tint:Array.from(data.slice(i+width*4,i+width*4+4))};
       });
@@ -140,7 +165,15 @@ test('all lit rooms keep spatial direct light without a GPU slot, including both
     assert.deepEqual(full.position,source.position.toArray().map(Math.fround));
     assert.equal(full.power,27);assert.equal(full.tint[3],source.range);
     assert.ok(full.tint.slice(0,3).every(c=>c>0&&c<=1));
-    const grocery=records(shop,shop.lighting.rooms[0]);assert.deepEqual(grocery.map(v=>v.power),[32,32]);assert.notDeepEqual(grocery[0].position,grocery[1].position);
+    for(const shop of shops){
+      const spots=records(shop,shop.lighting.rooms[0]);
+      const fixtures=shop.lighting.fixtures.filter(f=>f.model==='ceiling');
+      for(const [i,fixture] of fixtures.entries()){
+        assert.equal(spots[i].power,32);
+        assert.deepEqual(spots[i].position,lighting.activeSources.get(fixture.id).position.toArray().map(Math.fround));
+      }
+      assert.equal(new Set(fixtures.map(f=>f.local.x+','+f.local.z)).size,fixtures.length);
+    }
     const initial=lighting.lodStats();assert.equal(initial.approximateCeiling,initial.poweredCeiling);
     lighting.setCoverage(new Map([[f.id,.4]]));assert.ok(Math.abs(records(home,room)[0].power-27*.6)<1e-5);
     lighting.setCoverage(new Map([[f.id,1]]));assert.equal(records(home,room)[0].power,0);

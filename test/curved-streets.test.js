@@ -5,7 +5,7 @@ import {compileWorld,generateWorld,hitsRect} from '../src/shared/world.js';
 import {contains,vertices,rotate,overlap,rect} from '../src/shared/planar.js';
 import {motionPose} from '../src/shared/road-path.js';
 import {compileSurfaceRelief,SURFACE_HEIGHT as H} from '../src/shared/surface-relief.js';
-import {SHOP_RECIPE,BUNGALOW_RECIPE,transformPoint} from '../src/shared/buildings.js';
+import {BUNGALOW_RECIPE,transformPoint} from '../src/shared/buildings.js';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {makeStreetView} from '../src/client/street-view.js';
 import {createWalkSpace} from '../src/client/walk-camera.js';
@@ -18,7 +18,7 @@ const fixture=(k,link,p)=>{k.x[0]=k.prevX[0]=p.x;k.z[0]=k.prevZ[0]=p.z;k.walkLin
 const area=p=>{const a=p[0];return p.reduce((s,b,i)=>{const c=p[(i+1)%p.length];return s+(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);},0)/2;};
 function manual(){
   const angle=.41,coords=[[-80,-80],[80,-80],[80,80],[-80,80]],nodes=coords.map(([x,z],i)=>({id:'n'+i,...rotate({x,z},angle),angle}));
-  return {schemaVersion:2,id:'manual',revision:1,seed:42,bounds:{minX:-200,maxX:200,minZ:-200,maxZ:200},terrain:{type:'flat',y:0},obstacles:[],streets:{profile:'main-street-v2',nodes,edges:nodes.map((n,i)=>({id:'e'+i,a:n.id,b:nodes[(i+1)%4].id})),lots:[{id:'l0',road:'e0',side:-1,start:65,width:14,depth:18,setback:4,angle:angle+Math.PI/2+.25},{id:'l1',road:'e2',side:-1,start:65,width:14,depth:18,setback:4}],buildings:[{id:'home',lot:'l0',recipe:BUNGALOW_RECIPE},{id:'shop',lot:'l1',recipe:SHOP_RECIPE}]}};
+  return {schemaVersion:2,id:'manual',revision:1,seed:42,bounds:{minX:-200,maxX:200,minZ:-200,maxZ:200},terrain:{type:'flat',y:0},obstacles:[],streets:{profile:'main-street-v2',nodes,edges:nodes.map((n,i)=>({id:'e'+i,a:n.id,b:nodes[(i+1)%4].id})),lots:[{id:'l0',road:'e0',side:-1,start:65,width:14,depth:18,setback:4,angle:angle+Math.PI/2+.25},{id:'l1',road:'e2',side:-1,start:65,width:14,depth:18,setback:4}],buildings:[{id:'home',lot:'l0',recipe:BUNGALOW_RECIPE},{id:'shop',lot:'l1',recipe:'willow-foods-v1'}]}};
 }
 
 test('curved generated district is deterministic, retains logical edges and attaches exact rotated lots',()=>{

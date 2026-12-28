@@ -18,7 +18,8 @@ test('seeded small house mix is balanced for short trials, independent of roads 
   assert.notDeepEqual(ids(a),ids(b));
   for(let i=0;i<16;i+=4)assert.deepEqual(new Set(ids(a).slice(i,i+4)),new Set(SMALL_HOUSES.map(s=>s.id)));
   const c=compileWorld(JSON.parse(JSON.stringify(a))).streetGeometry;
-  assert.equal(c.parking.length,10);assert.equal(c.driveways.length,10);
+  const bays=c.buildings.filter(b=>b.recipe==='willow-foods-v1').length*2;
+  assert.equal(c.parking.length,bays);assert.equal(c.driveways.length,bays);
   assert.equal(new Set(c.buildings.map(b=>b.lot)).size,22);
   for(const home of c.buildings.filter(b=>b.kind==='home')){
     assert.equal(home.parking.length,0);

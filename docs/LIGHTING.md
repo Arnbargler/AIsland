@@ -30,8 +30,13 @@ position and porch fixture positions independently of roof or door shape.
 Small houses use the plain `writing-desk-v1`. The reading desks retain
 the green banker's lamp for other designs and existing authored placements.
 Older bungalow and cottage plans retain their table globe and single porch
-light. Grocery interiors keep their two ceiling fixtures on one circuit, initially on,
-and a separate exterior switch, initially off. Unit-scoped IDs distinguish
+light. The bakery has two ceiling fixtures and Willow Foods has three.
+Each shop has a single indoor switch, initially on, and a separate switch
+for its two exterior sconces, initially off. The plates flank the shop door
+on the inside. The shop plan supplies the spot positions in `ceilings`.
+Each shop sign reads that room’s existing fixture power mask. Its lettering
+glows with the interior switch without allocating another shadow slot.
+Unit-scoped IDs distinguish
 devices and rooms within each home. There is no apartment layout yet.
 
 `src/server/lighting.js` owns circuit state. An exposed switch works at
@@ -89,8 +94,8 @@ with furniture and each other for close positions, just like existing use
 slots. No per-tick all-person/all-light scans and no extra movement
 overrides. Once an interaction starts, completion is handled at actual
 arrival. Existing active activities need not be interrupted, so clock
-changes and preference disagreements can take a while to manifest. Grocery
-circuits are functional for players; employee lighting routines can join the
+changes and preference disagreements can take a while to manifest. Shop
+circuits are functional for players. Employee lighting routines can join the
 same interaction system when shifts/business opening rules are implemented.
 In the old `--life=0` experiment the original opportunistic curtain-toggle
 arrival behaviour remains; household preferences require Life mode.

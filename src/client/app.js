@@ -37,7 +37,7 @@ const surfaceBase=new Float32Array(10000),currentHeight=new Float32Array(10000),
 let streetView=null,vehicleView=null,buildingView=null,curtainSequence=0,lightSequence=0,curtainMessageTimer;
 const groundHeight=(x,z)=>streetView?.relief.heightAt(x,z)??0;
 const buildingControls=makeBuildingControls($,()=>fleetSettings());
-let homeDesignCounts=[],homeView='front';
+let homeDesignCounts=[],shopDesignCounts=[],homeView='front',shopView='front';
 function decorateLighting(){
   daylight.decorate(scene);
   headlights.decorate(streetView,buildingView,vehicleView,mesh);
@@ -208,7 +208,7 @@ function curveClose(){
 // Keep all the inspection views on the same instance of a design.
 function selectedBuilding(kind){
   if(kind==='home')return buildingControls.current().home;
-  const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind);
+  const candidates=streetView?.compiled.buildings.filter(b=>b.kind===kind&&b.recipe===$('shopStyle').value);
   if(!candidates?.length)return;
   return candidates.reduce((a,b)=>Math.hypot(b.origin.x,b.origin.z)<Math.hypot(a.origin.x,a.origin.z)?b:a);
 }
@@ -241,49 +241,40 @@ function buildingClose(kind,view='front'){
   const b=selectedBuilding(kind);if(!b||(view==='yard'&&!b.yard))return;
   leaveWalk();follower.stop();
   const upper=view==='upper',interior=upper||view==='interior';
-  if(kind==='home'){
-    homeView=view;
-    const {width,depth}=BUILDING_CATALOG[b.recipe];
-    const {x,z}=b.origin, f=b.front, r=b.right;
-    setRoofVisibility(interior,upper);
-    if(view==='yard'){
-      // Look over the rear fence, with the house beyond the lawn.
-      const {center:c,width:w,depth:d}=b.yard;
-      const distance=Math.max(6.6,d*1.05,w*.97/Math.min(1.4,camera.aspect));
-      controls.target.set(c.x+f.x*d*.12,1.2,c.z+f.z*d*.12);
-      camera.position.set(c.x-distance*(f.x+.28*r.x),1.2+distance*1.26,c.z-distance*(f.z+.28*r.z));
-    }else if(interior){
-      // Keep the street at the bottom of the roof-free plan, with a
-      // little extra space above the rear wall for the status bar.
-      const height=Math.max(depth,width/camera.aspect)*1.38+1.9;
-      const base=upper?STOREY_HEIGHT:0;
-      controls.target.set(x-f.x*depth*.56,base+.5,z-f.z*depth*.56);
-      camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
-    }else{
-      const lift=b.stairs?1.7:0,distance=Math.max(10+lift*1.55,width*.94/Math.min(1.3,camera.aspect));
-      // Look past the nearest streetlamp instead of through its post.
-      let offset=distance*.22;
-      for(const lamp of streetView.compiled.lamps){
-        const dx=lamp.x-x,dz=lamp.z-z,front=dx*f.x+dz*f.z,side=dx*r.x+dz*r.z;
-        if(front>0&&front<distance&&Math.abs(side)<width/2){
-          offset=distance*(side<0?.52:-.52);
-          break;
-        }
+  if(kind==='home')homeView=view;
+  else shopView=view;
+  const {width,depth,height:roofHeight}=BUILDING_CATALOG[b.recipe];
+  const {x,z}=b.origin, f=b.front, r=b.right;
+  setRoofVisibility(interior,upper);
+  if(view==='yard'){
+    // Look over the rear fence, with the house beyond the lawn.
+    const {center:c,width:w,depth:d}=b.yard;
+    const distance=Math.max(6.6,d*1.05,w*.97/Math.min(1.4,camera.aspect));
+    controls.target.set(c.x+f.x*d*.12,1.2,c.z+f.z*d*.12);
+    camera.position.set(c.x-distance*(f.x+.28*r.x),1.2+distance*1.26,c.z-distance*(f.z+.28*r.z));
+  }else if(interior){
+    // Keep the street at the bottom of the roof-free plan, with a
+    // little extra space above the rear wall for the status bar.
+    const height=Math.max(depth,width/camera.aspect)*1.38+1.9;
+    const base=upper?STOREY_HEIGHT:0;
+    controls.target.set(x-f.x*depth*.56,base+.5,z-f.z*depth*.56);
+    camera.position.set(controls.target.x+f.x*height*.17,base+height,controls.target.z+f.z*height*.17);
+  }else{
+    const shop=kind==='shop',lift=b.stairs?1.7:0;
+    const distance=Math.max(shop?9:10+lift*1.55,width*(shop?1.15:.94)/Math.min(1.3,camera.aspect));
+    // Look past the nearest streetlamp instead of through its post.
+    let offset=distance*(shop?.08:.22);
+    for(const lamp of streetView.compiled.lamps){
+      const dx=lamp.x-x,dz=lamp.z-z,front=dx*f.x+dz*f.z,side=dx*r.x+dz*r.z;
+      if(front>0&&front<distance&&Math.abs(side)<width/2){
+        offset=distance*(side<0?.52:-.52);
+        break;
       }
-      controls.target.set(x-f.x*1.2,1.8+lift,z-f.z*1.2);
-      camera.position.set(x+distance*f.x+offset*r.x,4.4+lift,z+distance*f.z+offset*r.z);
     }
-    controls.update();return;
+    controls.target.set(x-f.x*1.2,shop?roofHeight*.43:1.8+lift,z-f.z*1.2);
+    camera.position.set(x+distance*f.x+offset*r.x,shop?2.55:4.4+lift,z+distance*f.z+offset*r.z);
   }
-  if(interior){
-    setRoofVisibility(true);
-    controls.target.set(b.origin.x-b.front.x*5,0,b.origin.z-b.front.z*5);
-    camera.position.set(b.origin.x+b.front.x*4+b.right.x*5,17,b.origin.z+b.front.z*4+b.right.z*5);
-    controls.update();return;
-  }
-  setRoofVisibility(false);
-  controls.target.set(b.origin.x-b.front.x*3,1.5,b.origin.z-b.front.z*3);
-  camera.position.set(b.origin.x+b.front.x*15+b.right.x*9,8,b.origin.z+b.front.z*15+b.right.z*9);controls.update();
+  controls.update();
 }
 // The sun envelope and the local lamp pool share the same rendered poses.
 function updateHomeShadows(now){
@@ -377,9 +368,10 @@ function setWorld(m){
   ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.012,cz);scene.add(ground);$('textureStatus').textContent='';}
   $('vehicleLightControls').hidden=!vehicleView;
   const buildings=streetView?.compiled.buildings??[],shops=buildings.filter(b=>b.kind==='shop'),homes=buildings.filter(b=>b.kind==='home');
-  $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeStatus').hidden=!streetView;$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
+  $('curveClose').hidden=!streetView?.compiled.lanes.some(l=>l.motion);$('bendClose').hidden=!streetView?.compiled.ribbons.some(r=>r.kind==='continuation'&&r.curved);$('angledClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.generic&&!j.terminal&&j.turns.length>=6);$('deadEndClose').hidden=!streetView?.compiled.vehicle.junctions.some(j=>j.terminal);$('streetClose').hidden=$('themeStatus').hidden=!streetView;$('shopStyleRow').hidden=$('shopClose').hidden=$('shopInterior').hidden=!shops.length;
   $('homeStyleRow').hidden=$('homeClose').hidden=$('homeInterior').hidden=$('homeTextureStatus').hidden=$('interiorTextureStatus').hidden=!homes.length;$('homeShadowsRow').hidden=!streetView?.compiled.buildings.length;
   if(homes.length)$('homeTextureStatus').textContent='Loading home material atlases…';
+  shopDesignCounts=buildingControls.installShops(shops);shopView='front';
   homeDesignCounts=buildingControls.install(config,homes);selectHomeDesign();
   $('showLotsRow').hidden=!streetView;
   $('roofRow').hidden=$('buildingTextureStatus').hidden=$('curtainTextureStatus').hidden=!buildingView;for(const id of ['walkDebug','vehicleDebug']){$(id).disabled=!streetView;if(!streetView)$(id).checked=false;}renderer.toneMapping=streetView?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;updateClock(m.clock,true);lighting(performance.now());lightQuality();streetDebug();
@@ -561,6 +553,7 @@ $('markerScale').onchange=()=>{markerScale=Number($('markerScale').value);dirty=
 $('grid').onchange=()=>{if(grid)grid.visible=$('grid').checked;};
 $('interpolate').onchange=()=>{interpolation=$('interpolate').checked;dirty=true;};
 $('showLots').onchange=streetDebug;
+$('shopStyle').onchange=()=>buildingClose('shop',shopView);
 $('shopClose').onclick=()=>buildingClose('shop');
 $('shopInterior').onclick=()=>buildingClose('shop','interior');
 $('homeStyle').onchange=selectHomeDesign;
@@ -781,7 +774,7 @@ function updateUI(){
         ['Bedtime lamp uses',l.bedroomLampUses??0],['Switch-offs stopped at arrival',l.protectedOff??0],
         ['Bedtime off / relit by another Sim',l.bedtimeOff+' / '+l.relit],['Sim blind / curtain changes',l.curtainOperations]]);
     }
-    $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,['Home bed positions',b.bedSlots],
+    $('buildingPanel').hidden=!s.buildings;if(s.buildings){const b=s.buildings;rows('buildingStats',[['Shops / homes',b.shops+' / '+(b.homes??0)],...(b.shops?shopDesignCounts:[]),['Total indoors / in homes',b.inside+' / '+(b.homeInside??0)],...(b.homes?[...homeDesignCounts,['Home bed positions',b.bedSlots],
       ...(b.gardens?[['Backyards / unfenced',b.gardens.yards+' / '+b.gardens.open],['Outdoor seats / garden plants',b.gardens.seats+' / '+b.gardens.plants]]:[]),
       ['Initial home test visits',b.initialHomeVisits],['Home entries / exits',b.homeEntries+' / '+b.homeExits]]:[]),['Initial test visits',b.initialVisits],['Door entries / exits',b.entries+' / '+b.exits],...(s.doors?[['Doors open / held / total',[s.doors.open,s.doors.held,s.doors.total].join(' / ')],['Home doors left open / closed by others',s.doors.leftOpen+' / '+s.doors.closedByOthers]]:[]),['Parking spaces',b.parkingSpaces??0],['Furniture / use positions',(b.furniture??0)+' / '+(b.interactionSlots??0)],...(s.curtains?[['Windows / coverings closed',s.curtains.windows+' / '+s.curtains.closed],['Covering changes (player / Sim)',s.curtains.playerChanges+' / '+s.curtains.simChanges]]:[])]);}
     $('rosterPanel').hidden=!s.residents;

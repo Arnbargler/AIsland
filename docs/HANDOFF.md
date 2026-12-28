@@ -1,6 +1,14 @@
 # Handoff — 2026-12-27
 
-## Current milestone — [house exteriors](HOME_SHELL_FINISHES.md) and [window coverings](WINDOWS_AND_CURTAINS.md)
+## Current milestone — [Bakery and Willow Foods](SMALL_SHOPS.md)
+
+Pull and restart Colossus, then hard-refresh Thinker for the new atlas and scripts. Select **G → Shop design**, **Shop close-up** or **Shop interior**. Try both automatic entrances on foot. Click to hold or release a door. Each pair of switch plates controls indoor lighting with the sign, and two outside sconces separately. **B → Buildings** shows the mix and parking count. **N** shows the clerk role and work status. The 16 shadow slots and 12 m default radius are unchanged.
+
+The 7.2 × 9 m bakery has a single glazed door and no parking. The 12 × 9.5 m Willow Foods has double doors and two front bays clear of the entrance. The default seed 42 city has 50 of each, 250 total parking spaces including the 150 at medium houses, and 1,801 beds. The traffic test fleet still circulates without parking. Regenerate maps that use the retired grocery recipes. No dependencies or changes to the binary snapshot format.
+
+**Local checks** — All 379 automated tests passed. Chromium with software WebGL rendered both fronts in daylight and at night and both roof cutaways. A sweep across 24 maps covered 768 shops, including 91 on curved edges. Door checks included walking, sprinting, two-way pedestrian traffic, blocked portals and paths to each checkout and display. In the 1,000-walker test with six shops and 20 vehicles, anonymous startup now recruits staff before customers. All six clerks reached work with fixed paths and again with free walking and recovery. With free walking, at 10,800 ticks the run recorded 94 browse starts, 14 clerk chats, four shopper chats and 16 departures. No change to named resident assignments or traffic priority. Check performance on Thinker.
+
+## Earlier milestone — [house exteriors](HOME_SHELL_FINISHES.md) and [window coverings](WINDOWS_AND_CURTAINS.md)
 
 Pull and restart Colossus, then hard-refresh Thinker so the browser picks up the enlarged blind and curtain atlas. In **G → Home design**, choose **Home close-up**, then **Next home** to compare real placements of one floor plan. This also works in the floor and backyard views. The button appears for designs with multiple examples. Left-click exposed glass to open or close a blind or curtain. **N** shows preferences and the last control, and **B → Buildings** counts covering changes.
 
@@ -34,7 +42,7 @@ Pull and restart Colossus, then hard-refresh Thinker. No new dependencies or sna
 
 ### Door and lamp checks
 
-In **F**, click a visible house door panel within 1.5 m to open or close it. Step clear of the inward swing. Orbit keeps remote clicks. Cedar, Sage, Twin Gables and all four medium homes have single doors. Clay has a pair. The grocer keeps automatic outward doors with click-to-hold. The 562 single doors and 188 pairs in the current default seed 42 city share one draw. Keep High · 16 and 12 m.
+In **F**, click a visible house door panel within 1.5 m to open or close it. Step clear of the inward swing. Orbit keeps remote clicks. Cedar, Sage, Twin Gables and all four medium homes have single doors. Clay has a pair. The bakery has one automatic door and Willow Foods has a pair. Both open outward with click-to-hold. Shop frames and glass have their own instanced draws. Keep High · 16 and 12 m.
 
 Sims pause at closed home doors and let followers through. Rebelliousness ≥90 gives a 10–35% chance of leaving a door open, scaled by laziness. A less rebellious Sim can close someone else's door while passing it. **B → Buildings** counts both behaviours. The server uses the same controls for all clients. The inspection camera yields to the panel locally. [Door checks and future authoring](EXTERIOR_DOORS.md) cover clearance, switches and routes.
 

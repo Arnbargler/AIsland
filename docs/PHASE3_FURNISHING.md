@@ -1,5 +1,7 @@
 # Phase 3B — first furnished market and compact front parking
 
+**Archived prototype.** See [small shops](SMALL_SHOPS.md) for the current designs and parking.
+
 2026-12-25: the user confirmed pedestrians were walking into and out of the Phase 3A shops normally on Colossus, then requested one or two parking spaces per building, original corner produce-market furnishings, a checkout with worker space and a cold section at the back. Furniture must be reusable in future buildings and editor, and eventually movable by Sims. The implementation is an original mid-century neighbourhood grocery, not a recreation of a particular television set.
 
 ## Run and inspect

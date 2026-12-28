@@ -2,7 +2,7 @@
 
 The current glazing/curtain implementation is documented in [Windows and curtains](WINDOWS_AND_CURTAINS.md); it supersedes any earlier opaque test-pane rendering.
 
-The user confirmed normal pedestrian entry/exit on Colossus. [Phase 3B](PHASE3_FURNISHING.md) supersedes this prototype for newly generated shops with front parking and furniture; the original v1 recipe remains supported. The dimensions and measurements below describe the original Phase 3A slice.
+**Archived prototype.** The [small shops](SMALL_SHOPS.md) replace both original grocery recipes. The dimensions and measurements below describe the Phase 3A test.
 
 **Design selected by the user 2026-12-25: option 1, red brick / cream limestone trim / dark green shopfront, a period-inspired GROCER sign.** The concept is a visual target, not a runtime asset or a promise of identical geometry.
 

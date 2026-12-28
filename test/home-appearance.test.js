@@ -59,11 +59,11 @@ test('original home colour and normal texture atlases regenerate consistently wi
   assert.ok(image.data.some((v,i)=>i%3===0&&v!==128),'has derived relief');
 });
 
-test('enhancement is local render-only, for both roof axes; source glass, portals, lots and grocery parts are unchanged',()=>{
+test('enhancement is local render-only, for both roof axes; source glass, portals, lots and shop parts are unchanged',()=>{
   const k=new Kernel(config,generateWorld(config)),before=k.digest(),c=k.world.streetGeometry,original=JSON.stringify(c);
   for(const b of c.buildings){
     const parts=homeAppearance(b);
-    if(b.kind==='shop'){assert.equal(parts,b.parts);assert.ok(!parts.some(p=>isHomeMaterial(p.material)));continue;}
+    if(b.kind==='shop'){assert.equal(parts,b.parts);assert.ok(parts.some(p=>p.material==='shop-signs'));assert.ok(parts.some(p=>isHomeMaterial(p.material)));continue;}
     assert.equal(new Set(parts.map(p=>p.id)).size,parts.length);
     assert.equal(parts.filter(p=>p.kind==='gable').length,1);
     const base=b.parts.find(p=>p.kind==='gable'),roof=parts.find(p=>p.kind==='gable');
@@ -79,11 +79,11 @@ test('enhancement is local render-only, for both roof axes; source glass, portal
   assert.equal(JSON.stringify(c),original);assert.equal(k.digest(),before);assert.ok(k.verify());
 });
 
-test('home material shaders share colour/normal maps; trim, glazing, grocery baseline and roof hiding stay separate',async()=>{
+test('home material shaders share colour/normal maps; trim, glazing, shop baseline and roof hiding stay separate',async()=>{
   const c=compileWorld(generateWorld(config)).streetGeometry,t=buildHomeTextures(),old=new THREE.Texture(),color=new THREE.Texture(),normal=new THREE.Texture(),curtain=new THREE.Texture();
   const tiles=new Map(t.manifest.materials.map(m=>[m.id,{region:new THREE.Vector4(0,0,.45,.45),metres:new THREE.Vector2(...m.tileMeters),pixels:new THREE.Vector2(256,256),mean:new THREE.Vector3(.4,.4,.4)}]));
   tiles.get('home-brick').brickPigment=brickPigmentStats(brickPixels(t));
-  const oldIds=['wall-brick','cream-stone','shop-floor','grocer-sign','produce-apples','produce-oranges','produce-greens','produce-carrots','cold-stock'];
+  const oldIds=['wall-brick','cream-stone','shop-floor','shop-signs','produce-apples','produce-oranges','produce-greens','produce-carrots','cold-stock'];
   const legacy=new Map(oldIds.map(id=>[id,{region:new THREE.Vector4(0,0,.3,.3),metres:new THREE.Vector2(1,1),pixels:new THREE.Vector2(256,256),mean:new THREE.Vector3(.4,.4,.4)}]));
   let status;
   const view=makeBuildingView(c.buildings,()=>{},async()=>({texture:old,tiles:legacy,padding:16}),{homeAtlasLoader:async()=>({texture:color,normal,tiles,padding:16}),curtainLoader:async()=>curtain,onHomeStatus:s=>status=s});
@@ -227,11 +227,9 @@ test('all five exterior palettes share wood/stone regional batches alongside bou
       assert.equal(found.size,choices.length,role+' colours are present in unchanged regional mesh layout');
     }
     const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3*(m.count??1),0);
-    // The three new lamp supports use 11 boxes and four material batches
-    // per region (wood and metal nightstand, desk, floor base). The lamps
-    // themselves are instanced separately in the lighting group.
-    const regions=new Set(buildings.filter(b=>b.kind==='home').map(b=>Math.floor(b.origin.x/256)+':'+Math.floor(b.origin.z/256))).size;
-    assert.equal(triangles,216044+64*12+50*16+64*11*12);
-    assert.equal(meshes.length,252+regions*(1+4));
+    // Includes the full bakery displays and four cold cases per Willow.
+    // Lamp sources and door leaves are batched in separate groups.
+    assert.equal(triangles,64*2640+25*(3782+2774));
+    assert.equal(meshes.length,348);
   }finally{view.dispose();}
 });

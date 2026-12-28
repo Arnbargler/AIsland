@@ -181,19 +181,37 @@ export class Activities {
     }
   }
   seed(used=new Set()){
-    // Nearby existing movers only; no extra spawns or artificial poses.
+    // Anonymous tests only. Staff every checkout before recruiting any
+    // shoppers, so one shop can't take a neighbour's nearest clerk.
     const k=this.k;
-    for(const v of this.venues.values()){
-      const work=v.slots.find(s=>s.role==='work'),first=v.slots.find(s=>s.role==='browse');
-      const p=work?.position??first?.position;if(!p)continue;
-      const distance2=i=>(k.x[i]-p.x)**2+(k.z[i]-p.z)**2;
-      const order=Array.from({length:k.count},(_,i)=>i).filter(i=>!used.has(k.id[i])).sort((a,b)=>distance2(a)-distance2(b)||k.id[a]-k.id[b]);
-      if(work&&order.length){
-        const i=order.shift(),r=this.record(k.id[i]);
-        if(this.travel(i,r,work,'work')){used.add(r.id);this.street.initialVisits++;}
+    function nearest(p,count){
+      const best=[],d=i=>(k.x[i]-p.x)**2+(k.z[i]-p.z)**2;
+      for(let i=0;i<k.count;i++){
+        if(used.has(k.id[i]))continue;
+        const dist=d(i);
+        let j=best.length;
+        while(j>0){
+          const other=best[j-1],prev=d(other);
+          if(prev<dist||prev===dist&&k.id[other]<k.id[i])break;
+          j--;
+        }
+        if(j<count){best.splice(j,0,i);if(best.length>count)best.pop();}
       }
-      // Four independent visits per furnished shop at most, plus one clerk.
-      for(const i of order.slice(0,4)){
+      return best;
+    }
+    const visits=[];
+    for(const v of this.venues.values()){
+      const work=v.slots.find(s=>s.role==='work'),p=work?.position??v.slots.find(s=>s.role==='browse')?.position;
+      if(!p)continue;
+      visits.push({v,p});
+      if(!work)continue;
+      const [i]=nearest(p,1);
+      if(i!==undefined&&this.travel(i,this.record(k.id[i]),work,'work')){
+        used.add(k.id[i]);this.street.initialVisits++;
+      }
+    }
+    for(const {v,p} of visits){
+      for(const i of nearest(p,4)){
         const r=this.record(k.id[i]);this.join(r,v);this.decide(i,r,v,true);
         if(r.kind!=='leave'&&r.kind!=='outdoor'){used.add(r.id);this.street.initialVisits++;}
       }

@@ -9,7 +9,7 @@ function controls(){
       setCustomValidity(v){this.error=v;},get validity(){return {valid:!this.error&&this.value!==''&&Number.isInteger(this.valueAsNumber)&&this.valueAsNumber>=0&&this.valueAsNumber<=this.max};}};
   }
   const picker={ownerDocument:{createElement:()=>({})},options:[],append(option){this.options.push(option);}};
-  const elements={homeStyle:picker,buildingControls:{},bedCapacity:{},
+  const elements={homeStyle:picker,shopStyle:{...picker,options:[]},buildingControls:{},bedCapacity:{},
     mediumHomes:input('mediumHomes'),mediumHomesValue:input('mediumHomesValue'),
     homes:input('homes'),shops:input('shops'),homesValue:input('homesValue'),shopsValue:input('shopsValue')};
   const ui=makeBuildingControls(id=>elements[id],()=>ui.update(true));
@@ -79,4 +79,15 @@ test('next home visits only the selected design, wraps and resets on a new selec
   assert.deepEqual(ui.next(),{home:homes[3],index:0,count:1});
   ui.selectDesign([]);
   assert.deepEqual(ui.next(),{home:undefined,index:0,count:0});
+});
+
+test('shop design picker follows both shop counts and drops an unavailable selection',()=>{
+  const {ui,shopStyle}=controls(),bakery={recipe:'bakery-v1'},willow={recipe:'willow-foods-v1'};
+  assert.deepEqual(ui.installShops([willow,bakery,willow]),[['Bakery',1],['Willow Foods',2]]);
+  assert.equal(shopStyle.value,bakery.recipe);
+  shopStyle.value=willow.recipe;
+  ui.installShops([bakery]);
+  assert.equal(shopStyle.value,bakery.recipe);
+  assert.equal(shopStyle.options[1].disabled,true);
+  ui.installShops([]);assert.equal(shopStyle.value,'');
 });

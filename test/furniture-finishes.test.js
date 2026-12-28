@@ -53,7 +53,7 @@ test('furniture meshes keep triangles, per-colour instance RGB and shared surfac
     await new Promise(r=>setImmediate(r));
     const meshes=view.group.children.filter(m=>m.isInstancedMesh);
     const actual=meshes.reduce((n,m)=>n+m.geometry.index.count/3*m.count,0);
-    const expected=bs.flatMap(b=>b.furniture).flatMap(f=>f.parts).reduce((n,p)=>n+(p.kind==='box'?12:2),0);
+    const expected=bs.flatMap(b=>b.furniture).flatMap(f=>f.parts).reduce((n,p)=>n+(p.kind==='box'||p.kind==='beam'?12:p.kind==='loaf'?30:2),0);
     assert.equal(actual,expected);
     const c=new THREE.Color();
     for(const b of homes)for(const f of b.furniture){

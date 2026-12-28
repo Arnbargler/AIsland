@@ -32,24 +32,30 @@ test('roaming destinations retain the right-hand bias only as far as the compile
 });
 
 test('Colossus seed-42 narrow corner/throat roaming destinations are valid at population 2,000',()=>{
-  // Same city and residents as the original failing run, without vehicles
-  // (fleet creation occurs after initial destination selection).
+  // Changing the commercial lots changes which Sim draws a given link.
+  // Exercise the original five problem corridors explicitly and also
+  // verify every actual narrow roaming destination in the current city.
   const config={...parseOptions(['--homes=300'],{}).config,count:2000,shops:100,cars:0,buses:0};
-  const k=new Kernel(config,legacyWorld(config));
-  const n=k.street.net;
-  for(const [id,linkId] of [
-    [819,'n-4-8:mouth:0:-1:throat'],
-    [1148,'n-1-7:perimeter-link:0:1'],
-    [1333,'n-7-6:mouth:3:-1:throat'],
-    [1623,'n-4-5:mouth:3:1:throat'],
-    [1724,'n-3-7:perimeter-link:0:1']
-  ]){
-    const i=k.slots.get(id),goal=k.street.routes[i].at(-1),l=n.links[goal.link];
-    assert.equal(l.id,linkId,'same original destination corridor for sim '+id);
-    assert.ok(walkPoint(l,goal.x,goal.z),'roaming destination for sim '+id);
-    assert.equal(k.tx[i],goal.x);assert.equal(k.tz[i],goal.z);
-    assert.ok(k.street.verify(i));
+  const k=new Kernel(config,legacyWorld(config)),n=k.street.net;
+  for(const linkId of ['n-4-8:mouth:0:-1:throat','n-1-7:perimeter-link:0:1','n-7-6:mouth:3:-1:throat',
+    'n-4-5:mouth:3:1:throat','n-3-7:perimeter-link:0:1']){
+    const index=n.links.findIndex(l=>l.id===linkId),l=n.links[index];
+    assert.ok(l,linkId);
+    const a=n.points[l.a],b=n.points[l.b],d=Math.hypot(a.x-b.x,a.z-b.z);
+    for(const sign of [-1,1]){
+      const goal=k.street.roamingStep(index,(a.x+b.x)/2,(a.z+b.z)/2,sign*(b.x-a.x)/d,sign*(b.z-a.z)/d);
+      assert.ok(goal&&walkPoint(l,goal.x,goal.z),linkId);
+    }
   }
+  let narrow=0;
+  for(let i=0;i<k.count;i++){
+    const goal=k.street.routes[i]?.at(-1),l=n.links[goal?.link];
+    if(!l||(!l.id.endsWith(':throat')&&!l.id.includes(':perimeter-link:')))continue;
+    assert.ok(walkPoint(l,goal.x,goal.z),'roaming destination for sim '+k.id[i]);
+    assert.equal(k.tx[i],goal.x);assert.equal(k.tz[i],goal.z);
+    assert.ok(k.street.verify(i));narrow++;
+  }
+  assert.ok(narrow>=5);
   assert.ok(k.verify(),'all initial pedestrian routes and physical clearance');
 });
 

@@ -44,7 +44,7 @@ test('both theme override sheets regenerate exactly; all patches match canonical
       if(file==='manifest.json')assert.equal(actual.toString(),bytes);else assertSamePixels(decodeGeneratedPng(actual),sizes[file],file);
     }
     const patches=resolveThemePatches(t.manifest,manifests,sizes);
-    assert.equal([...patches.values()].flat().length,25);
+    assert.equal([...patches.values()].flat().length,24);
     for(const group of t.manifest.sheets)for(const patch of group.patches){
       const {data,width}=sizes[group.file],{source,family}=patch,p=manifests[family].atlas.paddingPixels,n=source.width-2*p;
       const payload=Buffer.alloc(n*n*3);
@@ -140,7 +140,7 @@ test('contemporary texture application retains geometry, triangle counts, instan
     apply(first);
     const colors=meshes.map(m=>m.geometry.attributes.color?.array.slice()),inst=meshes.map(m=>m.instanceColor?.array.slice());
     const glassColors=view.windows.meshes.map(m=>m.geometry.attributes.curtainTint.array.slice());
-    const brick=meshes.find(m=>m.material.name==='home-brick'),sign=meshes.find(m=>m.material.name==='grocer-sign');
+    const brick=meshes.find(m=>m.material.name==='home-brick'),sign=meshes.find(m=>m.material.name==='shop-signs');
     let released=0;brick.material.addEventListener('dispose',()=>released++);
     for(const pack of [modern]){
       apply(pack);

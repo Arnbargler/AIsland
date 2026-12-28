@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {WebSocket} from 'ws';
 import {parseOptions,createService} from '../src/server/index.js';
 import {DEFAULT_CONFIG} from '../src/server/kernel.js';
-import {MAX_TEST_HOMES,MAX_TEST_SHOPS,MEDIUM_HOUSES} from '../src/shared/buildings.js';
+import {MAX_TEST_HOMES,MAX_TEST_SHOPS,MEDIUM_HOUSES,SMALL_SHOPS} from '../src/shared/buildings.js';
 import {validateBuildingCorridors} from '../src/shared/streets.js';
 import {WALK_RADIUS} from '../src/shared/mobility.js';
 import {decodeSnapshot} from '../src/shared/protocol.js';
@@ -81,6 +81,7 @@ test('worker can reset to the full city, deliver its large world, expose residen
     assert.equal(world.definition.streets.buildings.length,600);
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('home-')).length,500);
     assert.equal(world.definition.streets.buildings.filter(p=>p.id.startsWith('shop-')).length,100);
+    assert.deepEqual(SMALL_SHOPS.map(({id})=>world.definition.streets.buildings.filter(p=>p.recipe===id).length),[50,50]);
     assert.equal(world.config.mediumHomes,150);
     const mix=MEDIUM_HOUSES.map(({id})=>world.definition.streets.buildings.filter(p=>p.recipe===id).length);
     assert.deepEqual(mix.sort((a,b)=>a-b),[37,37,38,38]);
@@ -95,7 +96,7 @@ test('worker can reset to the full city, deliver its large world, expose residen
     await until(stats);
     assert.equal(stats().buildings.bedSlots,1801);
     assert.equal(stats().residents.bedPositions,1801);
-    assert.equal(stats().buildings.parkingSpaces,350);
+    assert.equal(stats().buildings.parkingSpaces,250);
     assert.ok((await s.command('verify')).ok);
     a.ws.terminate();b=client(url);await until(()=>b.frames.length>=2);
     assert.equal(b.messages.find(m=>m.type==='world').definition.revision,2);

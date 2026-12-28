@@ -38,24 +38,23 @@ export function compileLighting(b,recipe){
     return {axis:nx?'x':'z',normal:{x:b.right.x*nx+b.front.x*nz,z:b.right.z*nx+b.front.z*nz},
       ...(level?{level}:{}),local:{x,y:1.30+level*STOREY_HEIGHT,z},position:localPoint(b,x,z),approach:localPoint(b,...approach)};
   }
-  const frontZ=home?-.245:-.425;
-  // The two grocery ceiling spots still share their original circuit.
-  const controls=recipe.lightControls??[{room:'shop',label:'Shop',x:-1.01,z:frontZ,approach:[0,-1.15]}];
-  for(const sw of controls){
+  // Shop displays and aisles can share several spots on a single switch.
+  // Their positions follow the plan independently of the entrance offset.
+  for(const sw of recipe.lightControls){
     const r=rooms.find(room=>room.room===sw.room);
     const circuit=control(home?'ceiling:'+r.room:'inside','ceiling',sw.label,r.id,!home,plate(sw));
-    const count=home?1:2;
-    for(let i=0;i<count;i++){
-      const [x,z]=sw.ceiling??[(r.minX+r.maxX)/2,r.minZ+(r.maxZ-r.minZ)*(i+.5)/count];
+    const spots=sw.ceilings??[sw.ceiling??[(r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2]];
+    if(!spots.length||spots.length>FIXTURES_PER_ROOM)throw Error('Invalid ceiling count in '+recipe.id);
+    for(const [i,[x,z]] of spots.entries()){
       fixtures.push({id:r.id+':ceiling:'+i,circuit,unit,room:r.id,model:'ceiling',...(r.level?{level:r.level}:{}),local:{x,y:ceiling-.11+(r.level??0)*STOREY_HEIGHT,z},
         position:localPoint(b,x,z),direction:{x:0,y:-1,z:0},...LIGHT_MODELS.ceiling});
     }
   }
-  const exterior=control('outside','porch','Porch',null,false,plate(recipe.porchControl??{x:1.01,z:frontZ,approach:[0,-1.15]}));
-  const porch=recipe.porchLights??[[home?0:recipe.width/2-.30,.12]];
+  const exterior=control('outside','porch','Porch',null,false,plate(recipe.porchControl??{x:1.01,z:-.245,approach:[0,-1.15]}));
+  const porch=recipe.porchLights??[[0,.12]];
   for(const [i,[x,z]] of porch.entries()){
     fixtures.push({id:unit+':porch'+(porch.length===1?'':':'+i),circuit:exterior,unit,room:null,model:'porch',
-      local:{x,y:recipe.porchLights?2.12:home?2.63:2.2,z},sconce:!!recipe.porchLights,
+      local:{x,y:recipe.porchLights?2.12:2.63,z},sconce:!!recipe.porchLights,
       position:localPoint(b,x,z),direction:{x:b.front.x,y:0,z:b.front.z},...LIGHT_MODELS.porch});
   }
 

@@ -5,7 +5,7 @@
   "sheets": [
     {
       "file": "large.png",
-      "width": 1152,
+      "width": 864,
       "height": 864,
       "patches": [
         {
@@ -45,8 +45,8 @@
           "family": "homeNormal",
           "id": "home-shingles",
           "source": {
-            "x": 864,
-            "y": 0,
+            "x": 0,
+            "y": 288,
             "width": 288,
             "height": 288
           },
@@ -56,51 +56,40 @@
           "family": "buildings",
           "id": "wall-brick",
           "source": {
-            "x": 0,
-            "y": 288,
-            "width": 288,
-            "height": 288
-          },
-          "rgbSha256": "17bce45981c34e7102b75235138b09f2d7993474c86ae42c8c3310378b051f05"
-        },
-        {
-          "family": "buildings",
-          "id": "cream-stone",
-          "source": {
             "x": 288,
             "y": 288,
             "width": 288,
             "height": 288
           },
-          "rgbSha256": "79f075bbd127dc2bb4ba95bf06202b4716f83a093e6d91dfe63fc7bf3c05d8f3"
+          "rgbSha256": "94e0243bf31354ec215eda403062ab3d1a68a52f55398d243b417bb7e93ac5a1"
         },
         {
           "family": "buildings",
-          "id": "shop-floor",
+          "id": "cream-stone",
           "source": {
             "x": 576,
             "y": 288,
             "width": 288,
             "height": 288
           },
-          "rgbSha256": "1573a50ded34d6c547dd6983910fec9278b2479536e6979f27d258383dc8ce1a"
+          "rgbSha256": "7757bca20dedc51a7eb0998fdf239da397cfa599be9fb8aac29897f13f15dfc2"
         },
         {
           "family": "buildings",
-          "id": "grocer-sign",
+          "id": "shop-floor",
           "source": {
-            "x": 864,
-            "y": 288,
+            "x": 0,
+            "y": 576,
             "width": 288,
             "height": 288
           },
-          "rgbSha256": "6008155d497a68916ba8b1b65748830a02b341033ff4156afd63d18e99849188"
+          "rgbSha256": "1573a50ded34d6c547dd6983910fec9278b2479536e6979f27d258383dc8ce1a"
         },
         {
           "family": "street",
           "id": "sidewalk-brick",
           "source": {
-            "x": 0,
+            "x": 288,
             "y": 576,
             "width": 288,
             "height": 288
@@ -111,7 +100,7 @@
           "family": "street",
           "id": "sidewalk-concrete",
           "source": {
-            "x": 288,
+            "x": 576,
             "y": 576,
             "width": 288,
             "height": 288

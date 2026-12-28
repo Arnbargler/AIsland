@@ -10,7 +10,7 @@ import {exteriorDoorFrames,DOOR_REACH,DOOR_SWING_SECONDS,crossesDoor,doorPivotZ}
 import {compileWorld,generateWorld} from '../src/shared/world.js';
 import {BUILDING_CATALOG} from '../src/shared/buildings.js';
 
-const world=compileWorld(generateWorld({seed:42,layout:'streets',size:500,irregularRoads:true,curvedRoads:true,shops:1,homes:4}));
+const world=compileWorld(generateWorld({seed:42,layout:'streets',size:500,irregularRoads:true,curvedRoads:true,shops:2,homes:4}));
 const buildings=world.streetGeometry.buildings;
 function at(b,x,z){
   return {x:b.door.center.x+b.front.x*z+b.right.x*x,z:b.door.center.z+b.front.z*z+b.right.z*x};
@@ -32,7 +32,7 @@ test('each catalogue entrance has real leaves and a clear route when open',()=>{
       assert.equal(crossesDoor(b,0,a.x,a.z,p.x,p.z,WALK_RADIUS),true);
       assert.equal(crossesDoor(b,1,a.x,a.z,p.x,p.z,WALK_RADIUS),false);
       assert.equal(doors.blocked(a.x,a.z,p.x,p.z,WALK_RADIUS),true);
-      const pair=b.kind==='shop'||b.style==='clay';
+      const pair=b.recipe==='willow-foods-v1'||b.style==='clay';
       assert.equal(b.door.leaves,pair?2:1);
       const sign=b.kind==='shop'?1:-1,depth=doorPivotZ(b)+sign*.47;
       const left=at(b,-b.door.width/2+.02,depth),right=at(b,b.door.width/2-.02,depth);
@@ -41,7 +41,7 @@ test('each catalogue entrance has real leaves and a clear route when open',()=>{
       assert.equal(crossesDoor(b,1,left.x,left.z,left.x,left.z,WALK_RADIUS),true);
       assert.equal(crossesDoor(b,1,right.x,right.z,right.x,right.z,WALK_RADIUS),pair);
       if(!pair){
-        const tip=at(b,-.55,doorPivotZ(b)-1.08);
+        const tip=at(b,-b.door.width/2,doorPivotZ(b)+sign*(b.door.width-.02));
         assert.equal(crossesDoor(b,1,tip.x,tip.z,tip.x,tip.z,WALK_RADIUS),true);
       }
     }
@@ -59,7 +59,7 @@ test('doors occlude picks, swing, reverse and install a fresh snapshot without r
       assert.notEqual(view.pickDoor(ray(b,.1,-14,1))?.id,id);
       assert.equal(view.pickSwitch(center),null);
     }
-    const b=buildings.find(b=>b.door.leaves===1),{id}=b.door;
+    const b=buildings.find(b=>b.kind==='home'&&b.door.leaves===1),{id}=b.door;
     doors.apply({sequence:2,changes:[{id,open:true,held:false}]});
     doors.update(DOOR_SWING_SECONDS/2);
     assert.equal(doors.state(id).t,.5);
@@ -115,7 +115,7 @@ test('a swing pauses before reaching the observer and allows a clear retreat',()
       const {id}=b.door,pivot=doorPivotZ(b),dir=b.kind==='shop'?1:-1;
       doors.snapshot({sequence:0,open:[],held:[]});
       doors.apply({sequence:1,changes:[{id,open:true,held:false}]});
-      const near=at(b,-.27,pivot+dir*.48),far=at(b,-.27,pivot+dir*DOOR_REACH);
+      const near=at(b,-.27,pivot+dir*.48),far=at(b,-.27,pivot+dir*Math.max(DOOR_REACH,b.door.width/b.door.leaves+WALK_RADIUS+.1));
       doors.update(.03,near);
       assert.equal(doors.obstructed,true);
       assert.equal(doors.state(id).t,0);
@@ -126,7 +126,7 @@ test('a swing pauses before reaching the observer and allows a clear retreat',()
     }
   }finally{doors.dispose();}
 });
-test('walkers and sprinters need a click for houses and can walk straight through the grocer in either direction',()=>{
+test('walkers and sprinters need a click for houses and can walk straight through both shops in either direction',()=>{
   const doors=makeDoorView(buildings);
   const space=createWalkSpace(world.bounds,buildings.flatMap(b=>b.walls),WALK_RADIUS,doors);
   try{
@@ -181,9 +181,10 @@ test('moving leaves cast live local shadows, far doors stay out of the light pas
   const light=new THREE.SpotLight(0xffffff,1,2);
   try{
     view.realShadows(true);view.group.updateMatrixWorld(true);
-    const [leaf]=view.doors.meshes;
-    let offset=0,sequence=0;
-    for(const {door:{id,center,leaves}} of buildings){
+    const [wood,frame,glass]=view.doors.meshes,offsets={home:0,shop:0};
+    let sequence=0;
+    for(const {kind,door:{id,center,leaves}} of buildings){
+      const leaf=kind==='shop'?frame:wood,offset=offsets[kind];
       light.position.set(center.x,1.5,center.z);light.updateMatrixWorld();
       actors.capture();actors.capture();
       assert.equal(actors.hasChanges(center.x,center.z,2),false);
@@ -196,7 +197,12 @@ test('moving leaves cast live local shadows, far doors stay out of the light pas
       assert.equal(proxy.count,leaves);
       const length=leaves*16;
       assert.deepEqual(proxy.instanceMatrix.array.slice(0,length),leaf.instanceMatrix.array.slice(offset,offset+length));
-      offset+=length;
+      if(kind==='shop'){
+        const pane=actors.group.children.find(m=>m.geometry===glass.geometry);
+        assert.equal(pane.count,leaves);
+        assert.deepEqual(pane.instanceMatrix.array,proxy.instanceMatrix.array);
+      }
+      offsets[kind]+=length;
       actors.end();tiles.end();assert.ok(leaf.castShadow);
     }
   }finally{actors.dispose();tiles.dispose();view.dispose();dummy.dispose();dummy.material.dispose();dummy.geometry.dispose();}

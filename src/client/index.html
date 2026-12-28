@@ -50,6 +50,7 @@
     <button id="bendClose" type="button" hidden>Road bend</button>
     <button id="angledClose" type="button" hidden>Angled junction</button>
     <button id="deadEndClose" type="button" hidden>Dead end</button>
+    <label class="field" id="shopStyleRow" hidden>Shop design <select id="shopStyle"></select></label>
     <button id="shopClose" type="button" hidden>Shop close-up</button>
     <button id="shopInterior" type="button" hidden>Shop interior</button>
     <label class="field" id="homeStyleRow" hidden>Home design <select id="homeStyle"></select></label>
@@ -162,7 +163,7 @@
           <input type="number" id="shopsValue" aria-label="Exact small shop count" required value="0">
         </div>
         <input id="shops" type="range" min="0" max="100" step="1" value="0" aria-describedby="buildingHint">
-        <p class="muted" id="buildingHint">Up to 500 houses combined. The seed shuffles each size separately. Small shops are grocery stores.</p>
+        <p class="muted" id="buildingHint">Up to 500 houses combined. The seed shuffles each size separately. Small shops include the Bakery and Willow Foods.</p>
       </div>
       <label class="field" id="tokenRow" hidden>Host token <input id="token" type="password" autocomplete="off" placeholder="Configured host token"></label>
       <button class="primary" id="reset" type="submit">Reset simulation</button>

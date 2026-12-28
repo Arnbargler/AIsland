@@ -54,10 +54,10 @@
       "rgbSha256": "0111375c00091a05f0c3529e0e73070aa541345e18d5a8f57d10ab77935687cf"
     },
     {
-      "id": "grocer-sign",
+      "id": "shop-signs",
       "tileMeters": [
-        4.7,
-        0.6
+        1,
+        1
       ],
       "atlasRegionPx": {
         "x": 16,
@@ -65,7 +65,7 @@
         "width": 256,
         "height": 256
       },
-      "rgbSha256": "7922f244321ec88199fe0c1e9eb1c6b7fb511de9b4972abcf1c3894dc4c51acb"
+      "rgbSha256": "381f5eba8296cd43ecd4f01d09393723ea27cad9b22f952e26bd8ec954104458"
     },
     {
       "id": "produce-apples",

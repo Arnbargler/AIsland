@@ -77,9 +77,9 @@ test('a blocked sidewalk admits a slower grass bypass and rejoin, even for a cau
 });
 test('outdoor shell and lamp block sweeps; intended doorway still permits real entry/exit and an indoor furniture target',()=>{
   const k=new Kernel({...config,count:1,shops:1}),b=k.world.streetGeometry.buildings[0],n=k.street.net;
-  const approach=n.links.findIndex(l=>l.id===b.lot+':approach'),p=transformPoint(b,0,2.5),slot=b.slots.find(s=>s.role==='browse');
-  place(k,0,approach,p,transformPoint(b,0,1.15));
-  assert.ok(k.verify());const far=transformPoint(b,0,-4);
+  const approach=n.links.findIndex(l=>l.id===b.lot+':approach'),p=transformPoint(b,b.navigation.doorX,2.5),slot=b.slots.find(s=>s.role==='browse');
+  place(k,0,approach,p,b.navigation.outside);
+  assert.ok(k.verify());const far=transformPoint(b,b.navigation.doorX,-4);
   assert.equal(k.free.space.clear(p.x,p.z,far.x,far.z),false,'shell cannot silently be entered from outdoor anchor');
   assert.equal(k.tryMove(0,Math.atan2(far.z-p.z,far.x-p.x),Math.hypot(far.x-p.x,far.z-p.z)),false);
   assert.ok(k.setTarget(k.id[0],slot.position.x,slot.position.z));

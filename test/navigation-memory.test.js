@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Kernel,DEFAULT_CONFIG} from '../src/server/kernel.js';
 import {transformPoint} from '../src/shared/buildings.js';
 import {MEMORY_POLICY} from '../src/server/navigation-memory.js';
-const config={...DEFAULT_CONFIG,layout:'streets',count:2,cars:0,buses:0,shops:1,activities:true,pedestrianRecovery:true};
+const config={...DEFAULT_CONFIG,layout:'streets',count:2,cars:0,buses:0,shops:2,activities:true,pedestrianRecovery:true};
 const place=(k,i,link,p)=>{
   k.x[i]=k.prevX[i]=p.x;k.z[i]=k.prevZ[i]=p.z;k.walkLink[i]=link;k.grid.move(i,p.x,p.z);
 };
@@ -13,13 +13,13 @@ function step(k){
   if(k.tick%60===0)assert.ok(k.verify(),'invalid at '+k.tick);
 }
 function shop(){
-  const k=new Kernel(config),b=k.world.streetGeometry.buildings[0],a=k.activities,v=a.venues.get(b.id);
+  const k=new Kernel(config),b=k.world.streetGeometry.buildings.find(b=>b.recipe==='bakery-v1'),a=k.activities,v=a.venues.get(b.id);
   for(let i=0;i<2;i++)a.cancel(k.id[i]);
   return {k,b,a,v,n:k.street.net};
 }
 test('actual clerk at work blocks narrow worker aisle; casual shopper backs up twice then browses another object',()=>{
   const {k,b,a,v}=shop(),worker=v.slots.find(s=>s.role==='work'),link=worker.link;
-  const start=transformPoint(b,2.9,-4.75),goal=transformPoint(b,2.9,-2.60);
+  const start=transformPoint(b,-2.58,-6.05),goal=transformPoint(b,-2.58,-3.9);
   place(k,0,link,start);place(k,1,link,worker.position);
   const clerk=a.record(k.id[1]);assert.ok(a.travel(1,clerk,worker,'work'));
   k.street.assign(0,[{link,x:goal.x,z:goal.z}],'roam');assert.ok(k.verify());
@@ -43,8 +43,8 @@ test('actual clerk at work blocks narrow worker aisle; casual shopper backs up t
   assert.ok(k.remove(id));assert.ok(!k.recovery.memory.people.has(id));
 });
 test('blocked optional furniture claim is retained through retreats and released only on deliberate new action',()=>{
-  const {k,b,a,v,n}=shop(),link=n.links.findIndex(l=>l.id===b.id+':aisle:mid-b:room');
-  const start=transformPoint(b,0,-6.1),block=transformPoint(b,0,-7.35),slot=v.slots.find(s=>s.role==='browse'&&s.furniture.endsWith('cold-a'));
+  const {k,b,a,v,n}=shop(),link=n.links.findIndex(l=>l.id===b.id+':aisle:mid-a:display');
+  const start=transformPoint(b,.95,-2.32),block=transformPoint(b,-.35,-2.32),slot=v.slots.find(s=>s.role==='browse'&&s.furniture.endsWith(':rolls'));
   place(k,0,link,start);place(k,1,link,block);k.street.assign(1,[{link,x:block.x,z:block.z}]);k.active[1]=0;
   const id=k.id[0],r=a.record(id);a.join(r,v);assert.ok(a.travel(0,r,slot,'browse'));assert.ok(k.verify());
   for(let t=0;t<2400&&!k.recovery.stats().destinationsReconsidered;t++){
@@ -57,9 +57,14 @@ test('blocked optional furniture claim is retained through retreats and released
   // Advancing the blocker in a physical straight motion invalidates its
   // observation without invalidating the deliberately cancelled goal memory.
   const m=k.recovery.memory,kid=k.id[1],old=m.inspect(id).obstructions.find(o=>o.blocker===kid);assert.ok(old);
-  const moved=transformPoint(b,0,-8.2);assert.ok(k.setTarget(kid,moved.x,moved.z));
-  for(let t=0;t<100;t++)step(k);
+  const moved=transformPoint(b,-1.35,-2.32);assert.ok(k.setTarget(kid,moved.x,moved.z));
+  // Check as the blocker clears the recorded point. Its next independent
+  // browse can bring it straight back into this same bakery aisle.
+  const travelled=()=>Math.hypot(k.x[1]-block.x,k.z[1]-block.z);
+  for(let t=0;t<100&&travelled()<MEMORY_POLICY.moveInvalidates;t++)step(k);
+  assert.ok(travelled()>=MEMORY_POLICY.moveInvalidates);
   assert.ok(!m.inspect(id).obstructions.some(o=>o.blocker===kid));
+  assert.ok(m.avoidsGoal(id,slot.id,slot.position.x,slot.position.z));
   // Test expiration independently of any further activity choices.
   const expiry=m.people.get(id).goals[0].until,now=k.tick;k.tick=expiry;
   assert.equal(m.avoidsGoal(id,slot.id,slot.position.x,slot.position.z),false);k.tick=now;
@@ -82,7 +87,7 @@ test('blocked sidewalk has a real alternate route; required destination and clea
 });
 test('explicit destination at a blocked dead-end is never abandoned, and a memory is private to one stable ID',()=>{
   const {k,b,a,v}=shop(),worker=v.slots.find(s=>s.role==='work'),link=worker.link;
-  const start=transformPoint(b,2.9,-4.75),goal=transformPoint(b,2.9,-2.60);
+  const start=transformPoint(b,-2.58,-6.05),goal=transformPoint(b,-2.58,-3.9);
   place(k,0,link,start);place(k,1,link,worker.position);
   const clerk=a.record(k.id[1]);assert.ok(a.travel(1,clerk,worker,'work'));assert.ok(k.setTarget(k.id[0],goal.x,goal.z));
   const id=k.id[0];for(let t=0;t<1800;t++){step(k);assert.equal(k.tx[0],goal.x);assert.equal(k.tz[0],goal.z);}
@@ -92,8 +97,8 @@ test('explicit destination at a blocked dead-end is never abandoned, and a memor
   assert.ok(m.people.get(id).obstructions.length<=MEMORY_POLICY.maxObstructions);assert.ok(k.verify());
 });
 test('a shopper trying to exit a blocked doorway retains the exit intention and is never marked departed',()=>{
-  const {k,b,a,v,n}=shop(),door=n.links.findIndex(l=>l.id===b.id+':doorway'),inside=n.links.findIndex(l=>l.id===b.id+':aisle:inside:mid-a');
-  const start=transformPoint(b,0,-3.2),block=transformPoint(b,0,-.05);
+  const {k,b,a,v,n}=shop(),door=n.links.findIndex(l=>l.id===b.id+':doorway'),inside=n.links.findIndex(l=>l.id===b.id+':aisle:mid-a:mid-b');
+  const start=transformPoint(b,b.navigation.doorX,-3.2),block=transformPoint(b,b.navigation.doorX,-.05);
   place(k,0,inside,start);place(k,1,door,block);
   k.street.assign(1,[{link:door,x:block.x,z:block.z}]);k.active[1]=0;
   const id=k.id[0],r=a.record(id);a.join(r,v);assert.ok(a.leave(0,r,v));const target={x:k.tx[0],z:k.tz[0]};

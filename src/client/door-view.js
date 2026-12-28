@@ -52,9 +52,17 @@ export function makeDoorView(buildings,lighting){
   }
   function blocked(x,z,nx,nz,radius){
     const near=cells.get(key(x,z));if(!near)return false;
-    for(const {b,t,reach} of near){
-      const p=b.door.center,limit=reach+Math.SQRT2*(radius+DOOR_HALF_DEPTH);
+    for(const {b,t,reach,automatic,assist,open} of near){
+      const p=b.door.center,margin=Math.SQRT2*(radius+DOOR_HALF_DEPTH),limit=reach+margin;
       if(Math.abs(p.x-x)>limit+Math.abs(nx-x)||Math.abs(p.z-z)>limit+Math.abs(nz-z))continue;
+      // At sprint speed one long frame can carry the camera into the
+      // remaining sweep of an opening shop door. Hold at the outer edge
+      // until clear. Anyone already in the swing can still back away.
+      if(automatic&&t<1&&(assist||open)){
+        const {front,right}=b,edge=doorPivotZ(b)+doorLeafWidth(b.door)+margin;
+        if((x-p.x)*front.x+(z-p.z)*front.z>=edge&&(nx-p.x)*front.x+(nz-p.z)*front.z<edge&&
+          Math.abs((nx-p.x)*right.x+(nz-p.z)*right.z)<b.door.width/2+margin)return true;
+      }
       if(crossesDoor(b,ease(t),x,z,nx,nz,radius))return true;
     }
     return false;
@@ -111,7 +119,7 @@ export function makeDoorView(buildings,lighting){
     if(!hit)return null;
     raycaster.far=Math.max(0,hit.distance-.002);
     if(raycaster.intersectObjects(blockers.filter(m=>m.visible),false).length)return null;
-    const s=states[batch.entranceIndex(hit.instanceId)];
+    const s=states[batch.entranceIndex(hit.object,hit.instanceId)];
     // Measure to the visible panel rather than the centre of the doorway.
     // A click on the top or bottom of a panel has the same horizontal reach.
     const tooFar=walking&&!s.automatic&&Math.hypot(hit.point.x-ray.origin.x,hit.point.z-ray.origin.z)>DOOR_REACH;
@@ -126,7 +134,7 @@ export function makeDoorView(buildings,lighting){
   // Shadows are culled from the hinge position. A single panel reaches
   // farther from that pivot than either half of a paired door.
   const radius=entries.reduce((r,b)=>Math.max(r,doorLeafWidth(b.door)+DOOR_HALF_DEPTH),0);
-  return {group,meshes,shadowBatches:meshes.map(m=>({root:m,parts:[m],radius,trackVersion:true})),
+  return {group,meshes,shadowBatches:batch.shadowParts.map(parts=>({root:parts[0],parts,radius,trackVersion:true})),
     snapshot,apply,pick,blocked,approach,update,shadows,state:id=>byId.get(id),
     get obstructed(){return obstructed;},
     dispose(){batch.dispose();group.removeFromParent();}};

@@ -5,7 +5,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {VISUAL_THEMES,DEFAULT_VISUAL_THEME} from '../src/shared/visual-themes.js';
 import {generateTile,packAtlas,encodePng,decodeGeneratedPng} from './textures.js';
-import {grocerTile,BUILDING_TEXTURE_RECIPES} from './building-textures.js';
+import {BUILDING_TEXTURE_RECIPES} from './building-textures.js';
 import {buildCurtainTextures} from './curtain-textures.js';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..'),ASSETS=resolve(ROOT,'assets/textures');
 const tau=2*Math.PI,fract=x=>x-Math.floor(x),dist=x=>Math.abs(x-Math.round(x)),clamp=x=>Math.max(0,Math.min(255,Math.round(x)));
@@ -131,10 +131,9 @@ export function buildThemeTextures(id=DEFAULT_VISUAL_THEME){
     add(large,'homes',material,image);add(large,'homeNormal',material,normalMap(image,strength));
   }
   const masonry=BUILDING_TEXTURE_RECIPES[0];
-  add(large,'buildings','wall-brick',generateTile({...masonry,base:[113,115,115],mortar:[160,163,161],brickVariation:11},256,42));
-  add(large,'buildings','cream-stone',recolor(tileFromBase('buildings','cream-stone'),[207,210,208],.7));
+  add(large,'buildings','wall-brick',generateTile({...masonry,base:[179,79,48],mortar:[211,157,119],brickVariation:16},256,42));
+  add(large,'buildings','cream-stone',recolor(tileFromBase('buildings','cream-stone'),[242,218,170],.7));
   add(large,'buildings','shop-floor',floorTile(256));
-  add(large,'buildings','grocer-sign',grocerTile(256,{bg:[38,49,58],ink:[247,247,240],border:false,stroke:.073}));
   add(large,'street','sidewalk-brick',recolor(tileFromBase('street','sidewalk-brick'),[129,131,128],.75));
   add(large,'street','sidewalk-concrete',recolor(tileFromBase('street','sidewalk-concrete'),[175,179,180],.85));
   const baseInterior=JSON.parse(readFileSync(resolve(ASSETS,'interiors/manifest.json')));

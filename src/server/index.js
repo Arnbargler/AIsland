@@ -37,6 +37,8 @@ const staticFiles=new Map([
   ['/shared/backyards.js','src/shared/backyards.js'],['/backyard-view.js','src/client/backyard-view.js'],['/garden-plants.js','src/client/garden-plants.js'],
   ['/shared/medium-houses.js','src/shared/medium-houses.js'],['/shared/medium-shells.js','src/shared/medium-shells.js'],
   ['/shared/shell-kit.js','src/shared/shell-kit.js'],['/shared/storeys.js','src/shared/storeys.js'],
+  ['/shared/shop-signs.js','src/shared/shop-signs.js'],['/loaf.js','src/client/loaf.js'],
+  ['/shared/small-shops.js','src/shared/small-shops.js'],['/shared/shop-shells.js','src/shared/shop-shells.js'],['/shared/shop-interiors.js','src/shared/shop-interiors.js'],
   ['/shared/small-houses.js','src/shared/small-houses.js'],['/shared/small-shells.js','src/shared/small-shells.js'],
   ['/shared/interior-paths.js','src/shared/interior-paths.js'],
   ['/theme-loader.js','src/client/theme-loader.js'],['/shared/visual-themes.js','src/shared/visual-themes.js'],

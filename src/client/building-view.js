@@ -1,3 +1,5 @@
+import {addLoaf} from './loaf.js';
+import {SHOP_SIGNS,SIGN_ROWS} from '../shared/shop-signs.js';
 import * as THREE from 'three';
 import {STOREY_HEIGHT} from '../shared/storeys.js';
 import {BUILDING_MATERIALS,transformPoint} from '../shared/buildings.js';
@@ -14,11 +16,22 @@ import {isInteriorMaterial,emitHomeInteriorFaces,emitHomeCeiling} from './home-i
 import {loadInteriorAtlas,interiorAtlasMaterial} from './interior-material.js';
 import {loadHomeAtlas,homeAtlasMaterial} from './home-material.js';
 const loadAtlas=makeAtlasLoader('/buildings/manifest.json','/buildings/building-atlas.png');
-const textured=new Set(['wall-brick','cream-stone','shop-floor','grocer-sign',...FURNITURE_TEXTURES]);
+const textured=new Set(['wall-brick','cream-stone','shop-floor','shop-signs',...FURNITURE_TEXTURES]);
 const REGION=256;
-// A generated 1 km city's block spacing averages about 118 m. Keep
-// storefront lettering detailed for a full block, then fade to tile mean.
-const readableMaterials=new Map([['grocer-sign',Object.freeze([130,170])]]);
+// Preserve small labels and fruit at pavement distance. Only the shop
+// lettering needs to remain legible for a full block.
+const readableMaterials=new Map([['shop-signs',[130,170]],...FURNITURE_TEXTURES.map(id=>[id,[18,26]])]);
+function buildingMaterial(m,atlas,id){
+  // Both wordmarks share one draw per region and one texture fetch.
+  // Cut through the unused area of the quad to reveal the actual facade.
+  const letters=fade=>`
+    float ink = max(texel.r, texel.g) * (1.0 - ${fade});
+    if (ink < .32) discard;
+    diffuseColor.rgb *= mix(vec3(.17,.069,.027),vec3(1.,.89,.69),smoothstep(.18,.65,texel.r));
+  `;
+  atlasMaterial(m,atlas,id,readableMaterials.get(id),id==='shop-signs'?letters:null);
+  if(id==='shop-signs')m.customProgramCacheKey=()=> 'shop-lettering-v1';
+}
 // Static, indexed box/plane batches by material and geographic region.
 // No individual brick, letter, window or per-building mesh object.
 function recordTint(batch,start,count,flat=false){
@@ -104,7 +117,24 @@ function addHip(batch,b,p){
       [u[0]-a+v[0]-d,0,u[2]-e+v[2]-g],([x,y,z])=>[i%2?z:x,y]);
   }
 }
+// Extrude a quarter of a cylinder at the front right of a modular bay.
+// Keep each segment in the adjoining material batch, including the caps.
+function addArc(batch,b,p){
+  const {minX:x,minY:y,minZ:z,maxY:top}=p,r=p.maxX-x;
+  const edge=(i,h)=>[x+r*Math.cos(i*Math.PI/12),h,z+r*Math.sin(i*Math.PI/12)];
+  const flat=([a,,c])=>[a,c],side=([a,h,c])=>[Math.atan2(c-z,a-x)*r,h];
+  for(let i=0;i<6;i++){
+    const a=edge(i,y),d=edge(i+1,y),u=edge(i,top),v=edge(i+1,top);
+    polygon(batch,b,[a,d,v,u],[1,0,1],side);
+    polygon(batch,b,[[x,top,z],u,v],[0,1,0],flat);
+    polygon(batch,b,[[x,y,z],a,d],[0,-1,0],flat);
+  }
+  for(const i of [0,6])polygon(batch,b,[[x,y,z],edge(i,y),edge(i,top),[x,top,z]],
+    i?[-1,0,0]:[0,0,-1],([a,h,c])=>[i?c:a,h]);
+}
 function addPart(batch,b,p){
+  if(p.kind==='loaf'){addLoaf(batch,b,p,polygon);return;}
+  if(p.kind==='arc'){addArc(batch,b,p);return;}
   if(p.kind==='hip'){addHip(batch,b,p);return;}
   if(p.kind==='beam'){addBeam(batch,b,p);return;}
   const {minX:a,minY:c,minZ:e,maxX:d,maxY:f,maxZ:g}=p;
@@ -147,7 +177,13 @@ function addPart(batch,b,p){
     return;
   }
   const front=[[a,c,g],[d,c,g],[d,f,g],[a,f,g]];
+  if(p.sign){
+    const row=SHOP_SIGNS[p.sign].row;
+    quad(batch,b,front,[0,0,1],([x,y])=>[(x-a)/(d-a),1-(row+(f-y)/(f-c))/SIGN_ROWS]);
+    return;
+  }
   if(p.kind==='sign'){quad(batch,b,front,[0,0,1],([x,y])=>[x-a,y-c]);return;}
+  if(p.kind==='top'&&p.slope){polygon(batch,b,[[a,f,g],[d,f,g],[d,c,e],[a,c,e]],[0,1,0],([x,,z])=>[x,z]);return;}
   if(p.kind==='top'){quad(batch,b,[[a,f,g],[d,f,g],[d,f,e],[a,f,e]],[0,1,0],([x,,z])=>[x,z]);return;}
   // The neutral wood texture runs along U. On each flat face orient its
   // grain along the longer dimension: vertical jambs/mullions, horizontal
@@ -276,7 +312,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
   lighting.attach(windows);group.add(lighting.group);for(const m of materials.values())lighting.decorate(m);
   group.position.y=options.baseY??0;group.updateMatrixWorld(true);
   if(!options.themeManaged&&buildings.length)atlasLoader().then(atlas=>{
-    if(disposed)return;for(const [id,m] of materials)if(textured.has(id)){lighting.unwrap(m);atlasMaterial(m,atlas,id,readableMaterials.get(id));lighting.decorate(m);}onStatus('loaded');
+    if(disposed)return;for(const [id,m] of materials)if(textured.has(id)){lighting.unwrap(m);buildingMaterial(m,atlas,id);lighting.decorate(m);}onStatus('loaded');
   }).catch(e=>{if(!disposed)onStatus('Building texture fallback: '+e.message);});
   if(!options.themeManaged&&HOME_TEXTURE_IDS.some(id=>materials.has(id)))(options.homeAtlasLoader??loadHomeAtlas)().then(atlas=>{
     if(disposed)return;for(const id of HOME_TEXTURE_IDS)if(materials.has(id)){const m=materials.get(id);lighting.unwrap(m);homeAtlasMaterial(m,atlas,id);lighting.decorate(m);}options.onHomeStatus?.('loaded');
@@ -291,7 +327,7 @@ export function makeBuildingView(buildings,onStatus=()=>{},atlasLoader=loadAtlas
     const theme=pack.theme,color=new THREE.Color();
     for(const [id,m] of materials){
       lighting.unwrap(m);
-      if(textured.has(id))atlasMaterial(m,pack.buildings,id,readableMaterials.get(id));
+      if(textured.has(id))buildingMaterial(m,pack.buildings,id);
       else if(HOME_TEXTURE_IDS.includes(id))homeAtlasMaterial(m,pack.homes,id);
       else if(isInteriorMaterial(id))interiorAtlasMaterial(m,pack.interiors,id);
       else m.color.setHex(theme.materialColors[id]??baseColors.get(id));

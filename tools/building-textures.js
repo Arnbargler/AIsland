@@ -1,3 +1,4 @@
+import {SHOP_SIGNS,SIGN_ROWS} from '../src/shared/shop-signs.js';
 import {generateTile,packAtlas,encodePng,decodeGeneratedPng} from './textures.js';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -9,35 +10,53 @@ export const BUILDING_TEXTURE_RECIPES=[
   {id:'cream-stone',kind:'surface',tileMeters:[1.2,1.2],base:[215,194,157],layers:[{cells:5,strength:4},{cells:27,strength:3},{cells:128,strength:4}]},
   {id:'shop-floor',kind:'surface',tileMeters:[1.2,1.2],base:[166,155,138],layers:[{cells:4,strength:6},{cells:37,strength:5},{cells:128,strength:5}]}
 ];
-// Original simple geometric sans strokes for six letters. Draw in physical
-// sign aspect coordinates so texture stretching never stretches the letters.
+// Stroke paths in a normalised cap box. A null lifts the pen.
 const glyph={
- G:[[.87,.24],[.72,.1],[.31,.1],[.12,.29],[.12,.71],[.31,.9],[.72,.9],[.88,.72],[.88,.54],[.55,.54]],
- R:[[.12,.92],[.12,.1],[.64,.1],[.86,.25],[.86,.43],[.64,.56],[.12,.56],[.55,.56],[.92,.92]],
- O:[[.3,.1],[.72,.1],[.9,.3],[.9,.7],[.72,.9],[.3,.9],[.1,.7],[.1,.3],[.3,.1]],
- C:[[.9,.26],[.72,.1],[.3,.1],[.1,.3],[.1,.7],[.3,.9],[.72,.9],[.9,.74]],
- E:[[.88,.1],[.12,.1],[.12,.9],[.88,.9],[.12,.9],[.12,.5],[.72,.5]]
+ A:[[0,1],[.48,0],[.52,0],[1,1],null,[.18,.66],[.82,.66]],
+ B:[[0,.5],[.65,.5],[.90,.39],[.94,.18],[.74,0],[0,0],[0,1],[.72,1],[.97,.87],[.97,.66],[.75,.5],[.48,.5]],
+ D:[[0,0],[.46,0],[.76,.07],[.96,.28],[1,.5],[.96,.72],[.76,.93],[.46,1],[0,1],[0,0]],
+ E:[[.95,0],[0,0],[0,1],[.95,1],null,[0,.5],[.8,.5]],
+ F:[[.95,0],[0,0],[0,1],null,[0,.5],[.8,.5]],
+ I:[[0,0],[0,1]],
+ K:[[0,0],[0,1],null,[1,0],[0,.57],null,[.44,.36],[1,1]],
+ L:[[0,0],[0,1],[.92,1]],
+ O:Array.from({length:25},(_,i)=>[.5+.5*Math.cos(i*Math.PI/12),.5+.5*Math.sin(i*Math.PI/12)]),
+ R:[[0,1],[0,0],[.65,0],[.91,.11],[.96,.27],[.91,.43],[.65,.54],[0,.54],null,[.53,.54],[1,1]],
+ S:[[.94,.11],[.72,0],[.26,0],[.05,.14],[.05,.32],[.25,.43],[.75,.55],[.95,.68],[.95,.86],[.74,1],[.26,1],[.02,.88]],
+ W:[[0,0],[.23,1],[.5,.24],[.77,1],[1,0]],
+ Y:[[0,0],[.5,.52],[1,0],null,[.5,.52],[.5,1]]
 };
-function distance(x,y,a,b){
-  const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));
-  return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);
-}
-export function grocerTile(size=256,style={}){
-  const data=Buffer.alloc(size*size*3),aspect=4.7/.60,word='GROCER',gh=.78,gw=gh*.9,gap=.22,total=word.length*gw+(word.length-1)*gap;
-  const bg=style.bg??[38,76,63],ink=style.ink??[242,220,173];
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const u=((x+.5)/size-.5)*aspect,v=(y+.5)/size,edge=Math.min((.5-Math.abs(u/aspect))*aspect,v,1-v);let alpha=0;
-    // Thin painted border, no individual letter or border meshes.
-    if(style.border!==false&&edge>.04&&edge<.085)alpha=1;
-    const at=(u+total/2)/(gw+gap),i=Math.floor(at);
-    if(i>=0&&i<word.length){
-      const lx=(u+total/2-i*(gw+gap))/gw,ly=(v-(1-gh)/2)/gh,points=glyph[word[i]];
-      if(lx>-.3&&lx<1.3&&ly>-.3&&ly<1.3){
-        let d=Infinity;for(let j=1;j<points.length;j++)d=Math.min(d,distance(lx*gw,ly*gh,points[j-1].map((p,k)=>p*(k?gh:gw)),points[j].map((p,k)=>p*(k?gh:gw))));
-        alpha=Math.max(alpha,Math.max(0,Math.min(1,((style.stroke??.065)-d)*size/aspect+.5)));
+// Red is the letter face and green is a shallow lower edge. The cutout
+// shader leaves the actual wall visible between letters and in counters.
+export function shopSignTile(size=256){
+  const data=Buffer.alloc(size*size*3),rows=size/SIGN_ROWS;
+  for(const {row,text,aspect} of Object.values(SHOP_SIGNS)){
+    const widths=[...text].map(c=>({I:0,' ':.28,W:1.22,L:.7,E:.75,F:.75}[c]??.9));
+    const gap=.39,advance=widths.reduce((a,w)=>a+w+gap,0)-gap;
+    const h=Math.min(.74,aspect/(advance+.55)),r=.105*h;
+    let x0=(aspect-advance*h)/2;
+    for(const [i,letter] of [...text].entries()){
+      const width=widths[i]*h;
+      let start=null;
+      for(const point of glyph[letter]??[]){
+        if(!point){start=null;continue;}
+        const end=[x0+point[0]*width,.48+(point[1]-.5)*h];
+        if(start){
+          const [a,b]=start,dx=end[0]-a,dy=end[1]-b,len=dx*dx+dy*dy;
+          const lo=Math.max(0,Math.floor((Math.min(a,end[0])-2*r)*size/aspect));
+          const hi=Math.min(size,Math.ceil((Math.max(a,end[0])+2*r)*size/aspect));
+          for(let x=lo;x<hi;x++)for(let y=0;y<rows;y++)for(let k=0;k<2;k++){
+            const u=(x+.5)/size*aspect-a-k*.022,v=(y+.5)/rows-b-k*.044;
+            const t=Math.max(0,Math.min(1,(u*dx+v*dy)/len));
+            const alpha=Math.max(0,Math.min(1,.5+(r-Math.hypot(u-dx*t,v-dy*t))*size/aspect));
+            const j=((row*rows+y)*size+x)*3+k;
+            data[j]=Math.max(data[j],Math.round(255*Math.sqrt(alpha)));
+          }
+        }
+        start=end;
       }
+      x0+=width+gap*h;
     }
-    for(let k=0;k<3;k++)data[(y*size+x)*3+k]=Math.round(bg[k]+(ink[k]-bg[k])*alpha);
   }
   return {width:size,height:size,data};
 }
@@ -94,7 +113,7 @@ export function coldStockTile(size=256,source=loadColdStockSource()){
 }
 export function buildBuildingTextures(){
   const size=256,padding=16,seed=42,tiles=BUILDING_TEXTURE_RECIPES.map(r=>({id:r.id,tileMeters:r.tileMeters,image:generateTile(r,size,seed)}));
-  tiles.push({id:'grocer-sign',tileMeters:[4.7,.6],image:grocerTile(size)});
+  tiles.push({id:'shop-signs',tileMeters:[1,1],image:shopSignTile(size)});
   const produce=loadProduceSheet();
   for(const id of PRODUCE_MATERIALS)tiles.push({id,tileMeters:[.48,.48],image:produceTile(id,size,produce)});
   tiles.push({id:'cold-stock',tileMeters:[.55,.29],image:coldStockTile(size)});

@@ -9,40 +9,54 @@ import {WALK_RADIUS} from '../src/shared/mobility.js';
 import {FLOOR_THICKNESS} from '../src/shared/surface-relief.js';
 
 const {buildings}=compileWorld(generateWorld({
-  layout:'streets',size:500,irregularRoads:true,curvedRoads:true,homes:4,shops:1
+  layout:'streets',size:500,irregularRoads:true,curvedRoads:true,homes:4,shops:2
 })).streetGeometry;
 
-test('one mixed door batch, both faces clickable, central seam sealed even on angled lots',()=>{
+test('instanced doors, glazing and both frame faces clickable, central seam sealed even on angled lots',()=>{
   const lighting=makeLightingView(buildings),view=makeDoorMesh(buildings,lighting);
   try{
-    assert.equal(view.meshes.length,1);
-    const [mesh]=view.meshes,zone=mesh.geometry.getAttribute('lightZone');
-    assert.equal(mesh.count,7);
+    assert.equal(view.meshes.length,3);
+    const [wood,frame,glass]=view.meshes;
+    assert.equal(wood.count,5);
+    assert.equal(frame.count,3);
+    assert.equal(glass.count,3);
+    assert.equal(frame.instanceMatrix,glass.instanceMatrix);
+    assert.ok(glass.material.transparent&&!glass.material.depthWrite);
     assert.ok(buildings.some(b=>Math.abs(b.front.x*b.front.z)>.01));
-    const before=mesh.instanceMatrix.version;
-    let first=0;
+    const before=view.meshes.map(m=>m.instanceMatrix.version);
+    const offsets={home:0,shop:0};
     for(const [i,b] of buildings.entries()){
-      const {center,width,leaves}=b.door;
-      assert.equal(leaves,b.kind==='shop'||b.style==='clay'?2:1,b.recipe);
+      const {center,width,leaves}=b.door,shop=b.kind==='shop';
+      const mesh=shop?frame:wood,zone=mesh.geometry.getAttribute('lightZone'),first=offsets[b.kind];
+      assert.equal(leaves,b.recipe==='willow-foods-v1'||b.style==='clay'?2:1,b.recipe);
+      if(shop){
+        const c=new THREE.Color();
+        mesh.getColorAt(first,c);
+        assert.equal(c.getHex(),leaves===1?0xeda828:0x174e48);
+      }
       assert.ok(zone.getX(first)<0);
       if(leaves===2)assert.equal(zone.getX(first+1),-zone.getX(first));
       function hit(offset,from){
         const x=center.x+offset*b.right.x+from*b.front.x,z=center.z+offset*b.right.z+from*b.front.z;
         const ray=new THREE.Raycaster(new THREE.Vector3(x,1.65,z),new THREE.Vector3(-from*b.front.x,0,-from*b.front.z),0,2);
-        return ray.intersectObject(mesh,false)[0];
+        return ray.intersectObjects(view.meshes,false)[0];
       }
       for(const side of [-1,1]){
         assert.equal(hit(-width/4,side).instanceId,first);
         assert.equal(hit( width/4,side).instanceId,first+leaves-1);
-        for(const offset of [-width/4,0,width/4])assert.equal(view.entranceIndex(hit(offset,side).instanceId),i,b.recipe);
+        for(const offset of [-width/4,0,width/4,width*.48]){
+          const h=hit(offset,side);
+          assert.equal(view.entranceIndex(h.object,h.instanceId),i,b.recipe);
+          if(shop)assert.equal(h.object,Math.abs(offset)===width/4||!offset&&leaves===1?glass:frame);
+        }
       }
       view.setOpen(i,1);
       assert.deepEqual(mesh.instanceMatrix.updateRanges.at(-1),{start:first*16,count:leaves*16});
       for(const offset of [0,width/2-.041,.041-width/2])assert.equal(hit(offset,1),undefined);
-      first+=leaves;
+      offsets[b.kind]+=leaves;
     }
     view.flush();view.flush();
-    assert.equal(mesh.instanceMatrix.version,before+1);
+    assert.deepEqual(view.meshes.map(m=>m.instanceMatrix.version),before.map(v=>v+1));
   }finally{view.dispose();lighting.dispose();}
 });
 

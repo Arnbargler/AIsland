@@ -46,7 +46,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         ['Home',h?h.building:'Unassigned'],['Housing unit / household',h?h.unitId:'—'],['Home design',h?h.recipe:'—'],
         ['Assigned bed',h?h.bedId:'—'],['Bed type',h?h.bedCapacity===2?'Double':'Single':'—'],['Bed position ID',h?h.slotId:'—'],['Home target (m)',h?point(h.position):'—'],
         ['Household members',h?h.members.map(m=>name(m)+' (#'+m.id+', '+m.sex+', '+m.relationship+')').join(' | ')||'Lives alone':'—'],
-        ['Job role',j?j.role==='grocery-clerk'?'Grocery clerk':j.role:'Unassigned'],['Employment status',j?j.status:'Unassigned'],
+        ['Job role',j?j.role==='grocery-clerk'?'Grocery clerk':j.role==='bakery-clerk'?'Bakery clerk':j.role:'Unassigned'],['Employment status',j?j.status:'Unassigned'],
         ['Workplace',j?j.building:'—'],['Job position ID',j?j.id:'—'],['Work use position',j?j.slot:'—'],['Work target (m)',j?point(j.position):'—']]);
     }
     rows('residentFields',[['Activity',label(r)],['Phase',r.phase],['Building',r.building??'—'],['Object',r.object??'—'],['Use position',r.slot??'—'],

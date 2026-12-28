@@ -68,7 +68,7 @@ function lampGeometry(model,drop){
 const shopBounds=new WeakMap();
 export function shopInteriorBounds(b){
   if(shopBounds.has(b))return shopBounds.get(b);
-  const left=b.parts.find(p=>p.id==='left-wall'),right=b.parts.find(p=>p.id==='right-wall'),back=b.parts.find(p=>p.id==='back-wall'),front=b.parts.find(p=>p.minZ===-.4&&p.material==='wall-brick'&&p.id!=='left-wall'&&p.id!=='right-wall');
+  const left=b.parts.find(p=>p.id==='left-wall'),right=b.parts.find(p=>p.id==='right-wall'),back=b.parts.find(p=>p.id==='back-wall'),front=b.parts.find(p=>p.id==='door-header');
   const bounds=left&&right&&back&&front?{minX:left.maxX,maxX:right.minX,minZ:back.maxZ,maxZ:front.minZ}:null;shopBounds.set(b,bounds);return bounds;
 }
 export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights=null}={}){
@@ -149,6 +149,17 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     m.onBeforeCompile=shader=>{
       base.call(m,shader);Object.assign(shader.uniforms,uniforms);
       shader.vertexShader='attribute float lightZone; varying float vLightZone;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLightZone=lightZone;');
+      if(m.name==='shop-signs'){
+        // Read the ceiling circuit's existing power mask. Lettering glows
+        // with the shop open for display and casts no additional light.
+        shader.fragmentShader='uniform sampler2D lightingData; uniform vec2 lightingSize; varying float vLightZone;\n'+
+          shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+          float zone=floor(vLightZone+0.5);
+          vec2 pixel=vec2(mod(zone,lightingSize.x),floor(zone/lightingSize.x));
+          if(texture2D(lightingData,(pixel+0.5)/lightingSize).a>0.0)
+            totalEmissiveRadiance += diffuseColor.rgb * 0.32;`);
+        return;
+      }
       // Retain the actual Three direct-light BRDF and shadow calculations.
       // A room-local analytical spot supplies the unshadowed fraction of the
       // same light, using Three's native BRDF, material normals and falloff.
@@ -206,7 +217,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
     if(b.kind==='shop'){
       const r=shopInteriorBounds(b),insideRect=r&&x>=r.minX&&x<=r.maxX&&z>=r.minZ&&z<=r.maxZ;
       const inside=insideRect&&(p.id==='floor'&&normal[1]>.5||p.id==='roof-slab'&&normal[1]<-.5)||
-        p.material==='wall-brick'&&(p.id==='left-wall'&&normal[0]>.5||p.id==='right-wall'&&normal[0]<-.5||p.id==='back-wall'&&normal[2]>.5||p.minZ===-.4&&normal[2]<-.5);
+        p.material==='wall-brick'&&(p.id==='left-wall'&&normal[0]>.5||p.id==='right-wall'&&normal[0]<-.5||p.id==='back-wall'&&normal[2]>.5||p.minZ===r?.maxZ&&normal[2]<-.5);
       if(inside)return zoneAt(b,x+normal[0]*.025,z+normal[2]*.025)||zoneAt(b,x,z);
     }
     return 0;
@@ -364,7 +375,7 @@ export function makeLightingView(buildings,{lamps=[],relief,baseY=0,groundLights
           sourcePixels.set([c.r,c.g,c.b,lamp?-range:range],i+MAX_WIDTH*4);
           residualPower(f.id,record);
         }
-        const value=warm(power*.22/(b.kind==='shop'?2:1));fixtureValue.set(f.room,add(fixtureValue.get(f.room)??[0,0,0],value));
+        const value=warm(power*.22/(b.kind==='shop'?roomCounts.get(f.room):1));fixtureValue.set(f.room,add(fixtureValue.get(f.room)??[0,0,0],value));
       }else{
         position.add(vec(b.front.x*.12,0,b.front.z*.12));
         setSource(changes,f.id,'porch',position,vec(b.front.x*.60,-1,b.front.z*.60),on?34:0,7,f.color,1.17,.6);

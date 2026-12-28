@@ -22,10 +22,10 @@ function depth(k,b){
   return (k.x[0]-b.door.center.x)*b.front.x+(k.z[0]-b.door.center.z)*b.front.z;
 }
 for(const hz of [30,120])test('exterior doors give full swing lead on entry and exit, '+hz+' Hz',()=>{
-  const k=new Kernel({...config,hz,publishHz:15,irregularRoads:hz===30,curvedRoads:hz===30});
+  const k=new Kernel({...config,shops:2,hz,publishHz:15,irregularRoads:hz===30,curvedRoads:hz===30});
   const g=k.world.streetGeometry;
-  assert.deepEqual(k.stats().doors,{total:5,open:0,held:0,leftOpen:0,closedByOthers:0});
-  assert.equal(new Set(g.buildings.map(b=>b.recipe)).size,5);
+  assert.deepEqual(k.stats().doors,{total:6,open:0,held:0,leftOpen:0,closedByOthers:0});
+  assert.equal(new Set(g.buildings.map(b=>b.recipe)).size,6);
   for(const b of g.buildings){
     const lot=g.lots.find(l=>l.id===b.lot),p=lot.sidewalkPort;
     place(k,0,p,lot.id+':approach');k.speed[0]=1.70;
@@ -34,7 +34,9 @@ for(const hz of [30,120])test('exterior doors give full swing lead on entry and 
       const before=k.arrivals;
       assert.ok(k.setTarget(1,q.x,q.z));
       let openAt=null,closedAt=null,lastInSwing=null;
-      for(let n=0;n<hz*40&&k.arrivals===before;n++){
+      // At a short setback a shopper can reach the pavement just before
+      // the one-second automatic close. Observe that actual deadline too.
+      for(let n=0;n<hz*40&&(k.arrivals===before||b.kind==='shop'&&closedAt===null);n++){
         k.step();
         const delta=k.doors.drain();
         if(delta){
@@ -66,7 +68,7 @@ for(const hz of [30,120])test('exterior doors give full swing lead on entry and 
       assert.ok(k.verify());
     }
   }
-  assert.equal(k.street.entries,5);assert.equal(k.street.exits,5);
+  assert.equal(k.street.entries,6);assert.equal(k.street.exits,6);
 });
 test('manual house closing waits for everyone including a stationary Sim by the inward tip',()=>{
   const k=new Kernel({...config,count:2,homes:1,shops:0});
@@ -93,14 +95,16 @@ test('manual house closing waits for everyone including a stationary Sim by the 
   assert.throws(()=>k.doors.set('unknown',true),/Invalid/);
   assert.ok(k.verify());
 });
-test('a deliberate house opening is ordinary shared state, grocers retain explicit holds',()=>{
-  const k=new Kernel(config),shop=k.world.streetGeometry.buildings.find(b=>b.kind==='shop'),id=shop.door.id;
-  k.doors.set(id,true);
-  for(let t=0;t<3*k.config.hz;t++)k.step();
-  assert.deepEqual(k.doors.snapshot().held,[id]);
-  k.doors.set(id,false);
-  assert.equal(k.doors.stats().held,0);
-  assert.ok(k.verify());
+test('both automatic shop door styles retain explicit holds independently',()=>{
+  const k=new Kernel({...config,shops:2}),shops=k.world.streetGeometry.buildings.filter(b=>b.kind==='shop');
+  for(const {door:{id}} of shops){
+    k.doors.set(id,true);
+    for(let t=0;t<3*k.config.hz;t++)k.step();
+    assert.deepEqual(k.doors.snapshot().held,[id]);
+    k.doors.set(id,false);
+    assert.equal(k.doors.stats().held,0);
+    assert.ok(k.verify());
+  }
 });
 test('approaching a porch switch from indoors leaves the exterior door closed',()=>{
   const k=new Kernel({...config,shops:0});

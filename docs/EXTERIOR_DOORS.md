@@ -1,11 +1,11 @@
 # Exterior doors
 
-Cedar, Sage, Twin Gables, Juniper, Canyon, Driftwood and Tern have a 1.10 m single front door, hinged on the left as seen from the street. Clay has a 1.42 m pair. Every medium house also has its own 1.10 m back door, hinged on the left when viewed from the yard. All residential doors swing inward. The grocer keeps its automatic outward-swinging 1.70 m pair. Include a working exterior door in every new design. Interior passages remain open.
+Cedar, Sage, Twin Gables, Juniper, Canyon, Driftwood and Tern have a 1.10 m single front door, hinged on the left as seen from the street. Clay has a 1.42 m pair. Every medium house also has its own 1.10 m back door, hinged on the left when viewed from the yard. All residential doors swing inward. The bakery has a single mustard-framed glass door with a 1.70 m opening. Willow Foods has a pair of teal-framed glass doors with a combined 1.80 m opening. Both shops swing outward automatically. Include a working exterior door in every new design. Interior passages remain open.
 
 ## Using a door
 
 - In first person (**F**), aim at any visible part of a house door and left-click within **1.5 m** to open or close it. Reach is measured horizontally to the actual panel. From the inside, leave room for it to swing toward you. If prompted, step back and the motion will resume.
-- The grocer opens on approach. Click a shop door to hold it open, then click again to release it.
+- Both shops open on approach. Click the door frame, pull or glass to hold the entrance open. Click again to release it. The display windows beside the door retain their own curtain controls.
 - Orbit view keeps the same click controls at inspection distance. Explicit changes are shared across browsers. A home door you open can be shut by a Sim. Closing waits for the entrance to clear. Front and back doors operate independently. Try **G → Home design → Backyard** to see the rear entrance of a medium house.
 - **B → Buildings** shows server totals for open doors, shop holds and entrances. The cumulative home counts show decisions to leave a door open and completed closes by a Sim other than the opener, including doors opened by the player. A close follower can take over regardless of who opened the door.
 
@@ -30,7 +30,7 @@ For a rear entrance, give the recipe a `rearDoor` in the same plan frame, with a
 - `src/server/doors.js` associates walking links with entrances once. The kernel checks intentional pauses after waypoint transfer, keeps recovery separate from the pause and checks accepted steps against the residential leaf. Only pending closes have deadlines. The grid supplies occupant checks. Dormant open doors require no recurring search.
 - A trip that starts or replans inside a recessed home doorway can use its adjoining porch path to retreat when blocked. Recovery walks both directions with collision checks and retains the original destination.
 - The existing `set-door` boolean requests open/close for a home and hold/release for a shop. A home never gets a permanent hold. The revision and door sequence protect reconnects and resets. The server sends changes separately from position snapshots. Reset clears doors and counters.
-- `src/shared/doors.js` supplies the reach, hinge transforms and sweep checks. The first-person observer has no server body. The browser pauses moving panels locally to avoid clipping that observer. Shop proximity for this camera is also local. Opaque doors block picks through them.
-- `src/client/door-mesh.js` packs the leaves into one instanced draw. Interior faces use existing room lighting and moving leaves use nearby actor shadows. They add no local light, shadow slot or texture.
+- `src/shared/doors.js` supplies the reach, hinge transforms and sweep checks. The first-person observer has no server body. The browser pauses moving panels locally to avoid clipping that observer. Shop proximity for this camera is also local. When sprinting towards an automatic door, the observer waits outside the leaf sweep until it opens. Door leaves block picks through them, including the clear glass.
+- `src/client/door-mesh.js` uses one instanced draw for residential leaves. Shop frames and transparent glass use two shared draws with a single set of hinge transforms. Interior frame faces use existing room lighting. Moving leaves use nearby actor shadows, with both parts of a shop leaf culled together. They add no local light, shadow slot or texture.
 
 Run `node --test test/door*.test.js test/shadow-geometry.test.js` for the focused checks.

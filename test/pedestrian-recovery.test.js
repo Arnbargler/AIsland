@@ -25,7 +25,7 @@ test('optional pedestrian recovery is validated; legacy is unchanged and no admi
   const a=new Kernel({...config,pedestrianRecovery:false}),b=new Kernel({...config,pedestrianRecovery:undefined});
   for(let i=0;i<300;i++){a.step();b.step();}assert.equal(a.digest(),b.digest());
 });
-test('look-ahead steers two opposing walkers safely around each other on a sidewalk and grocery aisle',()=>{
+test('look-ahead steers two opposing walkers safely around each other on a sidewalk and shop aisle',()=>{
   for(const indoor of [false,true]){
     const k=new Kernel({...config,shops:indoor?1:0}),n=k.street.net,b=k.world.streetGeometry.buildings[0];
     const link=indoor?n.links.findIndex(l=>l.building===b.id&&l.kind==='interior'&&l.length>2):n.links.findIndex(l=>l.kind==='sidewalk'&&l.length>8);
@@ -43,7 +43,7 @@ test('look-ahead steers two opposing walkers safely around each other on a sidew
 test('a physically occupied doorway triggers bounded retreat without changing the requested goal or faking arrival',()=>{
   const k=new Kernel({...config,shops:1}),b=k.world.streetGeometry.buildings[0],n=k.street.net;
   const door=n.links.findIndex(l=>l.id===b.id+':doorway'),approach=n.links.findIndex(l=>l.id===b.lot+':approach');
-  const start=transformPoint(b,0,1.7),block=transformPoint(b,0,-.05),target=transformPoint(b,0,-8.2);
+  const start=b.navigation.outside,block=transformPoint(b,b.navigation.doorX,-.05),target=transformPoint(b,b.navigation.doorX,-5.6);
   place(k,0,approach,start);place(k,1,door,block);
   assert.ok(k.setTarget(k.id[0],target.x,target.z));assert.ok(k.setTarget(k.id[1],b.navigation.back.x,b.navigation.back.z));k.active[1]=0;
   for(let t=0;t<900;t++){
@@ -67,7 +67,7 @@ test('a traveling shopper retains its exact furniture claim throughout physical 
   const k=new Kernel({...config,shops:1,activities:true}),b=k.world.streetGeometry.buildings[0],n=k.street.net,a=k.activities;
   for(let i=0;i<2;i++)a.cancel(k.id[i]);
   const door=n.links.findIndex(l=>l.id===b.id+':doorway'),approach=n.links.findIndex(l=>l.id===b.lot+':approach');
-  place(k,0,approach,transformPoint(b,0,1.7));place(k,1,door,transformPoint(b,0,-.05));
+  place(k,0,approach,b.navigation.outside);place(k,1,door,transformPoint(b,b.navigation.doorX,-.05));
   assert.ok(k.setTarget(k.id[1],b.navigation.back.x,b.navigation.back.z));k.active[1]=0;
   const v=a.venues.get(b.id),r=a.record(k.id[0]),slot=v.slots.find(s=>s.role==='browse');
   a.join(r,v);assert.ok(a.travel(0,r,slot,'browse'));assert.ok(k.verify());
@@ -99,31 +99,34 @@ test('dense bidirectional sidewalk procession preserves clearance, uses bounded 
   }
   assert.ok(passed.size>=12,'passed '+passed.size);assert.ok(k.verify());
 });
-test('twelve opposing shoppers pass through a real grocery doorway and reach separate destinations',()=>{
+// Shorter bakery forecourt fits three waiting shoppers, Willow fits six.
+for(const [recipe,perSide,firstExit] of [['bakery-v1',3,1.2],['willow-foods-v1',6,1.6]])
+test(`${2*perSide} opposing shoppers pass through ${recipe} and reach separate destinations`,()=>{
   for(const enabled of [false,true]){
-    const k=new Kernel({...config,count:12,shops:1,pedestrianRecovery:enabled}),b=k.world.streetGeometry.buildings[0],n=k.street.net;
+    const count=2*perSide,k=new Kernel({...config,count,shops:2,pedestrianRecovery:enabled}),n=k.street.net;
+    const b=k.world.streetGeometry.buildings.find(b=>b.recipe===recipe),x=b.navigation.doorX;
     const goals=[],crossed=new Set(),arrived=new Set();
-    for(let i=0;i<12;i++){
-      const p=transformPoint(b,0,i<6?-4.6+i*.9:.8+(i-6)*.9);
+    for(let i=0;i<count;i++){
+      const p=transformPoint(b,x,.8+(i-perSide)*.9);
       const link=n.links.findIndex(l=>(l.building===b.id||l.id===b.lot+':approach')&&inRect(l.safe,p.x,p.z));
       assert.ok(link>=0);place(k,i,link,p);
-      goals.push(i<6?transformPoint(b,.4,1.6+i*.84):transformPoint(b,-.4,-8.1+(i-6)*.84));
+      goals.push(i<perSide?transformPoint(b,x+.4,firstExit+i*.84):transformPoint(b,x-.4,-7.24+(i-perSide)*.84));
     }
-    for(let i=0;i<12;i++)assert.ok(k.setTarget(k.id[i],goals[i].x,goals[i].z));
+    for(let i=0;i<count;i++)assert.ok(k.setTarget(k.id[i],goals[i].x,goals[i].z));
     assert.ok(k.verify());
-    for(let t=0;t<3600&&arrived.size<12;t++){
+    for(let t=0;t<3600&&arrived.size<count;t++){
       safeStep(k);
-      for(let i=0;i<12;i++){
+      for(let i=0;i<count;i++){
         const d=(k.x[i]-b.origin.x)*b.front.x+(k.z[i]-b.origin.z)*b.front.z;
-        if(i<6?d>.08:d<-.08)crossed.add(i);
+        if(i<perSide?d>.08:d<-.08)crossed.add(i);
         if(!arrived.has(i)&&dist(k,i,goals[i])<.08){arrived.add(i);k.active[i]=0;}
       }
     }
-    assert.equal(crossed.size,12);assert.equal(arrived.size,12);assert.ok(k.verify());
+    assert.equal(crossed.size,count);assert.equal(arrived.size,count);assert.ok(k.verify());
     assert.ok(k.stats().maxStoppedSeconds<2);
   }
 });
-test('1k mixed walkers and six live groceries with optional recovery are deterministic and retain actual visits',()=>{
+test('1k mixed walkers and six live shops with optional recovery are deterministic and retain actual visits',()=>{
   const c={...config,count:1000,shops:6,cars:16,buses:4,activities:true},a=new Kernel(c),b=new Kernel(c);
   for(let t=0;t<1800;t++){a.step();b.step();if(t%300===0){assert.ok(a.verify());assert.ok(b.verify());}}
   assert.equal(a.digest(),b.digest());
