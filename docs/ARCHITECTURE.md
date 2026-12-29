@@ -74,6 +74,12 @@ Use bounded per-kind queues/coalescing, priority for genuinely urgent work, canc
 
 World replacement is an atomic swap at a tick boundary after validation, with a new revision; reject old queued work and snapshots. A failed compile keeps the prior world. Bake static indexes once per revision.
 
+## Incident replay
+
+The [replay log](REPLAY.md) sits at the command boundary in Runner. The kernel owns the simulation. The log retains only accepted external inputs since the last successful world replacement, in owner order at the last completed tick. No per-frame history is stored. A revision-checked request takes a copy of the log and computes the kernel digest synchronously between steps. The host supplies the startup commit and returns a bounded file to the requesting browser only.
+
+Offline playback uses the same validated configuration, generator, revision, kernel and control methods. It advances without network pacing and stops after the last input at the requested tick. New authoritative input types require capture and playback tests. Snapshot format versions can evolve independently of the replay schema.
+
 ## Transport contract
 
 Use WebSocket for live input and state, HTTP for static content and appropriately bounded map/world payloads. Server validates input schema/rates/permissions/world revision/sequence, retains authoritative state. Initial full world definition (or validated versioned deterministic representation) and keyframe; dynamic compact binary updates designed early. Stable IDs, tick/revision, sequence, typed field sections, version header, explicit create/remove and critical event semantics. Quantization is an experiment with error bounds, not the authority. Use proximity membership with hysteresis for movement data, plus separate low-rate global aggregate/locator/roster metadata; camera-hidden actors still simulate. Only build high-detail inspector state on demand.

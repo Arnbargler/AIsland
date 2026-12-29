@@ -7,6 +7,10 @@ AIsland is AIworld's successor, not a fork. AIworld taught us how to simulate a 
 
 **Graphics target:** 1920×1080 at a sustained 60 FPS on Thinker. The browser preserves viewport aspect ratio and native device pixels up to a hard 1920×1080 drawing-buffer cap; uncapped submission remains available for benchmarks. B reports the actual drawing-buffer size. Shadow-map quality is independent of this cap.
 
+## Reproduce an incident
+
+Open **B**, **N** or **V** and click **Replay incident**. Select a Sim or vehicle first to follow it in the report. The downloaded JSON contains the inputs for the whole island since reset. Run `npm run replay -- /path/to/incident.json` in a separate terminal to check for **MATCH**. The island keeps running. [Capture and playback instructions](docs/REPLAY.md) · [Current seven milestones](docs/ROADMAP.md#current-seven-milestones)
+
 ## Phase 1 complete — moving-entity testbed
 
 The first original implementation is runnable: a deterministic authoritative Node.js simulation, minimal authored flat map, swept collision and local avoidance, binary full snapshots, and a Three.js browser viewer. It starts with **1,000 independently moving entities**; 5,000 and 10,000 are stress presets. No old code or assets were imported.

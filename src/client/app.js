@@ -21,6 +21,7 @@ import {makeHeadlights} from '/headlights.js';
 import {makeVehicleLightControls} from '/vehicle-light-controls.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
 import {createResidentInspector,mealStatsRow} from '/resident-inspector.js';
+import {createReplayExport} from '/replay-export.js';
 import {activityText} from '/all-sims.js';
 import {createTextureCache} from '/theme-loader.js';
 import {BUILDING_CATALOG} from '/shared/buildings.js';
@@ -397,6 +398,7 @@ function clearObject(o){o.traverse(x=>{x.geometry?.dispose();if(x.material)x.mat
 function setWorld(m){
   leaveWalk();walkSpace=null;follower.stop();const first=!world||world.schemaVersion!==m.definition.schemaVersion||Boolean(world.streets?.buildings?.length)!==Boolean(m.definition.streets?.buildings?.length)||world.bounds.maxX-world.bounds.minX!==m.definition.bounds.maxX-m.definition.bounds.minX;
   world=m.definition;$('clockStatus').textContent='';$('firstPerson').disabled=false;config=m.config;curtainSequence=m.curtains?.sequence??0;lightSequence=m.lighting?.sequence??0;clearTimeout(curtainMessageTimer);$('curtainMessage').hidden=true;haveFrame=false;lastSequence=lastTick=0;count=0;mesh.count=0;lastArrival=0;serverStats=transport=null;
+  replayExport.reset(world.revision);
   resetWindow();history.length=0;shadowDirty=true;shadowActive=false;realShadowActive=false;lastSourceKey='';renderer.shadowMap.enabled=false;sun.castShadow=false;
   shadowPasses.bind(null,null);actorShadows?.dispose();staticShadows?.dispose();
   headlights.reset();
@@ -522,7 +524,7 @@ function connect(){
   clearTimeout(reconnectTimer);connection('Connecting');offset=null;bestRtt=Infinity;
   socket=new WebSocket('ws://'+location.host+'/ws');socket.binaryType='arraybuffer';
   socket.onopen=()=>{connection('Connected','online');ping();};
-  socket.onclose=()=>{follower.stop();inspector.disconnect();residentInspector.disconnect();$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
+  socket.onclose=()=>{follower.stop();inspector.disconnect();residentInspector.disconnect();replayExport.reset();$('reset').disabled=false;$('verify').disabled=false;connection('Disconnected · retrying','offline');reconnectTimer=setTimeout(connect,1500);};
   socket.onerror=()=>connection('Connection error','offline');
   socket.onmessage=e=>{
     try{
@@ -579,6 +581,7 @@ function connect(){
           }
           break;
         case 'traffic-inspection':inspector.receive(m);break;
+        case 'replay-result':replayExport.receive(m);break;
         case 'resident-inspection':case 'resident-roster':residentInspector.receive(m);break;
         case 'pong':{
           const now=Date.now(),rtt=now-m.clientTime;
@@ -668,8 +671,12 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();walkDrag=null;clickStart=null;if(walk)mouseLook.release();});
 addEventListener('resize',()=>{resizeRenderBuffer(renderer,innerWidth,innerHeight,devicePixelRatio);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();residentInspector.resize();});
+function sendDiagnostic(m){
+  if(socket?.readyState!==WebSocket.OPEN)return false;
+  socket.send(JSON.stringify(m));return true;
+}
 const inspector=createTrafficInspector({
-  send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
+  send:sendDiagnostic,
   view:()=>vehicleView,
   revision:()=>world?.revision,
   metadata:()=>({commit:meta?.commit,config,revision:world?.revision}),
@@ -687,7 +694,7 @@ function centerSim(id,data,hideInside=true){
   controls.target.set(x,y,z);camera.position.set(x+7,y+13,z+7);controls.update();
 }
 const residentInspector=createResidentInspector({
-  send:m=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(m));return true;},
+  send:sendDiagnostic,
   revision:()=>world?.revision,
   metadata:()=>({commit:meta?.commit,config,revision:world?.revision}),
   changed:()=>{dirty=true;if(!residentInspector.selected)residentRing.visible=false;},
@@ -701,6 +708,8 @@ const residentInspector=createResidentInspector({
     centerSim(id,data,false);follower.start(id);
   }
 });
+const replayExport=createReplayExport({get:$,send:sendDiagnostic,
+  residentId:()=>residentInspector.selected,vehicleId:()=>inspector.selected});
 const picker=new THREE.Raycaster(),cursor=new THREE.Vector2();
 const pickBase=new THREE.Vector3(),pickTop=new THREE.Vector3(),pickRayPoint=new THREE.Vector3(),pickSegmentPoint=new THREE.Vector3();
 function visibleWalkerHeight(){

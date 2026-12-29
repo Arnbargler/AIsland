@@ -16,7 +16,12 @@
     <nav><button id="firstPerson" type="button" title="F · WASD walk, Shift run, mouse look, Esc releases cursor" aria-pressed="false" disabled>First person</button><button id="stopFollowing" type="button" hidden>Stop following</button><button id="residentButton" aria-expanded="false" hidden>N · Sims</button><button id="inspectorButton" aria-expanded="false" hidden>V · Vehicles</button><button id="statsButton" aria-expanded="false">B · Stats</button><button id="settingsButton" aria-expanded="false">G · Settings</button></nav>
   </header>
   <aside class="panel left" id="statsPanel" hidden>
-    <div class="panel-head"><h2>Performance</h2><button id="export" type="button">Export JSON</button></div>
+    <div class="panel-head"><h2>Performance</h2></div>
+    <div class="inspector-actions replay-actions">
+      <button id="export" type="button">Export JSON</button>
+      <button id="statsReplay" type="button" disabled title="Save the whole simulation's inputs as JSON to reproduce this incident offline">Replay incident</button>
+    </div>
+    <p id="statsReplayStatus" class="muted" role="status"></p>
     <p id="runInfo" class="muted">Waiting for server</p>
     <div class="section-label">Kernel</div><dl id="kernelStats"></dl>
     <div id="environmentPanel" hidden>
@@ -214,7 +219,12 @@
     <div class="panel-head"><h2>Vehicle inspector</h2><button id="inspectorClose" type="button">Close</button></div>
     <p id="inspectorStatus" class="muted" role="status">Select a vehicle in the world or from the lists below.</p>
     <div id="inspectorCycles" hidden><span id="inspectorCycleStatus"></span><button id="inspectorInspectCycle" type="button">Inspect largest</button></div>
-    <div class="inspector-actions"><button id="inspectorFocus" type="button" disabled>Center on vehicle</button><button id="inspectorExport" type="button" disabled>Export JSON</button></div>
+    <div class="inspector-actions replay-actions">
+      <button id="inspectorFocus" type="button" disabled>Center on vehicle</button>
+      <button id="inspectorExport" type="button" disabled>Export JSON</button>
+      <button id="inspectorReplay" type="button" disabled title="Save replay JSON for offline reproduction, including the selected vehicle if any">Replay incident</button>
+    </div>
+    <p id="inspectorReplayStatus" class="muted" role="status"></p>
     <form id="inspectorFind" class="inspector-actions"><input id="inspectorId" type="number" min="1" max="4294967295" placeholder="Vehicle ID" aria-label="Vehicle ID" required><button type="submit">Inspect ID</button></form>
     <section id="inspectorDetail" hidden>
       <div class="section-label" id="inspectorSelected">Selected vehicle</div>
@@ -242,7 +252,11 @@
     <p id="residentStatus" class="muted" role="status">Select a Sim in the world or from the list.</p>
     <form id="residentFind" class="inspector-actions"><input id="residentId" type="number" min="1" max="4294967295" placeholder="Sim ID" aria-label="Sim ID" required><button type="submit">Inspect ID</button></form>
     <div class="inspector-actions"><button id="residentFocus" type="button" disabled>Center on Sim</button><button id="residentFollow" type="button" disabled>Follow Sim</button><button id="residentExport" type="button" disabled>Export JSON</button></div>
-    <div class="inspector-actions"><button id="residentAll" type="button">All Sims</button></div>
+    <div class="inspector-actions replay-actions">
+      <button id="residentAll" type="button">All Sims</button>
+      <button id="residentReplay" type="button" disabled title="Save replay JSON for offline reproduction, including the selected Sim if any">Replay incident</button>
+    </div>
+    <p id="residentReplayStatus" class="muted" role="status"></p>
     <section id="residentDetail" hidden>
       <div class="section-label" id="residentSelected">Selected Sim</div>
       <div id="residentIdentityPanel" hidden><div class="section-label">Identity and assignments</div><dl id="residentIdentity"></dl></div>

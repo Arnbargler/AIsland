@@ -54,10 +54,13 @@
 
 /* Keep the extra clock readout compact beside the existing telemetry. */
 #worldClock{font-size:18px;white-space:nowrap}
-@media(max-width:1250px) and (min-width:951px){.top{gap:12px;padding:10px 12px}.summary{gap:12px}.summary strong{font-size:18px}.top nav{gap:4px}.top nav button{padding:6px}.panel{top:125px}}
+@media(max-width:1350px) and (min-width:951px){.top{gap:12px;padding:10px 12px}.summary{gap:12px}.summary strong{font-size:18px}.top nav{gap:4px}.top nav button{padding:6px}.panel{top:125px}}
 
 #environmentControls .field{margin:7px 0 3px}
 #environmentControls .check{margin:0}
 #environmentControls .check input{width:auto}
 #environmentControls button{font-size:12px;padding:4px 10px}
 #environmentControls .field:has(+ input:disabled),#environmentControls input[type=range]:disabled{opacity:.55}
+.replay-actions{flex-wrap:wrap}
+.replay-actions button{font-size:13px;padding:7px}
+.replay-actions + p:empty{display:none}

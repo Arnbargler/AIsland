@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve,dirname} from 'node:path';
 import {timingSafeEqual} from 'node:crypto';
 import {availableParallelism,cpus,hostname,totalmem} from 'node:os';
-import {execFileSync} from 'node:child_process';
+import {gitCommit} from './build.js';
 import {Worker} from 'node:worker_threads';
 import {performance,monitorEventLoopDelay} from 'node:perf_hooks';
 import {WebSocketServer,WebSocket} from 'ws';
@@ -12,6 +12,7 @@ import {VISUAL_THEMES,THEME_PACK_FILES} from '../shared/visual-themes.js';
 import {DEFAULT_CONFIG,validateConfig} from './kernel.js';
 import {DEFAULT_CLOCK_RATE} from './world-clock.js';
 import {DEFAULT_DAYLIGHT_HOURS,DEFAULT_TWILIGHT_HOURS} from '../shared/daylight.js';
+import {MAX_REPLAY_BYTES} from './replay.js';
 import {Runner} from './runner.js';
 import {summarize} from './metrics.js';
 
@@ -23,6 +24,7 @@ const MAX_QUEUED_BYTES=256*1024,MAX_WORLD_BYTES=4*1024*1024;
 export const CITY_START=Object.freeze({layout:'streets',curvedRoads:true,irregularRoads:true,homes:350,mediumHomes:150,shops:90,mediumShops:10,cars:500,buses:50,trafficDistribution:'distributed',residents:true,activities:true,life:true,freeWalking:true});
 const contentType={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png'};
 const staticFiles=new Map([
+  ['/replay-export.js','src/client/replay-export.js'],
   ['/environment-controls.js','src/client/environment-controls.js'],['/gpu-timer.js','src/client/gpu-timer.js'],
   ['/ground-weathering.js','src/client/ground-weathering.js'],['/contact-shading.js','src/client/contact-shading.js'],
   ['/vehicle-light-controls.js','src/client/vehicle-light-controls.js'],['/vehicle-lamps.js','src/client/vehicle-lamps.js'],
@@ -57,10 +59,6 @@ const staticFiles=new Map([
   ['/vendor/OrbitControls.js','node_modules/three/examples/jsm/controls/OrbitControls.js']
 ]);
 for(const id of Object.keys(VISUAL_THEMES))for(const file of THEME_PACK_FILES)staticFiles.set('/themes/'+id+'/'+file,'assets/textures/themes/'+id+'/'+file);
-function gitInfo(){
-  try{return execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8',timeout:1000,stdio:['ignore','pipe','ignore']}).trim();}
-  catch{return 'unknown';}
-}
 function sameToken(a,b){
   if(typeof a!=='string'||a.length>256)return false;
   const x=Buffer.from(a),y=Buffer.from(b);
@@ -74,14 +72,15 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
   let world=null,last=null,stats=null,owner,closed=false,ownerError=null,requestId=0,pendingReset=null;
   let netWindow=performance.now(),hostELU=performance.eventLoopUtilization();
   const monitor=monitorEventLoopDelay({resolution:20});monitor.enable();
-  const meta={mode,profile,hostTokenRequired:token!==null,commit:gitInfo(),node:process.version,platform:process.platform,arch:process.arch,
+  const commit=gitCommit();
+  const meta={mode,profile,hostTokenRequired:token!==null,commit:commit.slice(0,7),node:process.version,platform:process.platform,arch:process.arch,
     cpu:cpus()[0]?.model,logicalCores:availableParallelism(),totalMemory:totalmem(),server:hostname()};
   const clients=new Map(),pending=new Map();
   const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false,clientTracking:false});
   function json(ws,obj,critical=false){
     if(ws.readyState!==WebSocket.OPEN)return;
-    const transferring=clients.get(ws)?.worldBytes??0;
-    // During a single bounded world transfer allow its own bytes, plus the
+    const transferring=clients.get(ws)?.transferBytes??0;
+    // During a bounded world or replay transfer allow its own bytes, plus the
     // same normal budget for reliable deltas/control replies. Drop transient
     // telemetry until the world has been handed to the socket.
     if(!critical&&transferring)return;
@@ -96,16 +95,19 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
       {...e,tick:last.tick,remaining:Math.max(0,e.remaining-(last.tick-e.tick)/world.config.hz)}:e);
   }
   function sendWorld(ws,c){
+    sendTransfer(ws,c,world.elevators?{...world,elevators:currentElevators()}:world,MAX_WORLD_BYTES);
+  }
+  function sendTransfer(ws,c,data,limit){
     if(ws.readyState!==WebSocket.OPEN)return;
-    if(c.worldBytes||ws.bufferedAmount>MAX_QUEUED_BYTES){ws.close(1013,'Slow connection; reconnect');return;}
-    const payload=JSON.stringify(world.elevators?{...world,elevators:currentElevators()}:world),bytes=Buffer.byteLength(payload);
-    if(bytes>MAX_WORLD_BYTES){ws.close(1009,'World definition exceeds transfer limit');return;}
-    c.worldBytes=bytes;
-    ws.send(payload,err=>{c.worldBytes=0;if(err)ws.terminate();});
+    if(c.transferBytes||ws.bufferedAmount>MAX_QUEUED_BYTES){ws.close(1013,'Slow connection; reconnect');return;}
+    const payload=JSON.stringify(data),bytes=Buffer.byteLength(payload);
+    if(bytes>limit){ws.close(1009,'Data exceeds transfer limit');return;}
+    c.transferBytes=bytes;
+    ws.send(payload,err=>{c.transferBytes=0;if(err)ws.terminate();});
   }
   function publish(ws,c,frame){
     if(ws.readyState!==WebSocket.OPEN)return;
-    if(c.worldBytes||c.outstanding.length>=4||ws.bufferedAmount>0||c.sending){c.skipped++;return;}
+    if(c.transferBytes||c.outstanding.length>=4||ws.bufferedAmount>0||c.sending){c.skipped++;return;}
     c.sending=true;c.outstanding.push(frame.sequence);c.sent++;c.bytes+=frame.buffer.byteLength;
     ws.send(frame.buffer,{binary:true},err=>{c.sending=false;if(err)ws.terminate();});
   }
@@ -237,7 +239,7 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
   });
   wss.on('connection',ws=>{
-    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,worldBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,doorAt:-Infinity,doorPending:false,elevatorAt:-Infinity,elevatorPending:false,curtainAt:-Infinity,curtainPending:false,lightAt:-Infinity,lightPending:false};
+    const c={outstanding:[],sent:0,acked:0,bytes:0,skipped:0,lastAck:0,sending:false,transferBytes:0,ackDelay:[],rateAt:performance.now(),rate:0,alive:true,replayAt:-Infinity,replaying:false,inspectAt:-Infinity,rosterAt:-Infinity,inspecting:false,doorAt:-Infinity,doorPending:false,elevatorAt:-Infinity,elevatorPending:false,curtainAt:-Infinity,curtainPending:false,lightAt:-Infinity,lightPending:false};
     clients.set(ws,c);ws.on('error',()=>ws.terminate());ws.on('close',()=>clients.delete(ws));
     ws.on('pong',()=>{c.alive=true;});
     json(ws,{type:'hello',meta},true);sendWorld(ws,c);
@@ -293,6 +295,22 @@ export async function createService({config=DEFAULT_CONFIG,mode='worker',host=ho
         c.lightAt=now;c.lightPending=true;
         try{const result=await command('set-light',{revision:m.revision,switchId:m.switchId,on:m.on});reply({ok:result.ok,error:result.error});}
         catch(e){reply({ok:false,error:e.message});}finally{c.lightPending=false;}
+      }else if(m.type==='export-replay'){
+        if(!Number.isSafeInteger(m.request)||m.request<=0||!Number.isInteger(m.revision))return;
+        const header={type:'replay-result',revision:m.revision,request:m.request};
+        const reject=error=>json(ws,{...header,ok:false,error},true);
+        if(m.revision!==world.definition.revision){reject('World changed, capture again');return;}
+        if(c.replaying||now-c.replayAt<1000||c.transferBytes||ws.bufferedAmount>MAX_QUEUED_BYTES){
+          reject('Replay busy, try again in a second');return;
+        }
+        c.replayAt=now;c.replaying=true;
+        try{
+          const result=await command('export-replay',{revision:m.revision,focus:m.focus,commit});
+          if(world.definition.revision!==m.revision)reject('World changed, capture again');
+          else if(!result.ok)reject(result.error);
+          else sendTransfer(ws,c,{...header,ok:true,replay:result.replay},MAX_REPLAY_BYTES);
+        }catch(e){reject(e.message);}
+        finally{c.replaying=false;}
       }else if(m.type==='inspect-resident-roster'){
         // At most one pending inspector operation per connection. Full lists
         // are opt-in and sampled slowly, not included in pose keyframes.

@@ -3,6 +3,7 @@ import {Kernel,validateConfig} from './kernel.js';
 import {generateWorld} from '../shared/world.js';
 import {encodeSnapshot} from '../shared/protocol.js';
 import {summarize} from './metrics.js';
+import {ReplayLog,isReplayInput} from './replay.js';
 import {StepDiagnostics} from './step-diagnostics.js';
 
 // Same owner/command interface inline and in worker. At most one unacknowledged
@@ -17,7 +18,7 @@ export class Runner {
     const next=new Kernel(c,generateWorld({...c,revision})); // atomic if validation/spawn throws
     if(this.profile)next.timing=new StepDiagnostics();
     this.kernel?.timing?.close();
-    this.kernel=next;this.sequence=0;this.busy=null;this.phase=0;
+    this.kernel=next;this.replay=new ReplayLog(next);this.sequence=0;this.busy=null;this.phase=0;
     this.next=performance.now()+1000/c.hz;this.resetWindow();
     this.emit({type:'world',definition:next.world.definition,config:c,clock:next.clock.snapshot(),...(next.elevators?{elevators:next.elevators.snapshot()}:{}),...(next.doors?{doors:next.doors.snapshot()}:{}),...(next.curtains?{curtains:next.curtains.snapshot()}:{}),...(next.lighting?{lighting:next.lighting.snapshot()}:{})});
   }
@@ -93,42 +94,24 @@ export class Runner {
     if(msg.type==='reset'){
       try {this.replace(msg.config,this.kernel.world.definition.revision+1);this.emit({type:'result',requestId:msg.requestId,ok:true});}
       catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
-    }else if(msg.type==='set-clock-rate'){
+    }else if(isReplayInput(msg.type)){
       try{
-        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed, apply clock settings again');
-        this.kernel.clock.setRate(msg.rate,msg);
-        const clock=this.kernel.clock.snapshot();
-        this.emit({type:'clock-state',revision:msg.revision,clock});
-        this.emit({type:'result',requestId:msg.requestId,ok:true,message:'Clock '+clock.rate+'× · '+clock.daylightHours+' h daylight · '+clock.twilightHours+' h each sunrise and sunset'});
+        this.replay.apply(msg);
+        let message;
+        if(msg.type==='set-clock-rate'){
+          const clock=this.kernel.clock.snapshot();
+          this.emit({type:'clock-state',revision:msg.revision,clock});
+          message='Clock '+clock.rate+'× · '+clock.daylightHours+' h daylight · '+clock.twilightHours+' h each sunrise and sunset';
+        }else if(msg.type==='elevator')this.flushElevators();
+        else if(msg.type==='set-door')this.flushDoors();
+        else if(msg.type==='set-curtain')this.flushCurtains();
+        else if(msg.type==='set-light')this.flushLighting();
+        this.emit({type:'result',requestId:msg.requestId,ok:true,...(message?{message}:{})});
       }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
-    }else if(msg.type==='elevator'){
+    }else if(msg.type==='export-replay'){
       try{
-        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed, select a floor again');
-        if(!this.kernel.elevators)throw Error('No elevator in current world');
-        this.kernel.elevators.request(msg.building,msg.level,msg.action);
-        this.flushElevators();
-        this.emit({type:'result',requestId:msg.requestId,ok:true});
-      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
-    }else if(msg.type==='set-door'){
-      try{
-        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; click again');
-        if(!this.kernel.doors)throw Error('No exterior doors in current world');
-        this.kernel.doors.set(msg.doorId,msg.held);this.flushDoors();
-        this.emit({type:'result',requestId:msg.requestId,ok:true});
-      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
-    }else if(msg.type==='set-curtain'){
-      try{
-        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; click again');
-        if(!this.kernel.curtains)throw Error('No windows in current world');
-        this.kernel.curtains.set(msg.windowId,msg.closed);this.flushCurtains();
-        this.emit({type:'result',requestId:msg.requestId,ok:true});
-      }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
-    }else if(msg.type==='set-light'){
-      try{
-        if(msg.revision!==this.kernel.world.definition.revision)throw Error('World changed; click again');
-        if(!this.kernel.lighting)throw Error('No light switches in current world');
-        this.kernel.lighting.set(msg.switchId,msg.on);this.flushLighting();
-        this.emit({type:'result',requestId:msg.requestId,ok:true});
+        const replay=this.replay.capture(msg.revision,msg.focus,msg.commit);
+        this.emit({type:'result',requestId:msg.requestId,ok:true,replay});
       }catch(e){this.emit({type:'result',requestId:msg.requestId,ok:false,error:e.message});}
     }else if(msg.type==='inspect-traffic'){
       try{

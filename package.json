@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node src/server/index.js",
     "test": "node --test test/*.test.js",
+    "replay": "node tools/replay.js",
     "bench": "node tools/bench.js",
     "textures": "node tools/textures.js",
     "building-textures": "node tools/building-textures.js",

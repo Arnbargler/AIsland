@@ -2,6 +2,10 @@
 
 Every feature begins with a reproducible test case and observable outcomes. Use built-in Node test tools where adequate; prefer deterministic headless tests plus a thin actual browser/LAN test. Maintain named seeds and fixtures in source control. Do not commit large private profiling logs.
 
+## Incident replay
+
+Run `node --test test/replay*.test.js` and the [Thinker capture check](REPLAY.md#capture-on-thinker) when changing an external control or how the owner handles resets. Check both inline and worker modes. Verify a matching digest at the capture tick, unchanged live state, rejection of invalid files, correct ordering of same-tick commands and exclusion of secrets. A partial run must never claim a final match.
+
 ## Phase 1: simplest moving island
 
 - A small flat bounded world definition (no detailed art), generated from a seed; compile reusable static boundaries and several primitive obstacles. Use simple circles/capsules (or comparable cheap horizontal footprint) and independent movement targets.

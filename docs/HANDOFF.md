@@ -1,6 +1,14 @@
 # Handoff — 2026-12-28
 
-## Current milestone — [Choosing a place to eat](RESIDENT_LIFE.md#choosing-a-place-to-eat)
+## Current milestone — [Incident replay](REPLAY.md)
+
+The [seven milestones](ROADMAP.md#current-seven-milestones) now guide development. Only the first is implemented in this change. Continue with realistic spawning and travel times after the replay review. Keep the dining behaviour and movement rules unchanged during replay testing.
+
+Restart the updated Colossus server, reload Thinker and try **Replay incident** from **B**, **N** and **V**. Change the clock or a light first, then select a resident or vehicle and download the file. Run `npm run replay -- /path/to/incident.json` from the same build in another terminal. Expect **MATCH** and the selected actor. An earlier `--tick=N` should instead report **PARTIAL**. Resetting begins a new recording. Playbacks are offline and leave the live island running.
+
+All 496 automated tests passed on the development host. The inline and worker tests cover cross-client exports and failed resets. Chromium with software WebGL downloaded all three replay types from a live worker after a clock change. All three reproduced matching kernel digests. A separate 900-tick default-city check with 1,000 residents, 550 vehicles and five external inputs matched and passed integrity checks. The formatted capture was 1,495 bytes. One on-demand capture took 136 ms under shared load. Check for a brief hitch on export. This is a single observation, not a Colossus timing estimate. Thinker hardware and live LAN checks remain open.
+
+## Earlier milestone — [Choosing a place to eat](RESIDENT_LIFE.md#choosing-a-place-to-eat)
 
 Restart the server with resident life and activities enabled, then reload the client. In **N**, follow a hungry Sim. **Going to restaurant** and **Travelling home** show a destination with blank Object and Use position fields. A diner looks for a nearby reachable chair after crossing the door. A resident reassesses needs in their own house or apartment, including the correct floor and private door. **B** counts finished meals at home, in restaurants and in total.
 

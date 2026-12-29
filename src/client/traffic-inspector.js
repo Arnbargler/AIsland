@@ -156,5 +156,6 @@ export function createTrafficInspector({send,view,focus,revision,metadata,change
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='aisland-traffic-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   setInterval(poll,250);
-  return {toggle,close,select,receive,reset(enabled){available=enabled;button.hidden=!enabled;clearData();if(!enabled)close();else if(!panel.hidden){$('inspectorStatus').textContent='World changed; select a vehicle.';poll();}},disconnect(){clearData();$('inspectorStatus').textContent='Disconnected';},get visible(){return !panel.hidden;}};
+  return {toggle,close,select,receive,get selected(){return panel.hidden?0:selected;},
+    reset(enabled){available=enabled;button.hidden=!enabled;clearData();if(!enabled)close();else if(!panel.hidden){$('inspectorStatus').textContent='World changed; select a vehicle.';poll();}},disconnect(){clearData();$('inspectorStatus').textContent='Disconnected';},get visible(){return !panel.hidden;}};
 }
