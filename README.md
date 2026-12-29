@@ -67,6 +67,8 @@ At **24×**, each hour covers a day on the island. Sunrise (04:00–05:00) and s
 
 **G → Sky and sunlight** previews any time locally. Choose **Follow world day/night** to rejoin the live sky. **G → World clock · all players** applies speed and daylight changes live. See [Daylight and the island clock](docs/DAYLIGHT.md) for timing, controls and a short test route.
 
+Hungry Sims can go home or try a restaurant. In **N**, watch **Going to restaurant** change to **Walking to restaurant table** only once the diner is inside. A full room can send them elsewhere. At home, the fridge stays free until the resident is inside their house or private apartment. **B** counts completed meals at home and in restaurants. See [Choosing a place to eat](docs/RESIDENT_LIFE.md#choosing-a-place-to-eat).
+
 Bare `npm start` enables the civil clock, basic needs and real domestic furniture interactions. N shows preferred sleep hours, lighting preferences, satisfaction, intentions and use positions. B reports decisions, claims, completions and overdue work. Disable domestic life in G and reset or use `--life=0` to compare the movement/shop workload. [Resident life architecture and controls](docs/RESIDENT_LIFE.md).
 
 ## Visual direction

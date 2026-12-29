@@ -137,8 +137,9 @@ test('ordinary civil priorities interrupt a pending work commute, release only i
       const reason={hunger:'Urgent hunger',energy:'Urgent fatigue',hygiene:'Urgent hygiene',shift:'Shift ended'}[scenario];
       assert.equal(k.life.inspect(1).lastCommuteInterruption.reason,reason);
       assert.equal(k.life.counters.commuteInterruptions[reason],1);
-      if(scenario==='shift')assert.equal(next.kind,'outdoor');
-      else assert.ok(({hunger:['retrieve'],energy:['sleep'],hygiene:['wash','bathe']})[scenario].includes(next.kind));
+      assert.equal(next.kind,'home');assert.equal(next.phase,'travel');
+      assert.equal(next.slot,null);assert.equal(k.activities.claims.size,0);
+      assert.equal(next.venue,k.residents.homes.get(p.home.unitId).building);
       // An actual walk, not a synthetic arrival or a need refill.
       assert.ok(k.active[i]);assert.equal(k.arrivals,0);assert.equal(k.life.values(r)[scenario==='shift'?'energy':scenario],scenario==='shift'?100:scenario==='hygiene'?5:10);
     }

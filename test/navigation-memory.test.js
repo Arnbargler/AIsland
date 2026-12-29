@@ -17,6 +17,23 @@ function shop(){
   for(let i=0;i<2;i++)a.cancel(k.id[i]);
   return {k,b,a,v,n:k.street.net};
 }
+test('a rotated doorway measures passing space and remembers only the obstructed stretch',()=>{
+  const k=new Kernel({...config,activities:false,shops:0,mediumShops:1,size:500,curvedRoads:true,irregularRoads:true});
+  const b=k.world.streetGeometry.buildings[0],n=k.street.net,m=k.recovery.memory;
+  const door=n.links.findIndex(l=>l.building===b.id&&l.kind==='doorway'),point=(x,z)=>transformPoint(b,x,z);
+  assert.ok(Math.abs(b.front.x)>.1&&Math.abs(b.front.z)>.1);
+  const block=point(.15,0);
+  place(k,0,door,point(.15,.9));place(k,1,door,block);k.active[1]=0;
+  const o=m.observe(0,Math.atan2(-b.front.z,-b.front.x),1.5);
+  // Two walkers need 70 cm between their centres. Only 60 cm is available
+  // on the clearer side, even though a world-axis slice looks wider.
+  assert.equal(o.blocker,k.id[1]);assert.ok(o.narrow&&o.stationary);
+  o.attempts++;
+  const avoid=m.avoidance(k.id[0]);
+  assert.ok(avoid(door,point(.4,1.1),point(.4,-.9)));
+  assert.ok(!avoid(door,point(.4,1.1),point(.4,.65)));
+  assert.ok(!avoid(door,point(.4,.3),point(.4,1.1)));
+});
 test('actual clerk at work blocks narrow worker aisle; casual shopper backs up twice then browses another object',()=>{
   const {k,b,a,v}=shop(),worker=v.slots.find(s=>s.role==='work'),link=worker.link;
   const start=transformPoint(b,-2.58,-6.05),goal=transformPoint(b,-2.58,-3.9);

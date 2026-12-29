@@ -120,7 +120,8 @@ function maple(){
     'front-left-seat':[-2.90,-2.15],'front-right-seat':[4.70,-2.15]
   };
   const links=[
-    ['inside','frontL',.92],['inside','frontR',.92],['inside','midC',1.35],['frontL','midL',.90],['frontR','midR',.90],
+    // Continue the two-way doorway through the bend between the tables.
+    ['inside','frontL',.92],['inside','frontR',.92],['inside','midC',1.6],['frontL','midL',.90],['frontR','midR',.90],
     ['midL','front-left-seat',.9],['midL','host',1.18],['midL','cross-host',1.4],['midC','table1-east',.9],['midC','table2-west',.9],['midC','cross-c',1.6],['midR','front-right-seat',.90],['midR','cross-right',1.05],
     ['hostBack','hostWork',.78],['cross-left','hostBack',.78],
     ['cross-left','cross-left-in',1.15],['cross-left-in','cross-host',1.56],['cross-host','cross-inner-left',1.56],['cross-inner-left','room',1.56],['room','cross-c',1.56],['cross-c','cross-inner-right',1.56],['cross-inner-right','cross-right-in',1.56],['cross-right-in','cross-right',1.15],

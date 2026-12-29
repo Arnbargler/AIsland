@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createResidentInspector} from '../src/client/resident-inspector.js';
+import {createResidentInspector,mealStatsRow} from '../src/client/resident-inspector.js';
+
+test('B separates completed meals at home and in restaurants from dining starts',()=>{
+  assert.deepEqual(mealStatsRow({meals:10,restaurantMeals:3,dines:12}),['Meals (home / restaurant / total)','7 / 3 / 10']);
+  assert.equal(mealStatsRow({meals:4})[1],'4 / 0 / 4');
+});
+
 class Element{
   constructor(){this.children=[];this.style={};this.scrollTop=0;this.clientHeight=440;this.hidden=false;this.disabled=false;this.value='';this.textContent='';}
   replaceChildren(...nodes){this.children=nodes;this.textContent='';}
@@ -67,7 +73,15 @@ test('named resident roster pages and N identity fields render with opt-in reque
     assert.equal(el('residentNeedsPanel').hidden,false);
     assert.match(el('residentNeeds').children.map(c=>c.textContent).join(' '),/Hunger 32 \/ 100/);
     assert.match(el('residentLife').children.map(c=>c.textContent).join(' '),/Need eat.*meal prepared.*2 game min/);
-    ui.close();now=1503;poll();assert.equal(sent.length,3);
+    now=1503;poll();
+    const trip={id:33,activity:'restaurant',phase:'travel',building:'shop-b'};
+    ui.receive({request:sent.at(-1).request,revision:1,ok:true,inspection:{...data,
+      selected:{...trip,identity,traits:{},position:{x:1,z:2},target:{x:3,z:4},remainingSeconds:null,visits:0,blockedSeconds:3,active:true,recent:[]},
+      stalls:[{...trip,building:'shop-a',secondsWithoutProgress:3,blocker:{id:4}}]}});
+    assert.match(el('residentSelected').textContent,/Going to restaurant/);
+    assert.match(el('residentFields').children.map(c=>c.textContent).join(' '),/Destination building shop-b Object — Use position —/);
+    assert.match(el('residentStalls').children[0].children[1].textContent,/Going to restaurant · shop-a · Body ahead #4/);
+    ui.close();now=2004;poll();assert.equal(sent.length,4);
   }finally{globalThis.document=original.document;globalThis.setInterval=original.setInterval;globalThis.performance=original.performance;}
 });
 

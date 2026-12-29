@@ -20,7 +20,8 @@ import {makeVehicleView} from '/vehicle-view.js';
 import {makeHeadlights} from '/headlights.js';
 import {makeVehicleLightControls} from '/vehicle-light-controls.js';
 import {createTrafficInspector} from '/traffic-inspector.js';
-import {createResidentInspector} from '/resident-inspector.js';
+import {createResidentInspector,mealStatsRow} from '/resident-inspector.js';
+import {activityText} from '/all-sims.js';
 import {createTextureCache} from '/theme-loader.js';
 import {BUILDING_CATALOG} from '/shared/buildings.js';
 import {HOME_FINISHES} from '/shared/home-finishes.js';
@@ -904,7 +905,7 @@ function updateUI(){
     if(s.life){const l=s.life,summary=o=>Object.entries(o).map(([k,v])=>k+' '+v).join(' · ')||'—';rows('lifeStats',[
       ...Object.entries(l.avg).map(([key,value])=>[key+' (mean / below 25)',fmt(value,1)+' / '+l.low[key]]),
       ['Domestic travel',summary(l.travel)],['Using objects',summary(l.using)],['Started',summary(l.started)],['Completed',summary(l.finished)],
-      ['Meals / conversation participants',l.meals+' / '+l.conversations],['Plans / unavailable / failed',l.plans+' / '+l.unavailable+' / '+l.planFailures],
+      mealStatsRow(l),['Conversation participants',l.conversations],['Plans / unavailable / failed',l.plans+' / '+l.unavailable+' / '+l.planFailures],
       ['Life route failure reasons',summary(l.planFailureReasons??{})],['Work commutes interrupted',summary(l.commuteInterruptions??{})],
       ['Completed / interrupted',l.completed+' / '+l.interrupted],['Decisions / budget per tick',l.decisions+' / '+l.decisionBudget],
       ['Scheduled decisions / use timers',l.decisionsQueued+' / '+l.dueActions],
@@ -958,7 +959,7 @@ function updateUI(){
       ['Alternative route checks / installed',r.routeAttempts+' / '+r.routeChanges],
       ['No alternative / deferred',r.routeUnavailable+' / '+r.routeDeferred],
       ['Destinations reconsidered',r.destinationsReconsidered],
-      ...(r.stalls??[]).map(w=>[(w.name??'Sim')+' #'+w.id+' · '+fmt(w.secondsWithoutProgress,1)+' s',w.activity+' · '+(w.building??w.link??'—')+' · '+(w.blocker?'Body ahead #'+w.blocker.id:w.rememberedBlocker?.blocker?'Remembered #'+w.rememberedBlocker.blocker:w.lastVeto??w.mode)+(w.lastPlanFailure?' · Last failed route: '+w.lastPlanFailure.reason:'')])]);}
+      ...(r.stalls??[]).map(w=>[(w.name??'Sim')+' #'+w.id+' · '+fmt(w.secondsWithoutProgress,1)+' s',activityText(w.activity,w.phase)+' · '+(w.building??w.link??'—')+' · '+(w.blocker?'Body ahead #'+w.blocker.id:w.rememberedBlocker?.blocker?'Remembered #'+w.rememberedBlocker.blocker:w.lastVeto??w.mode)+(w.lastPlanFailure?' · Last failed route: '+w.lastPlanFailure.reason:'')])]);}
     $('trafficPanel').hidden=!s.traffic;
     if(s.traffic){const v=s.traffic;rows('trafficStats',[
       ['Distribution',v.distribution??'centralized'],['Vehicles within 220 m of center',v.centerVehicles??'—'],

@@ -96,9 +96,27 @@ export class StreetWalking {
     return used;
   }
   recordThreshold(i,x,z,nx,nz){
-    const l=this.net.links[this.k.walkLink[i]],t=l?.threshold;if(!t)return;
-    const d=(x,z)=>(x-t.x)*t.front.x+(z-t.z)*t.front.z;
-    const a=d(x,z)<0,b=d(nx,nz)<0;if(!a&&b){this.k.lighting?.threshold(i,true,l.building);this.entries++;if(this.homes&&this.homeIds.has(l.building))this.homeEntries++;}if(a&&!b){this.k.lighting?.threshold(i,false,l.building);this.exits++;if(this.homes&&this.homeIds.has(l.building))this.homeExits++;}
+    const link=this.k.walkLink[i],l=this.net.links[link];
+    const door=l.threshold??this.k.life?.unitDoors[link];
+    if(!door)return;
+    const t=door.center??door;
+    const d=(x,z)=>(x-t.x)*door.front.x+(z-t.z)*door.front.z;
+    const a=d(x,z)<0,b=d(nx,nz)<0;
+    if(a===b)return;
+    // A private apartment exit ends local use without counting another
+    // crossing of the building exterior or switching the porch lights.
+    if(!l.threshold){
+      if(a)this.k.activities.crossedOut(i,l.building);
+      return;
+    }
+    this.k.lighting?.threshold(i,b,l.building);
+    const home=this.homeIds.has(l.building);
+    if(b){
+      this.entries++;if(home)this.homeEntries++;
+    }else{
+      this.exits++;if(home)this.homeExits++;
+      this.k.activities?.crossedOut(i,l.building);
+    }
   }
   buildingStats(){
     let inside=0,homeInside=0,balconyOccupied=0;const k=this.k;
@@ -203,6 +221,8 @@ export class StreetWalking {
       const choices=n.adj[at].filter(j=>{
         const path=n.links[j];
         if(j===link||path.yard||path.lift!==undefined||exit!==undefined&&exit!==j)return false;
+        if(path.shopApproach&&l.kind!=='doorway'&&k.activities?.venues.has(path.shopApproach)&&
+           !k.activities.interested(i,k.activities.venues.get(path.shopApproach)))return false;
         if(path.homeApproach&&l.kind!=='doorway'&&(path.stairHall||k.life&&this.yardReturns.has(path.homeApproach)))return false;
         return !avoid?.(j,b,n.points[other(path,at)]);
       });

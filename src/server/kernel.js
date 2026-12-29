@@ -101,7 +101,9 @@ export class Kernel {
       // trip home for other housed residents previews assignments, not sleep.
       if(this.config.activities)this.activities.seedResidents();
       for(const r of this.residents.people.values()){
-        if(!r.home||this.activities?.active.has(r.id))continue;
+        // The life simulation chooses its own first trip. Only the
+        // assignment preview sends everyone directly to their bed.
+        if(this.life||!r.home||this.activities?.active.has(r.id))continue;
         const i=this.slots.get(r.id),slot=this.residents.bedSlots.get(r.home.slotId);
         if(this.street.plan(i,slot.position.x,slot.position.z,slot.link))this.street.initialHomeVisits++;
       }
@@ -206,9 +208,10 @@ export class Kernel {
     if(timing)timing.collision(t);
     if(blocked||this.doors&&!this.doors.clear(i,x,z,nx,nz))return false;
     this.doors?.moved(i,nx,nz);
-    if(this.street?.hasBuildings)this.street.recordThreshold(i,x,z,nx,nz);
     this.free?.moved(i,x,z,nx,nz,guided);
-    this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);return true;
+    this.x[i]=nx;this.z[i]=nz;this.heading[i]=angle;this.grid.move(i,nx,nz);
+    if(this.street?.hasBuildings)this.street.recordThreshold(i,x,z,nx,nz);
+    return true;
   }
   step(){
     const timing=this.timing;

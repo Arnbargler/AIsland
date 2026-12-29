@@ -126,6 +126,27 @@ test(`${2*perSide} opposing shoppers pass through ${recipe} and reach separate d
     assert.ok(k.stats().maxStoppedSeconds<2);
   }
 });
+test('opposing streams can pass around the bend just inside Maple Table without backing out',()=>{
+  const k=new Kernel({...config,count:6,mediumShops:1,size:500,curvedRoads:true,irregularRoads:true,freeWalking:true});
+  const b=k.world.streetGeometry.buildings[0],n=k.street.net,point=(x,z)=>transformPoint(b,x,z);
+  assert.equal(b.recipe,'maple-table-v1');
+  const inside=[[.85,-2.15],[.85,-3],[.85,-3.82]],destinations=[[-1.9,-3.82],[1.9,-3.82],[.85,-3.82]];
+  const goals=[];
+  for(let i=0;i<k.count;i++){
+    const j=i%3,p=i<3?point(...inside[j]):point(0,.8+j*.87);
+    const link=n.links.findIndex(l=>(l.building===b.id||l.shopApproach===b.id)&&inRect(l.safe,p.x,p.z));
+    assert.ok(link>=0);place(k,i,link,p);k.free.refresh(i);
+    goals.push(i<3?point(-.4,1.65+(2-j)*.85):point(...destinations[j]));
+  }
+  for(const [i,g] of goals.entries())assert.ok(k.setTarget(k.id[i],g.x,g.z));
+  // Keep arrivals at their actual destinations instead of starting a stroll.
+  k.street.choose=i=>{k.active[i]=0;return false;};
+  assert.ok(k.verify());
+  for(let t=0;t<1200&&k.arrivals<k.count;t++)safeStep(k);
+  assert.equal(k.arrivals,k.count);
+  for(const [i,g] of goals.entries())assert.ok(dist(k,i,g)<=.08);
+  assert.equal(k.street.entries,3);assert.equal(k.street.exits,3);assert.ok(k.verify());
+});
 test('1k mixed walkers and six live shops with optional recovery are deterministic and retain actual visits',()=>{
   const c={...config,count:1000,shops:6,cars:16,buses:4,activities:true},a=new Kernel(c),b=new Kernel(c);
   for(let t=0;t<1800;t++){a.step();b.step();if(t%300===0){assert.ok(a.verify());assert.ok(b.verify());}}

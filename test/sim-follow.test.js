@@ -32,6 +32,13 @@ test('roster sorts names, searches all rows, describes actual actions and bounds
   const end=visibleRosterRange(10000,9990*ROSTER_ROW_HEIGHT,440);assert.equal(end.end,10000);
 });
 
+test('roster distinguishes a trip to eat from a local food interaction',()=>{
+  const rows=prepareRoster(['home','restaurant','visit','retrieve','dine'].map((kind,i)=>[i+1,'Sim',String(i),kind,'travel']));
+  assert.deepEqual(rows.map(r=>r.activity),['Travelling home','Going to restaurant','Going to shop','Going to fridge','Walking to restaurant table']);
+  assert.deepEqual(filterRoster(rows,'restaurant table').map(r=>r.id),[5]);
+  assert.equal(activityText('dine','using'),'Dining');
+});
+
 test('compact roster virtualizes multi-column rows responsively, including last partial row',()=>{
   assert.equal(rosterColumns(1920),8);assert.equal(rosterColumns(1300),5);assert.equal(rosterColumns(200),1);
   const c=5,top=100*ROSTER_ROW_HEIGHT,height=20*ROSTER_ROW_HEIGHT;

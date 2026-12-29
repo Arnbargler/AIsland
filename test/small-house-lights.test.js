@@ -68,6 +68,22 @@ for(const {id,name} of SMALL_HOUSES){
   });
   test(name+' housemates reach their own bedside controls at night and settle on separate sides',()=>{
     const k=houseAtNight(id),pair=[...k.life.people.values()];
+    // Walk both housemates to the table first. The second resident would
+    // otherwise find the bedroom occupied and leave the lights alone.
+    const places=k.life.homes.get('demo').filter(s=>s.role==='eat');
+    for(const [i,r] of pair.entries()){
+      const {x,z}=places[i].position;
+      assert.ok(k.setTarget(r.id,x,z));
+    }
+    for(let i=0;i<30000&&pair.some(r=>r.explicit);i++){
+      k.step();
+      for(const r of pair)if(!r.explicit&&k.active[k.slots.get(r.id)]){
+        k.activities.stop(k.slots.get(r.id),k.activities.record(r.id));
+        k.life.decisions.set(r.id,k.clock.second+86400);
+      }
+    }
+    assert.ok(pair.every(r=>!r.explicit&&k.life.atHome(k.slots.get(r.id),k.residents.people.get(r.id)))&&k.verify());
+    assert.equal(k.activities.claims.size,0);
     for(const r of pair){
       r.at=k.clock.elapsed;
       for(const key in r.need)r.need[key]=100;
@@ -75,10 +91,13 @@ for(const {id,name} of SMALL_HOUSES){
       k.life.decisions.set(r.id,k.clock.second+1);
     }
     const asleep=({id})=>k.life.action(id)?.kind==='sleep'&&k.life.action(id).phase==='using';
+    let bothHeadingToLamps=false;
     for(let i=0;i<30000&&!pair.every(asleep);i++){
       k.step();
+      if(pair.every(({id})=>k.life.action(id)?.slot?.kind==='lamp'&&k.life.action(id).phase==='travel'))bothHeadingToLamps=true;
       if(i%600===0)assert.ok(k.verify(),'clearance at tick '+k.tick);
     }
+    assert.ok(bothHeadingToLamps);
     assert.ok(pair.every(asleep)&&k.verify());
     for(const {id} of pair){
       const {slot}=k.life.action(id),{lastAction}=k.lighting.inspect(id);

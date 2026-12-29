@@ -26,12 +26,12 @@ export class NavigationMemory{
     return j!==undefined&&dist(k.x[j],k.z[j],o.x,o.z)<MEMORY_POLICY.moveInvalidates;
   }
   // Check the actual swept forward segment for a nearby physical body.
-  // An axis-aligned corridor's safe rectangle already subtracts our radius.
+  // The corridor's safe rectangle already subtracts our radius.
   // If both extreme centre positions at the body's cross-section are less
   // than two radii from the blocker, no centre can pass that cross-section.
   observe(i,angle,distance){
     const k=this.k,id=k.id[i],link=k.walkLink[i],l=this.net.links[link],a=this.net.points[l.a],b=this.net.points[l.b];
-    const horizontal=Math.abs(a.x-b.x)>1e-6,x=k.x[i],z=k.z[i],dx=Math.cos(angle),dz=Math.sin(angle);
+    const ux=(b.x-a.x)/l.length,uz=(b.z-a.z)/l.length,x=k.x[i],z=k.z[i],dx=Math.cos(angle),dz=Math.sin(angle);
     const reach=Math.min(1.6,Math.max(.25,distance)),g=k.grid;let jBest=-1,best=Infinity;
     this.counters.clearanceChecks++;
     for(let row=g.row(z-2.3);row<=g.row(z+2.3);row++)for(let col=g.col(x-2.3);col<=g.col(x+2.3);col++){
@@ -44,8 +44,9 @@ export class NavigationMemory{
       }
     }
     const px=jBest>=0?k.x[jBest]:x+dx*.25,pz=jBest>=0?k.z[jBest]:z+dz*.25;
-    const axis=horizontal?px:pz,side=horizontal?pz:px,section=walkSection(l,horizontal,axis);
-    const narrow=!k.free?.outdoor(i)&&jBest>=0&&!!section&&Math.max(Math.abs(side-section.lo),Math.abs(side-section.hi))<D-.015;
+    const axis=ux*px+uz*pz,side=ux*pz-uz*px;
+    const section=jBest>=0&&!k.free?.outdoor(i)&&walkSection(l,ux,uz,axis);
+    const narrow=!!section&&Math.max(Math.abs(side-section.lo),Math.abs(side-section.hi))<D-.015;
     const blocker=jBest>=0?k.id[jBest]:0,stationary=jBest>=0&&!k.active[jBest];
     if(narrow)this.counters.narrowPassages++;
     const r=this.record(id);r.obstructions=r.obstructions.filter(o=>this.valid(o));
@@ -55,7 +56,7 @@ export class NavigationMemory{
       o.blocker===blocker?dist(o.x,o.z,px,pz)<(blocker?MEMORY_POLICY.moveInvalidates:.9):
       o.blocker&&blocker&&Math.abs(o.axis-axis)<.75&&dist(o.x,o.z,px,pz)<1.8));
 
-    const o=existing??{link,blocker,x:px,z:pz,axis,horizontal,attempts:0,nextRoute:0};
+    const o=existing??{link,blocker,x:px,z:pz,axis,ux,uz,attempts:0,nextRoute:0};
     if(!existing){if(r.obstructions.length>=MEMORY_POLICY.maxObstructions)r.obstructions.shift();r.obstructions.push(o);}
     else if(o.blocker!==blocker)Object.assign(o,{blocker,x:px,z:pz,axis});
     // Keep the original observed body position as the invalidation anchor.
@@ -73,7 +74,7 @@ export class NavigationMemory{
     const byLink=new Map();for(const o of obs){if(!byLink.has(o.link))byLink.set(o.link,[]);byLink.get(o.link).push(o);}
     return (link,a,b)=>{
       for(const o of byLink.get(link)||[]){
-        const from=(o.horizontal?a.x:a.z)-o.axis,to=(o.horizontal?b.x:b.z)-o.axis,pad=o.blocker?D*.85:.38;
+        const from=o.ux*a.x+o.uz*a.z-o.axis,to=o.ux*b.x+o.uz*b.z-o.axis,pad=o.blocker?D*.85:.38;
         if(Math.abs(to-from)<1e-7)continue;
         if(Math.min(from,to)>pad||Math.max(from,to)<-pad)continue;
         if(Math.abs(from)<=pad&&Math.abs(to)>Math.abs(from)&&from*to>=0)continue;
@@ -144,7 +145,7 @@ export class NavigationMemory{
     const k=this.k;
     for(const [id,r] of this.people){
       if(!k.slots.has(id)||r.obstructions.length>MEMORY_POLICY.maxObstructions||r.goals.length>MEMORY_POLICY.maxGoals)return false;
-      for(const o of r.obstructions)if(!this.net.links[o.link]||!Number.isFinite(o.axis)||!Number.isFinite(o.x)||!Number.isFinite(o.z)||!Number.isInteger(o.attempts)||o.attempts<0)return false;
+      for(const o of r.obstructions)if(!this.net.links[o.link]||![o.axis,o.x,o.z,o.ux,o.uz].every(Number.isFinite)||!Number.isInteger(o.attempts)||o.attempts<0)return false;
       for(const g of r.goals)if(!Number.isFinite(g.x)||!Number.isFinite(g.z)||!Number.isFinite(g.until))return false;
     }
     return true;

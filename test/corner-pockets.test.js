@@ -49,8 +49,8 @@ test('non-convex strip/pocket union rejects a diagonal chord crossing grass',()=
   assert.ok(walkPoint(l,1,2.5)&&walkPoint(l,7,1.4));
   assert.ok(!walkSegment(l,1,2.5,7,1.4));
   assert.ok(walkSegment(l,1,2.5,2,1)&&walkSegment(l,2,1,7,1.4));
-  assert.deepEqual(walkSection(l,true,1),{lo:0,hi:3});
-  assert.deepEqual(walkSection(l,true,5),{lo:0,hi:1.5});
+  assert.deepEqual(walkSection(l,1,0,1),{lo:0,hi:3});
+  assert.deepEqual(walkSection(l,1,0,5),{lo:0,hi:1.5});
 });
 test('live walker can enter a new pocket via normal physical steps and turn onto the other sidewalk',()=>{
   for(const recovery of [false,true]){

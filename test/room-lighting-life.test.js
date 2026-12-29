@@ -75,7 +75,10 @@ test('a player can override a bedside lamp both during travel and during the win
 });
 
 test('shared kitchen activities use one room source and skip a busy control',()=>{
-  const {k,l,b,slots,until}=household();
+  const {k,l,b,slots,until,walk}=household();
+  // Start both decisions indoors so the two housemates compete for the
+  // same switch on the same tick, regardless of their commute lengths.
+  for(const {id,home} of k.residents.people.values())walk(id,slots.find(s=>s.id===home.slotId));
   const meal=slots.find(s=>s.role==='eat');
   for(const r of k.life.people.values()){
     l.person(r.id).preferences.bright=true;

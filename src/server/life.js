@@ -1,5 +1,7 @@
 // Domestic intentions and lazy needs. Activity records/physical claims remain
 // owned by Activities, and only Kernel can move a resident.
+import {roomAt} from '../shared/lighting.js';
+import {walkPoint} from '../shared/mobility.js';
 import {daylightAt} from '../shared/daylight.js';
 import {profileHash} from './personality.js';
 const clamp=v=>Math.max(0,Math.min(100,v));
@@ -44,7 +46,7 @@ class Deadlines{
 export class Life{
   constructor(k){
     this.k=k;this.a=k.activities;this.people=new Map();this.decisions=new Deadlines();this.completions=new Deadlines();
-    this.homes=new Map();this.unitSlots=new Map();this.homeEntrances=new Map();this.shopSlots=[];this.counters={decisions:0,plans:0,unavailable:0,planFailures:0,planFailureReasons:{},commuteInterruptions:{},completed:0,interrupted:0,conversations:0,meals:0,started:{},finished:{},peakDecisionLagSeconds:0};
+    this.homes=new Map();this.unitSlots=new Map();this.homeEntrances=new Map();this.unitDoors=[];this.restaurants=[];this.shops=[];this.counters={decisions:0,plans:0,unavailable:0,planFailures:0,planFailureReasons:{},commuteInterruptions:{},completed:0,interrupted:0,conversations:0,meals:0,restaurantMeals:0,started:{},finished:{},peakDecisionLagSeconds:0};
     for(const b of k.world.streetGeometry.buildings){
       if(b.kind==='home'){
         const slots=[...this.a.makeSlots(b),...(k.lighting?.slots.get(b.id)??[])];
@@ -55,9 +57,21 @@ export class Life{
           for(const u of b.units)this.unitSlots.set(b.id+':unit:'+u.id,[]);
           for(const s of slots)this.unitSlots.get(s.unit)?.push(s);
         }
-        this.homes.set(b.id,slots);this.homeEntrances.set(b.id,b.navigation.outside);
+        this.homes.set(b.id,slots);
+        // An apartment trip crosses the private door on the correct floor.
+        // The lobby and lift are still part of the journey.
+        for(const d of b.unitDoors??[]){
+          const x=d.center.x-d.front.x*.85,z=d.center.z-d.front.z*.85;
+          const link=k.doors.doors.get(d.id).portal;
+          if(!walkPoint(k.street.net.links[link],x,z))throw Error('Unreachable apartment entry '+d.unit);
+          this.unitDoors[link]=d;
+          this.homeEntrances.set(d.unit,{building:b.id,x,z,link});
+        }
+      }else{
+        const v=this.a.venues.get(b.id);
+        if(v?.dining.length)this.restaurants.push(v);
+        if(v?.browse)this.shops.push(v);
       }
-      else if(k.config.activities){const v=this.a.venues.get(b.id);if(v){const slot=v.slots.find(s=>s.role==='browse'||s.role==='dine');if(slot)this.shopSlots.push({v,position:slot.position});}}
     }
     for(const r of k.residents.people.values())this.add(r.id);
   }
@@ -95,20 +109,92 @@ export class Life{
     r.lastCommuteInterruption={tick:this.k.tick,reason};
     this.a.note(this.a.record(r.id),'work commute interrupted',reason);
   }
-  returnHome(i,r,home){
-    const p=this.homeEntrances.get(home);
-    if(!p)return false;
-    const memory=this.k.recovery?.memory,diagnostic={};
-    const steps=this.k.street.findPlan(i,p.x,p.z,-1,memory?.avoidance(r.id),diagnostic);
-    if(!steps){this.failedPlan(r,'return home',{building:home},diagnostic.reason);return false;}
-    this.a.cancel(r.id);this.k.street.assign(i,steps);
-    r.reason='Return home after missed shift';r.retry=null;this.counters.plans++;this.retry(r);
-    return true;
+  atHome(i,p){
+    const k=this.k,l=k.street.net.links[k.walkLink[i]],home=p.home;
+    if(!home||l.building!==k.residents.homes.get(home.unitId)?.building||l.flight||l.lift!==undefined||l.yard||l.balcony)return false;
+    if(l.kind!=='interior'&&!this.a.pastDoor(i,l))return false;
+    if(!this.homeEntrances.has(home.unitId))return true;
+    const door=this.unitDoors[k.walkLink[i]];
+    if(door)return door.unit===home.unitId&&(k.x[i]-door.center.x)*door.front.x+(k.z[i]-door.center.z)*door.front.z<0;
+    const b=k.lighting.buildings.get(l.building),dx=k.x[i]-b.origin.x,dz=k.z[i]-b.origin.z;
+    return roomAt(b,dx*b.right.x+dz*b.right.z,dx*b.front.x+dz*b.front.z,l.level)?.unit===home.unitId;
+  }
+  localSlot(i,s){
+    const k=this.k,p=k.residents.people.get(k.id[i]);
+    return s.building===k.street.net.links[k.walkLink[i]].building&&(!s.unit||s.unit===p.home?.unitId)&&this.atHome(i,p);
+  }
+  wantsMeal(id){
+    const r=this.people.get(id);
+    return !r.meal&&this.values(r).hunger<(evening(this.k.clock.hour)?75:65);
+  }
+  restaurantMeal(id){
+    const r=this.people.get(id);
+    this.settle(r);
+    r.need.hunger=clamp(r.need.hunger+ACTIONS.eat.gains.hunger*ACTIONS.eat.seconds/3600);
+    r.rejected=null;r.reason='Finished restaurant meal';r.retry=null;
+    this.counters.meals++;this.counters.restaurantMeals++;
+  }
+  recentlyDeclined(id,v){
+    return this.people.get(id)?.rejected?.some(e=>e.id===v.id&&e.until>this.k.clock.second);
+  }
+  decline(id,v,reason){
+    const r=this.people.get(id),now=this.k.clock.second;
+    // Personal experience only. Another diner can still take a seat here.
+    r.rejected=(r.rejected??[]).filter(e=>e.until>now&&e.id!==v.id).slice(-3);
+    r.rejected.push({id:v.id,until:now+1800});
+    r.retry=reason;this.a.note(this.a.record(id),reason,v.id);
+  }
+  approach(i,r,entry,kind,reason){
+    const diagnostic={};
+    if(!this.a.approach(i,this.a.record(r.id),entry,kind,diagnostic)){
+      if(diagnostic.reason)this.failedPlan(r,kind,entry,diagnostic.reason);
+      return false;
+    }
+    r.reason=reason;r.retry=null;this.counters.plans++;this.retry(r);return true;
+  }
+  // Compare places, never remote seats. Distance, personal preference and
+  // visible crowds influence the choice without closing any doors.
+  destinations(i,r,p,goal,home,reason){
+    const food=goal==='meal';
+    const venues=food?this.restaurants:goal==='visit'?this.shops:[];
+    const k=this.k,choices=[],memory=k.recovery?.memory,here=this.a.inside(i);
+    const distance=goal=>Math.hypot(goal.x-k.x[i],goal.z-k.z[i]);
+    if(home){
+      const entry=this.homeEntrances.get(p.home.unitId)??this.a.entries.get(home);
+      choices.push({entry,kind:'home',cost:distance(entry)});
+    }
+    for(const v of venues){
+      const entry=v.entry;
+      if(this.recentlyDeclined(r.id,v))continue;
+      if(memory?.avoidsGoal(r.id,null,entry.x,entry.z))continue;
+      if(v===here){
+        if(food&&this.a.dine(i,this.a.record(r.id),v)){
+          r.reason='Hungry in restaurant';r.retry=null;this.retry(r);return true;
+        }
+        if(food)this.decline(r.id,v,'No reachable table');
+        continue;
+      }
+      const d=distance(entry);
+      if(d<18&&!this.a.interested(i,v)){
+        this.decline(r.id,v,'Crowded entrance');continue;
+      }
+      // Different people have different favourites. The actual availability
+      // of a table or display is unknown until the visitor arrives.
+      const preference=profileHash(k.config.seed,r.id,v.id)%60;
+      const cost=d+preference+(food?p.traits.frugality*.6:0);
+      choices.push({entry,kind:food?'restaurant':'visit',cost});
+    }
+    choices.sort((a,b)=>a.cost-b.cost);
+    for(const {entry,kind} of choices.slice(0,2)){
+      if(this.approach(i,r,entry,kind,reason))return true;
+    }
+    return false;
   }
   // Cancel only after a replacement path has been verified. Claims cannot
   // be taken through an occupied slot; releasing one does not clear bodies.
   travel(i,r,s,kind,reason){
     if(s.unit&&s.unit!==this.k.residents.people.get(r.id)?.home?.unitId)return false;
+    if(['retrieve','prepare','eat'].includes(kind)&&!this.localSlot(i,s))return false;
     if(!this.a.available(i,s)){this.counters.unavailable++;return false;}
     const memory=this.k.recovery?.memory;
     if(memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z)){this.counters.unavailable++;return false;}
@@ -162,23 +248,30 @@ export class Life{
     }
     return options;
   }
-  options(r,person,need){
+  priorities(r,person,need){
     const t=person.traits,hour=this.k.clock.hour,remaining=untilWake(r,hour);
     const bedtime=remaining>=2&&remaining<=8,dinner=evening(hour);
-    const home=person.home&&this.k.residents.homes.get(person.home.unitId);
-    const slots=this.unitSlots.get(home?.id)??this.homes.get(home?.building)??[];
     const deficit=(key,threshold)=>Math.max(0,threshold-need[key]);
     const scores=[
       ['sleep',deficit('energy',(bedtime?80:20)+t.laziness*.08)*1.4],
-      [r.meal===2?'eat':r.meal===1?'prepare':'retrieve',deficit('hunger',dinner?75:65)*1.35+(r.meal?25:0)],
+      ['meal',deficit('hunger',dinner?75:65)*1.35+(r.meal?25:0)],
       ['bathe',deficit('hygiene',42+t.cleanliness*.24)],['wash',deficit('hygiene',40+t.cleanliness*.20)*.85],
       ['rest',Math.max(deficit('comfort',(dinner?54:48)+t.laziness*.18),deficit('privacy',43+t.privacy*.24))]
     ];
+    return scores.filter(([,score])=>score>0).sort((a,b)=>b[1]-a[1]);
+  }
+  options(r,person,need,scores=this.priorities(r,person,need)){
+    const home=person.home&&this.k.residents.homes.get(person.home.unitId);
+    const slots=this.unitSlots.get(home?.id)??this.homes.get(home?.building)??[];
     // Food already retrieved/prepared is per-resident temporary state, not
     // a real inventory. A meal resumes if a table/counter is busy.
     // Satisfy needs and finish preparing a meal before optional outdoor time.
-    const choices=scores.filter(([,score])=>score>0).sort((a,b)=>b[1]-a[1]).flatMap(([kind,score])=>
-      slots.filter(s=>s.role===ACTIONS[kind].role&&(kind!=='sleep'||s.id===person.home?.slotId)).map(s=>({s,kind,reason:'Need '+kind+' · score '+score.toFixed(1)})));
+    const i=this.k.slots.get(r.id),distance=s=>Math.hypot(s.position.x-this.k.x[i],s.position.z-this.k.z[i]);
+    const choices=scores.flatMap(([goal,score])=>{
+      const kind=goal==='meal'?(r.meal===2?'eat':r.meal===1?'prepare':'retrieve'):goal;
+      return slots.filter(s=>s.role===ACTIONS[kind].role&&(kind!=='sleep'||s.id===person.home?.slotId))
+        .sort((a,b)=>distance(a)-distance(b)).map(s=>({s,kind,reason:'Need '+kind+' · score '+score.toFixed(1)}));
+    });
     return choices.length||r.meal?choices:this.outdoorOptions(r,person,home,slots);
   }
   decide(r){
@@ -186,6 +279,16 @@ export class Life{
     if(i===undefined||!p)return;
     if(k.elevators?.people.has(r.id)){this.schedule(r,30);return;}
     this.counters.decisions++;const need=this.settle(r);
+    // Seeing the crowd on approach is new information. Reconsider while
+    // there is still room to turn away, without consulting seat ownership.
+    if(a?.kind==='restaurant'||a?.kind==='visit'){
+      const v=this.a.venues.get(a.venue);
+      if(this.a.inside(i)!==v&&Math.hypot(k.x[i]-v.door.x,k.z[i]-v.door.z)<18&&
+          !this.a.interested(i,v)&&this.a.reconsider(i,'Crowded entrance')){
+        if(a.phase==='moving'){this.schedule(r,1);return;}
+      }
+      this.retry(r);return;
+    }
     // Finish the current optional shop action/chat before re-evaluating.
     // Domestic travel is arrival-driven, not repeatedly re-planned.
     if(isDomestic(a)||a?.partner||a&&a.phase!=='moving'&&a.kind!=='work'){this.retry(r);return;}
@@ -193,38 +296,36 @@ export class Life{
     const commuting=a?.kind==='work'&&a.phase==='travel',shiftEnded=hour>=17||hour<7;
     const hunger=need.hunger<=15,energy=need.energy<=15,hygiene=need.hygiene<=10;
     if(commuting&&!shiftEnded&&!hunger&&!energy&&!hygiene){this.retry(r);return;}
-    let options=this.options(r,p,need);
-    const home=p.home&&k.residents.homes.get(p.home.unitId)?.building;
-    // Civil priorities, not a stuck timer. The same rule applies to a
-    // perfectly moving commuter. Preserve the original route until a
-    // viable replacement exists, and retain the employment assignment.
-    if(commuting){
-      const reason=shiftEnded?'Shift ended':hunger?'Urgent hunger':energy?'Urgent fatigue':'Urgent hygiene';
-      if(!shiftEnded)options=options.filter(({kind})=>
-        hunger&&['retrieve','prepare','eat'].includes(kind)||energy&&kind==='sleep'||hygiene&&['wash','bathe'].includes(kind));
-      let searches=0;
-      for(const {s,kind} of options){
-        if(!this.a.available(i,s)){this.counters.unavailable++;continue;}
-        if(searches++>=2)break;
-        if(this.travel(i,r,s,kind,reason+' during work commute')){this.interruptedCommute(r,reason);return;}
+    const home=k.residents.homes.get(p.home?.unitId)?.building,here=this.atHome(i,p);
+    let priorities=this.priorities(r,p,need);
+    const reason=shiftEnded?'Shift ended':hunger?'Urgent hunger':energy?'Urgent fatigue':'Urgent hygiene';
+    if(commuting&&!shiftEnded)priorities=priorities.filter(([goal])=>
+      hunger&&goal==='meal'||energy&&goal==='sleep'||hygiene&&['wash','bathe'].includes(goal));
+    const meal=!r.meal&&priorities.some(([goal])=>goal==='meal');
+    // Don't enumerate, check or claim household furniture on a commute.
+    // Residents without a kitchen can also choose to eat out.
+    if(!here){
+      const food=meal&&(!home||priorities[0]?.[0]==='meal');
+      const outing=(r.yardDue??r.balconyDue)<=k.clock.second&&hour>=7&&hour<20&&!work&&daylightAt(hour,k.clock).daylight>=.75;
+      const destination=priorities.length||outing||commuting&&shiftEnded?home:null;
+      const why=commuting?reason+' during work commute':food?'Hungry':priorities.length?'Going home for '+priorities[0][0]:'Outdoor break at home';
+      if((destination||food)&&this.destinations(i,r,p,food?'meal':'home',destination,why)){
+        if(commuting)this.interruptedCommute(r,reason);
+        return;
       }
-      if(shiftEnded){
-        if(this.returnHome(i,r,home)){this.interruptedCommute(r,reason);return;}
-        // No reachable home (or no home assigned): a normal local trip is
-        // preferable to pursuing a job outside its test shift.
-        if(k.street.choose(i,true)){
-          this.a.cancel(r.id);r.reason='Off duty; no reachable home';r.retry=null;
+      if(commuting){
+        if(shiftEnded&&k.street.choose(i,true)){
+          this.a.cancel(r.id);r.reason='Off duty without a reachable home';r.retry=null;
           this.interruptedCommute(r,reason);this.retry(r);return;
         }
+        r.retry=reason+'; no viable replacement route';this.retry(r);return;
       }
-      r.retry=reason+'; no viable replacement route';
-      this.retry(r);return;
     }
-    const here=home&&k.street.net.links[k.walkLink[i]]?.building===home;
+    const options=here?this.options(r,p,need,priorities):[];
     // At most one switch on the way out and one control at the
     // destination. A completed visit must not spawn more errands.
     const skip=r.skipControls;r.skipControls=false;
-    if(home&&(here||options.length)&&k.lighting&&(!skip||skip==='leaving'&&options.length)){
+    if(here&&k.lighting&&(!skip||skip==='leaving'&&options.length)){
       const next=options.find(({s})=>this.a.available(i,s));
       const leaving=!k.active[i]||work&&a?.kind!=='work';
       const kind=next?.kind??(leaving?'departure':'awake');
@@ -235,14 +336,14 @@ export class Life{
         if(started){r.control=option;return;}
       }
     }
-    // At most two route searches per actual decision; unavailable slots are
-    // cheap checks. No route repeated until the next deadline.
+    // Try up to two domestic paths. Busy slots are cheap to skip.
     let searches=0;
     for(const {s,kind,reason} of options){
       if(!this.a.available(i,s)){this.counters.unavailable++;continue;}
       if(searches++>=2)break;
       if(this.travel(i,r,s,kind,reason))return;
     }
+    if(here&&meal&&this.destinations(i,r,p,'meal',null,'Hungry, kitchen unavailable'))return;
     // A clerk with no pressing domestic need prefers their usual counter
     // over a discretionary visit. Initial 07:00 commutes are still seeded.
     if(work&&a?.kind!=='work'&&!options.length){
@@ -258,27 +359,20 @@ export class Life{
     }
     // Existing shop visits supply real conversations, not fictitious social
     // points. If lonely, try a nearby venue when the test is enabled.
-    if(need.social<(evening(hour)?46:40)+p.traits.sociability*.25&&this.shopSlots.length&&a?.kind!=='work'){
-      // Rank cheap venue centres first, probe live occupancy only at the
-      // nearest few. No city-wide grid queries for a lonely resident.
-      const nearest=[];
-      for(const entry of this.shopSlots){
-        const d=(k.x[i]-entry.position.x)**2+(k.z[i]-entry.position.z)**2;
-        const at=nearest.findIndex(x=>d<x.d);
-        if(at>=0)nearest.splice(at,0,{v:entry.v,d});else if(nearest.length<3)nearest.push({v:entry.v,d});
-        if(nearest.length>3)nearest.pop();
-      }
-      let best=null;
-      for(const {v} of nearest){best=v.slots.find(s=>(s.role==='browse'||s.role==='dine')&&this.a.available(i,s));if(best)break;}
-      if(best&&this.travel(i,r,best,best.role,'Seeking company')){
-        this.a.join(this.a.record(r.id),this.a.venues.get(best.building));return;
-      }
-    }
+    if(need.social<(evening(hour)?46:40)+p.traits.sociability*.25&&this.shops.length&&a?.kind!=='work'&&
+       this.destinations(i,r,p,'visit',null,'Seeking company'))return;
     r.retry=!p.home?'No assigned home':options.length?'Use position busy, remembered or unreachable':KEYS.some(key=>need[key]<25)?'Low need but no matching available action':'No urgent available need';
     if(!k.active[i]&&a?.kind!=='work')k.street.choose(i);
     this.retry(r);
   }
   arrived(i,a){
+    if(a.kind==='home'){
+      const r=this.people.get(a.id);
+      this.a.note(a,'arrived home',a.venue);
+      this.a.endVisit(a,false);this.a.stop(i,a);
+      // Re-score current needs through the ordinary bounded decision queue.
+      this.schedule(r,1);return true;
+    }
     if(!isDomestic(a))return false;
     const r=this.people.get(a.id);if(!r)return false;
     if(a.kind==='control'){
@@ -314,7 +408,7 @@ export class Life{
     if(kind==='control'){this.operate(i,r,a);return;}
     if(kind==='retrieve')r.meal=1;
     if(kind==='prepare')r.meal=2;
-    if(kind==='eat'){r.meal=0;this.counters.meals++;}
+    if(kind==='eat'){r.meal=0;r.rejected=null;this.counters.meals++;}
     this.counters.completed++;this.counters.finished[kind]=(this.counters.finished[kind]??0)+1;
     this.a.note(a,'finished '+kind,a.slot.furniture);this.a.endVisit(a,false);r.actionStart=null;
     this.schedule(r,1);
@@ -339,13 +433,15 @@ export class Life{
     this.settle(r);r.need.social=clamp(r.need.social+15);this.counters.conversations++;
   }
   canReconsider(i){
-    const a=this.action(this.k.id[i]);return isDomestic(a)&&a.phase==='travel'&&this.k.street.net.links[this.k.walkLink[i]]?.building===a.venue;
+    const a=this.action(this.k.id[i]);
+    return a?.phase==='travel'&&(a.kind==='home'||isDomestic(a)&&this.k.street.net.links[this.k.walkLink[i]]?.building===a.venue);
   }
   reconsider(i,reason){
     if(!this.canReconsider(i))return false;
     const id=this.k.id[i],a=this.action(id),r=this.people.get(id);
+    if(!this.k.street.choose(i,true))return false;
     this.a.note(a,'reconsidered '+a.kind,reason);this.cancel(id);this.a.endVisit(a,false);r.retry=reason;
-    return this.k.street.choose(i);
+    this.schedule(r,1);return true;
   }
   advance(){
     const now=this.k.clock.second;

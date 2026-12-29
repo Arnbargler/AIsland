@@ -14,6 +14,13 @@ export class Activities {
     this.k=k;this.street=k.street;this.net=k.street.net;
     this.people=new Map();this.active=new Set();this.seated=new Set();this.claims=new Map();this.events=new Map();this.venues=new Map();this.near=new Map();
     this.counters={decisions:0,visits:0,departures:0,browses:0,wanders:0,sits:0,dines:0,chats:0,clerkChats:0,shopperChats:0,completed:0,planFailures:0};
+    this.entries=new Map();
+    for(const [i,l] of this.net.links.entries())if(l.kind==='doorway'&&!l.yard){
+      // Approach on the usual side of the door. No exclusive claim on an
+      // entrance, and no need to know which piece of furniture we'll use.
+      const {x,z}=this.street.endStep(i,l.b);
+      this.entries.set(l.building,{building:l.building,x,z,link:i});
+    }
     this.interiorLinks=new Map();
     for(const [i,l] of this.net.links.entries())if(l.kind==='interior'&&l.building){
       if(!this.interiorLinks.has(l.building))this.interiorLinks.set(l.building,[]);
@@ -47,8 +54,9 @@ export class Activities {
       for(const s of slots)s.conflicts=slots.filter(p=>p!==s&&p.level===s.level&&dist(p.position,s.position)<CLAIM_CLEAR).map(p=>p.id);
       // Larger dining venues can attract one visitor per seat without
       // changing the small-shop spontaneous-visit budget.
-      const visitorLimit=Math.max(4,slots.filter(s=>s.role==='dine').length);
-      this.venues.set(b.id,{id:b.id,slots,exits,visitorLimit,visitors:new Set()});
+      const dining=slots.filter(s=>s.role==='dine'),browse=slots.some(s=>s.role==='browse');
+      const visitorLimit=Math.max(4,dining.length);
+      this.venues.set(b.id,{id:b.id,slots,exits,visitorLimit,visitors:new Set(),dining,browse,entry:this.entries.get(b.id),door:b.door.center});
     }
   }
   // The same reachable slot/claim descriptor is used for domestic and
@@ -90,9 +98,74 @@ export class Activities {
     if(r.slot?.facing)k.heading[i]=Math.atan2(r.slot.facing.z,r.slot.facing.x);
   }
   travel(i,r,s,kind,steps=null){
+    if(s.role==='dine'&&this.inside(i)?.id!==s.building)return false;
+    if(['fridge','cook','eat'].includes(s.role)&&this.k.life&&!this.k.life.localSlot(i,s))return false;
     if(!this.available(i,s)||!(steps?this.street.assign(i,steps):this.street.plan(i,s.position.x,s.position.z,s.link))){return false;}
     this.claims.set(s.id,r.id);r.slot=s;r.kind=kind;r.phase='travel';r.venue=s.building;this.active.add(r.id);
     this.note(r,'walk to '+kind,s.furniture??s.id);return true;
+  }
+  // A physical retreat can carry someone back through the front door.
+  // Give up the local action on actual exit, never on a wait deadline.
+  crossedOut(i,building){
+    const k=this.k,id=k.id[i],r=this.people.get(id);
+    if(r?.phase!=='travel'||r.slot?.building!==building)return;
+    if(r.kind==='dine'){
+      const v=this.venues.get(building);
+      this.release(r);k.life?.decline(id,v,'Backed out of restaurant');
+      this.leave(i,r,v);
+    }else if(isDomestic(r)&&!r.slot.yard){
+      this.note(r,'left home before '+r.kind,building);
+      this.cancel(id);this.street.choose(i);
+    }
+  }
+  // A destination belongs to the walker. Only a local interaction owns a
+  // slot. Check a replacement path before cancelling e.g. a work commute.
+  approach(i,r,entry,kind,diagnostic){
+    const {x,z,link,building}=entry,memory=this.k.recovery?.memory;
+    if(memory?.avoidsGoal(r.id,null,x,z))return false;
+    const steps=this.street.findPlan(i,x,z,link,memory?.avoidance(r.id),diagnostic);
+    if(!steps)return false;
+    if(this.active.has(r.id))this.cancel(r.id);
+    const v=this.venues.get(building);
+    if(v)this.join(r,v);
+    r.venue=building;r.phase='travel';r.kind=kind;this.active.add(r.id);
+    this.note(r,'heading to '+kind,building);
+    return this.street.assign(i,steps);
+  }
+  // Only people in the immediate doorway count, including those leaving.
+  // A full dining room with a clear entrance is a different situation.
+  crowd(i,v){
+    const k=this.k,{x,z}=v.door,g=k.grid;
+    let count=0;
+    for(let row=g.row(z-2.5);row<=g.row(z+2.5);row++)for(let col=g.col(x-2.5);col<=g.col(x+2.5);col++){
+      for(let j=g.head[row*g.width+col];j!==-1;j=g.next[j])
+        if(j!==i&&(k.x[j]-x)**2+(k.z[j]-z)**2<6.25)count++;
+    }
+    return count;
+  }
+  interested(i,v){
+    const k=this.k,{x,z}=v.entry;
+    if(k.life?.recentlyDeclined(k.id[i],v)||k.recovery?.memory.avoidsGoal(k.id[i],null,x,z))return false;
+    const crowd=this.crowd(i,v);
+    if(crowd<2)return true;
+    const patience=k.residents?.traits(k.id[i])?.patience??50;
+    return k.randomFor(i)<(1+patience/100)/(1+crowd*crowd);
+  }
+  // Try nearby seats after checking hunger again inside the venue,
+  // skipping claimed, occupied and personally remembered positions.
+  dine(i,r,v){
+    if(this.inside(i)!==v)return false;
+    const memory=this.k.recovery?.memory,avoid=memory?.avoidance(r.id),here=this.position(i);
+    const seats=v.dining.filter(s=>this.available(i,s)&&!memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z));
+    seats.sort((a,b)=>dist(a.position,here)-dist(b.position,here));
+    for(const s of seats.slice(0,MEMORY_POLICY.maxReplacementPlans)){
+      const steps=this.street.findPlan(i,s.position.x,s.position.z,s.link,avoid);
+      if(!steps)continue;
+      if(r.kind==='work')this.cancel(r.id);
+      if(!v.visitors.has(r.id))this.join(r,v);
+      return this.travel(i,r,s,'dine',steps);
+    }
+    return false;
   }
   join(r,v){
     if(r.venue===v.id&&v.visitors.has(r.id))return;
@@ -127,7 +200,7 @@ export class Activities {
     this.release(r);this.unschedule(r);this.counters.decisions++;
     const t=r.traits,options=[],memory=this.k.recovery?.memory,avoid=memory?.avoidance(r.id);let searches=0;
     for(const s of v.slots){
-      if(s.role==='work'||!this.available(i,s))continue;
+      if(s.role==='work'||s.role==='dine'&&this.k.life||!this.available(i,s))continue;
       if(memory?.avoidsGoal(r.id,s.id,s.position.x,s.position.z)){memory.counters.rememberedGoalSkips++;continue;}
       let weight=s.role==='browse'?1+t.curiosity/35:s.role==='wander'?(.35+t.restlessness/65):(s.role==='sit'||s.role==='dine')?(.55+(100-t.restlessness)/45):s.role==='checkout'&&this.clerkFor(s,v)?(.45+t.sociability/30):0;
       if(r.recent.includes(s.id))weight*=.14;
@@ -150,15 +223,14 @@ export class Activities {
       }else if(this.travel(i,r,s,kind))return true;
       this.counters.planFailures++;
     }
-    if(entering){this.endVisit(r,false);return this.street.choose(i);}
     return this.leave(i,r,v);
   }
-  // Only discretionary actions *inside* the venue may be abandoned.
-  // The wider visit, an explicit destination, a work assignment and an
-  // exit stay intact until actually accomplished or explicitly cancelled.
+  // Optional trips can change before entry too. Work, explicit destinations
+  // and a physical exit still need their own completion or cancellation.
   canReconsider(i){
     if(this.k.life?.canReconsider(i))return true;
     const id=this.k.id[i],r=this.people.get(id),v=this.inside(i);
+    if(r?.kind==='visit'||r?.kind==='restaurant')return true;
     if(!v)return false;
     if(r?.phase==='travel')return r.venue===v.id&&['browse','wander','clerk-chat','sit','dine'].includes(r.kind);
     return this.street.intents?.[i]==='roam'&&(!r||r.phase==='moving');
@@ -167,6 +239,22 @@ export class Activities {
     if(this.k.life?.canReconsider(i))return this.k.life.reconsider(i,reason);
     if(!this.canReconsider(i))return false;
     const id=this.k.id[i],v=this.inside(i),r=this.record(id);
+    if(r.kind==='visit'||r.kind==='restaurant'){
+      // Back out along the approach if already at the door. Farther away
+      // take a local walk and let the next needs decision pick a new place.
+      const target=this.venues.get(r.venue),link=this.net.links[this.k.walkLink[i]];
+      if(this.k.life)this.k.life.decline(id,target,reason);
+      else this.note(r,'reconsidered '+r.kind,reason);
+      if(link.shopApproach===target.id||link.building===target.id)return this.leave(i,r,target);
+      if(!this.street.choose(i,true))return false;
+      this.endVisit(r,false);return true;
+    }
+    if(r.kind==='dine'&&this.k.life){
+      this.note(r,'reconsidered table',reason);this.release(r);
+      if(this.dine(i,r,v))return true;
+      this.k.life.decline(id,v,'No reachable table');
+      return this.leave(i,r,v);
+    }
     this.join(r,v);
     // This is an intentional cancellation of an optional action, never
     // an expired live claim or a fabricated arrival/completion.
@@ -218,14 +306,18 @@ export class Activities {
     }
     for(const {v,p} of visits){
       for(const i of nearest(p,4)){
-        const r=this.record(k.id[i]);this.join(r,v);this.decide(i,r,v,true);
+        const r=this.record(k.id[i]);this.visit(i,r,v);
         if(r.kind!=='leave'&&r.kind!=='outdoor'){used.add(r.id);this.street.initialVisits++;}
       }
     }
   }
+  pastDoor(i,l){
+    const t=l.threshold;
+    return t&&(this.k.x[i]-t.x)*t.front.x+(this.k.z[i]-t.z)*t.front.z<0;
+  }
   inside(i){
-    const l=this.net.links[this.k.walkLink[i]],p=this.position(i),t=l?.threshold;
-    return l?.kind==='interior'||(t&&(p.x-t.x)*t.front.x+(p.z-t.z)*t.front.z<0)?this.venues.get(l.building):null;
+    const l=this.net.links[this.k.walkLink[i]];
+    return l.kind==='interior'||this.pastDoor(i,l)?this.venues.get(l.building):null;
   }
   beginChat(i,r,other,clerk){
     const k=this.k,j=k.slots.get(other.id);if(j===undefined||other.partner||r.partner)return false;
@@ -252,12 +344,43 @@ export class Activities {
       if(this.random(r)<other.traits.sociability/100&&this.beginChat(i,r,other,false))return;
     }
   }
+  visit(i,r,v){
+    if(this.inside(i)===v)return this.startVisit(i,r,v,true);
+    if(this.approach(i,r,v.entry,'visit'))return true;
+    return this.street.choose(i);
+  }
+  startVisit(i,r,v,entering){
+    const life=this.k.life;
+    this.join(r,v);
+    if(v.dining.length&&life){
+      if(life.wantsMeal(r.id)){
+        if(this.dine(i,r,v))return true;
+        life.decline(r.id,v,'No reachable table');
+        return this.leave(i,r,v);
+      }
+      if(r.kind==='restaurant'){
+        this.note(r,'changed meal plans','No longer hungry');
+        return this.leave(i,r,v);
+      }
+    }
+    return this.decide(i,r,v,entering);
+  }
   arrived(i){
     const k=this.k,id=k.id[i];k.life?.explicitArrival(id);let r=this.people.get(id);
     if(r?.phase==='travel'){
       if(k.life?.arrived(i,r))return false;
       const v=this.venues.get(r.venue);
-      if(r.kind==='leave'){this.endVisit(r);return this.street.choose(i);}
+      if(r.kind==='leave'){
+        this.endVisit(r);
+        const person=k.life?.people.get(id);
+        if(person?.rejected&&k.life.wantsMeal(id))k.life.schedule(person,1);
+        return this.street.choose(i);
+      }
+      if(r.kind==='restaurant'||r.kind==='visit'){
+        if(this.inside(i)!==v)return this.leave(i,r,v);
+        this.note(r,'entered',v.id);
+        return this.startVisit(i,r,v,true);
+      }
       if(r.kind==='work'){r.phase='using';this.stop(i,r);this.note(r,'working',r.slot.furniture);return false;}
       r.visitSteps++;r.recent.push(r.slot.id);if(r.recent.length>3)r.recent.shift();
       if(r.kind==='wander'){this.counters.wanders++;this.counters.completed++;this.note(r,'wandered');return this.decide(i,r,v);}
@@ -279,7 +402,7 @@ export class Activities {
       }
     }
     const v=this.inside(i);
-    if(v){r??=this.record(id);this.join(r,v);return this.decide(i,r,v);}
+    if(v)return this.startVisit(i,r??this.record(id),v,false);
     // Occasional optional visit from adjacent sidewalk. Limit intentionally
     // recruited shoppers; naturally arriving walkers still make their own choices.
     const near=this.near.get(k.walkLink[i]);
@@ -287,7 +410,8 @@ export class Activities {
       r??=this.record(id);
       if(this.random(r)<.18){
         const v=this.venues.get(near[Math.floor(this.random(r)*near.length)]);
-        if(v.visitors.size<v.visitorLimit&&v.slots.some(s=>(s.role==='browse'||s.role==='dine')&&this.available(i,s))){this.join(r,v);return this.decide(i,r,v,true);}
+        if(v.visitors.size<v.visitorLimit&&(v.browse||v.dining.length&&(!k.life||k.life.wantsMeal(id)))&&this.interested(i,v))
+          return this.visit(i,r,v);
       }
     }
     return this.street.choose(i);
@@ -305,7 +429,12 @@ export class Activities {
         const j=k.slots.get(other.id);if(j!==undefined)this.decide(j,other,this.venues.get(other.venue));
       }
     }
-    this.counters.completed++;this.note(r,'finished '+r.kind);this.decide(i,r,v);
+    this.counters.completed++;this.note(r,'finished '+r.kind);
+    if(r.kind==='dine'&&k.life){
+      k.life.restaurantMeal(r.id);
+      this.release(r);this.leave(i,r,v);return;
+    }
+    this.decide(i,r,v);
   }
   advance(){
     const due=this.events.get(this.k.tick);if(!due)return;
@@ -357,7 +486,8 @@ export class Activities {
       if((r.phase!=='moving')!==this.active.has(id))return false;
       if(r.phase==='travel'&&!k.active[i])return false;
       if(r.phase==='using'&&r.kind!=='work'&&!r.due&&!this.people.get(r.partner)?.due&&!k.life?.completions.index.has(id))return false;
-      if(this.active.has(id)&&r.kind!=='work'&&!isDomestic(r)&&!this.venues.get(r.venue)?.visitors.has(id))return false;
+      if(['home','restaurant','visit'].includes(r.kind)&&(r.slot||r.phase!=='travel'))return false;
+      if(this.active.has(id)&&r.kind!=='work'&&r.kind!=='home'&&!isDomestic(r)&&!this.venues.get(r.venue)?.visitors.has(id))return false;
     }
     for(const id of this.active)if(!this.people.has(id))return false;
     for(const id of this.seated)if(!this.active.has(id))return false;

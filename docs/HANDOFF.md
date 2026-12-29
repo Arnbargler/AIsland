@@ -1,6 +1,24 @@
 # Handoff — 2026-12-28
 
-## Current milestone — [Medium apartments and elevators](MEDIUM_APARTMENTS.md)
+## Current milestone — [Choosing a place to eat](RESIDENT_LIFE.md#choosing-a-place-to-eat)
+
+Restart the server with resident life and activities enabled, then reload the client. In **N**, follow a hungry Sim. **Going to restaurant** and **Travelling home** show a destination with blank Object and Use position fields. A diner looks for a nearby reachable chair after crossing the door. A resident reassesses needs in their own house or apartment, including the correct floor and private door. **B** counts finished meals at home, in restaurants and in total.
+
+A Sim who finds no usable seat walks out hungry and chooses again. Each Sim remembers up to four declined places for 30 game minutes. Other people can still try their luck. Nearby walkers can see a crowd and change plans according to patience. Work assignments and explicit movement targets retain their existing protections. The movement code now measures passing space along rotated paths, and Maple Table uses 1.60 m of the existing clear floor at the bend inside the entrance. No watchdog, teleport or reservation expiry was added.
+
+### Restaurant doorway replay
+
+Compare against `fb69c6c` at 60 Hz and 24×. The headless observer samples every 120 ticks and at the 900-tick integrity checks. It counts people within 4 m of each restaurant door. A stall means an active walker there has made no forward progress for at least 30 physical seconds. This measurement never changes behaviour.
+
+- `node tools/restaurant-crowd.js rush 42` runs four game hours with 96 residents, one restaurant, no housing and no vehicles. Across seeds 42–46, the old runs ended with 18–27 stalled walkers at the door. The new runs all ended with zero. Temporary waits can still happen.
+- `node tools/restaurant-crowd.js day 42` extends that fixture to a full day. Peak crowd fell from 30 to 8 and ending stalls from 26 to 0. Completed dining actions rose from 38 to 223. The original dining action gave no hunger relief. All 229 seat claims in the new run started indoors.
+- `node tools/restaurant-crowd.js city 42` regenerates the reported city with 1,000 residents, 837 housed, 500 cars, 50 buses and seven restaurants. It covers 07:00–11:00 on day one, including the start of Sim #274's original stall at tick 29,067. In the new run she ate at Maple Table and walked home. At 11:00 the number of walkers stalled near restaurant entrances fell from 31 to 0 and the crowd at her door fell from 20 to 2. Across all samples the largest crowd at any one restaurant fell from 26 to 13. A separate check at the point of reservation found zero remote or wrong-floor claims among 1,312 kitchen and dining claims.
+
+The city still had 15 walkers stalled elsewhere at 11:00, down from 38 citywide. The longest remaining waits involved home controls and kitchen trips. One restaurant stall appeared temporarily. More people passed through restaurants, with 207 completed dining actions versus 120 and 282 finished home meals versus 351. Failed Life route searches rose from 59 to 61. The replay measures behaviour, with no throughput claim.
+
+All 488 tests passed. A separate day with 44 residents in all four apartment designs at 30 Hz and 24× recorded 119 meals. Everyone ate and slept, with no observed kitchen claims outside the assigned unit. Chromium with software WebGL confirmed the travel fields in N and the meal counts in B. The longer nine-day city run and LAN testing on Colossus and Thinker remain open.
+
+## Earlier milestone — [Medium apartments and elevators](MEDIUM_APARTMENTS.md)
 
 Pull and restart Colossus, then refresh Thinker for the new modules and v7 snapshots. In **G → Buildings on reset**, set **Medium apartments** to **2** and reset. Zero remains the default. Use **G → Home design** and **Inspect floor** to check all seven storeys of Solana and all eight of The Beacon. Each has five marked bays. Vehicle behaviour and the 16-slot lighting budget are unchanged.
 

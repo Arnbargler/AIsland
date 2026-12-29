@@ -2,6 +2,9 @@ import {createAllSimsList,activityText} from './all-sims.js';
 // Read-only, bounded and entirely opt-in (no updates while hidden/closed).
 const $=id=>document.getElementById(id);
 const label=r=>activityText(r.activity,r.phase);
+export function mealStatsRow({meals,restaurantMeals=0}){
+  return ['Meals (home / restaurant / total)',[meals-restaurantMeals,restaurantMeals,meals].join(' / ')];
+}
 const name=r=>r?.firstName?r.firstName+' '+r.lastName:'Sim #'+r?.id;
 const point=p=>p?Math.round(p.x*10)/10+', '+Math.round(p.z*10)/10:'—';
 const crossingWait=w=>w?(w.result??(w.expired?'Reconsidering':'Waiting'))+' · '+w.reason+' · '+w.seconds.toFixed(1)+' / '+w.limit.toFixed(1)+' s · '+w.anchor:'—';
@@ -37,7 +40,7 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
     for(const wait of data.stalls??[]){
       const b=document.createElement('button'),strong=document.createElement('strong'),span=document.createElement('span');
       b.type='button';strong.textContent=(wait.name??('Sim #'+wait.id))+' · #'+wait.id+' · '+wait.secondsWithoutProgress.toFixed(1)+' s';
-      span.textContent=wait.activity+' · '+(wait.building??wait.link??'Unknown location')+' · '+(wait.blocker?'Body ahead #'+wait.blocker.id:wait.rememberedBlocker?.blocker?'Remembered #'+wait.rememberedBlocker.blocker:wait.lastVeto??wait.mode);
+      span.textContent=label(wait)+' · '+(wait.building??wait.link??'Unknown location')+' · '+(wait.blocker?'Body ahead #'+wait.blocker.id:wait.rememberedBlocker?.blocker?'Remembered #'+wait.rememberedBlocker.blocker:wait.lastVeto??wait.mode);
       b.append(strong,span);b.onclick=()=>select(wait.id);stalls.append(b);
     }
     const r=data.selected,valid=r&&r.id===selected;
@@ -58,7 +61,8 @@ export function createResidentInspector({send,revision,focus,changed,closeOther,
         ['Job role',j?j.role==='grocery-clerk'?'Grocery clerk':j.role==='bakery-clerk'?'Bakery clerk':j.role==='barista'?'Barista':j.role==='convenience-clerk'?'Convenience clerk':j.role==='server'?'Server':j.role==='cook'?'Cook':j.role:'Unassigned'],['Employment status',j?j.status:'Unassigned'],
         ['Workplace',j?j.building:'—'],['Job position ID',j?j.id:'—'],['Work use position',j?j.slot:'—'],['Work target (m)',j?point(j.position):'—']]);
     }
-    rows('residentFields',[['Activity',label(r)],['Phase',r.phase],['Building',r.building??'—'],['Object',r.object??'—'],['Use position',r.slot??'—'],
+    const destination=r.phase==='travel'&&r.activity!=='leave';
+    rows('residentFields',[['Activity',label(r)],['Phase',r.phase],[destination?'Destination building':'Building',r.building??'—'],['Object',r.object??'—'],['Use position',r.slot??'—'],
       ['Conversation partner',r.partner?'Sim #'+r.partner:'—'],['Position (m)',point(r.position)],['Destination (m)',point(r.target)],
       ['Activity remaining',r.remainingSeconds===null?'—':r.remainingSeconds.toFixed(1)+' s'],['Visit count',r.visits],['Walking controller',r.active?'Active':'Idle'],['Blocked time',r.blockedSeconds.toFixed(2)+' s'],
       ...(r.freeWalking?[['Walking surface',r.freeWalking.surface],['Surface speed',Math.round(r.freeWalking.speedFactor*100)+'%'],

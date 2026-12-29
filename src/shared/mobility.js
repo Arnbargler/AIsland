@@ -28,19 +28,18 @@ export function walkSegment(l,x,z,nx,nz){
   let end=0;for(const [a,b] of spans){if(a>end+EPS)return false;end=Math.max(end,b);if(end>=1-EPS)return true;}
   return false;
 }
-// Local lateral extent including a shared pocket, for narrow-passage
-// awareness. The axis-aligned regions overlap, so their section is contiguous.
-export function walkSection(l,horizontal,axis){
+// Cut the safe strip and pockets perpendicular to the actual walk direction
+// (ux, uz), at the given distance projected along that axis.
+export function walkSection(l,ux,uz,axis){
+  const x=axis*ux,z=axis*uz;
   let lo=Infinity,hi=-Infinity;
   const include=r=>{
-    if(r.points){
-      const a=horizontal?r.minZ:r.minX,b=horizontal?r.maxZ:r.maxX;
-      const range=span(r,horizontal?axis:a,horizontal?a:axis,horizontal?axis:b,horizontal?b:axis);
-      if(range){lo=Math.min(lo,a+(b-a)*range[0]);hi=Math.max(hi,a+(b-a)*range[1]);}return;
-    }
-    const start=horizontal?r.minX:r.minZ,end=horizontal?r.maxX:r.maxZ;
-    if(axis<start-EPS||axis>end+EPS)return;
-    lo=Math.min(lo,horizontal?r.minZ:r.minX);hi=Math.max(hi,horizontal?r.maxZ:r.maxX);
+    // Project the bounding box onto the lateral axis (-uz, ux), then
+    // clip that full line segment to the actual rotated shape.
+    const a=ux*(ux>=0?r.minZ:r.maxZ)-uz*(uz>=0?r.maxX:r.minX);
+    const b=ux*(ux>=0?r.maxZ:r.minZ)-uz*(uz>=0?r.minX:r.maxX);
+    const range=span(r,x-uz*a,z+ux*a,x-uz*b,z+ux*b);
+    if(range){lo=Math.min(lo,a+(b-a)*range[0]);hi=Math.max(hi,a+(b-a)*range[1]);}
   };
   include(l.safe);for(const r of l.pockets??[])include(r);
   return hi>=lo?{lo,hi}:null;

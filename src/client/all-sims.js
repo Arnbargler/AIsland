@@ -21,6 +21,8 @@ export function activityText(activity,phase){
     case 'balcony-rest':return travel?'Going to balcony':'Relaxing on balcony';
     case 'rest':return travel?'Going to rest':'Resting';
     case 'work':return travel?'Travelling to work':using?'Working':'Work';
+    case 'visit':return 'Going to shop';
+    case 'restaurant':return 'Going to restaurant';
     case 'browse':return travel?'Walking to display':'Browsing';
     case 'sit':return travel?'Walking to cafe seat':'Relaxing at cafe';
     case 'dine':return travel?'Walking to restaurant table':'Dining';
